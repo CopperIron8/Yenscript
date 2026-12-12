@@ -63,6 +63,13 @@ compiler; see [roadmap.md](roadmap.md).
   assembled binary's export section.
 - `exports` fixture that calls exported functions from Wasmtime, plus parser,
   compiler, and metadata tests for the export path.
+- Portability contract in `docs/embedding.md`: required WebAssembly features (MVP plus
+  bulk memory for `memory.copy`), the non-standard host-supplied pieces, and what a
+  generic runner cannot do.
+- Node/V8 fixture harness (`scripts/node-wasm-test.mjs`) running outputs, traps,
+  metadata exports, and allocator behavior on a second engine; fixture expectations are
+  shared with the Wasmtime harness in `tests/hosts/wasm-expectations.json`, and CI runs
+  both engines.
 - This changelog.
 
 ### Changed

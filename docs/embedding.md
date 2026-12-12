@@ -50,6 +50,42 @@ Each element occupies four bytes: an integer, boolean, enum ordinal, native hand
 or reference to a string/nested table. Tables are mutable; aliases share contents.
 `Get`/`Set` trap for null or invalid indices. Length of a string is its byte length.
 
+## Portability and required features
+
+The output is a core WebAssembly binary (format version 1) with no operating-system,
+filesystem, or CPU-specific code. The same bytes run on any engine that implements the
+required features, on any operating system and architecture.
+
+Required features:
+
+- WebAssembly MVP: i32 arithmetic, linear memory, `memory.grow`/`memory.size`,
+  imports/exports, and traps.
+- Bulk memory operations (`memory.copy`), used by `strings:concat`. This is a
+  standardized post-MVP feature supported by Wasmtime, V8, SpiderMonkey, Wasmer, and
+  WasmEdge. Engines limited to strict MVP will reject the module.
+
+Not standardized and supplied by the host:
+
+- `env.console_print`, `env.console_warning`, `env.console_error`, and any package
+  imports declared by the module;
+- fuel or time limits, memory ceilings, stack size, and trap/error reporting;
+- the `alloc`/`free` ownership policy and the instance lifetime.
+
+Consequences:
+
+- A generic runner cannot execute the module by itself: `wasmtime run hello.wasm`
+  fails without the `env` imports. Use an embedder or provide the imports yourself.
+- `meta.json` offsets are binary offsets and are engine-independent; mapping them to
+  a runtime stack frame depends on the engine's frame API (the examples use Wasmtime).
+- The generated code is identical across build hosts: CI compares WAT/WASM hashes on
+  Ubuntu and Windows. The compiler binary itself is platform-specific (Native AOT per
+  RID), and WABT is a build-time tool.
+
+Verified engines in CI: Wasmtime 38 (Python and Rust hosts) and Node 20/V8 for output,
+trap, export, and allocator behavior. The Node harness has no fuel accounting or memory
+ceiling hook, so budgeted execution stays covered by Wasmtime. Windows and Linux x64 are
+exercised; other platforms are expected to work but are not yet covered by CI.
+
 ## Allocation and ownership
 
 `alloc` grows memory as needed. A private 16-byte header precedes each returned

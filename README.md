@@ -133,11 +133,13 @@ The public API returns WAT text, not binary WASM disguised as a string.
 Unit tests cover parsing, type checking, IR/emission, manifests, resolution, and metadata.
 End-to-end fixtures are assembled by real WABT and executed by Wasmtime with bounded fuel:
 conditions/loops, short-circuiting, recursion, strings, tables, native objects, external
-packages, the standard library, and source-mapped traps.
+packages, the standard library, source-mapped traps, and host-callable exports. The same
+modules are executed under Node/V8 (no fuel accounting) as a second-engine check.
 
 ```sh
 python -I -m pip install wasmtime==38.0.0
 bash scripts/wasm-integration.sh
+node scripts/node-wasm-test.mjs artifacts/wasm-integration   # Node 20+ / V8
 bash scripts/publish.sh win-x64   # Windows with C++ Build Tools
 bash scripts/publish.sh linux-x64 # Linux with clang and zlib1g-dev
 ```

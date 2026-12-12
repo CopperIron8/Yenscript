@@ -1,0 +1,179 @@
+// Second-engine harness: runs the compiled fixtures under Node/V8.
+// This is embedding-test infrastructure, not part of the compiler. It checks the
+// same fixture outputs as scripts/wasm-runtime-test.py, plus metadata exports and
+// the alloc/free contract. V8 has no fuel or memory ceiling hook here, so budgeted
+// execution stays covered by the Wasmtime harness.
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
+const repositoryRoot = path.resolve(scriptDirectory, "..");
+const expectationsPath = path.join(repositoryRoot, "tests/hosts/wasm-expectations.json");
+const expectations = JSON.parse(fs.readFileSync(expectationsPath, "utf8"));
+
+const generatedExports = new Set(["_start", "alloc", "free"]);
+const decoder = new TextDecoder("utf-8", { fatal: true });
+
+function fail(message) {
+  throw new Error(message);
+}
+
+function runFixture(wasmPath) {
+  const stem = path.basename(wasmPath, ".wasm");
+  const binary = fs.readFileSync(wasmPath);
+  const metaPath = wasmPath.replace(/\.wasm$/, ".meta.json");
+  const metadata = fs.existsSync(metaPath)
+    ? JSON.parse(fs.readFileSync(metaPath, "utf8"))
+    : null;
+
+  if (metadata) {
+    const digest = crypto.createHash("sha256").update(binary).digest("hex");
+    if (digest !== metadata.wasmSha256) fail(`${stem}: stale metadata (wasm checksum)`);
+  }
+
+  const messages = [];
+  let instance;
+  let memory;
+
+  const readString = (pointer, length) => {
+    if (!memory) fail(`${stem}: console called before instantiation`);
+    if (pointer < 0 || length < 0 || pointer + length > memory.buffer.byteLength)
+      fail(`${stem}: invalid host string range`);
+    return decoder.decode(new Uint8Array(memory.buffer, pointer, length));
+  };
+
+  const env = {};
+  for (const level of ["print", "warning", "error"]) {
+    env[`console_${level}`] = (pointer, length) => {
+      messages.push([level, readString(pointer, length)]);
+    };
+  }
+
+  const host = {};
+  if (stem === "external") {
+    host.add = (left, right) => left + right;
+    host.identity = (value) => value;
+    host.record = (pointer, length) => {
+      messages.push(["record", readString(pointer, length)]);
+    };
+  }
+  if (stem === "objects") {
+    const counters = new Map([[1, 0]]);
+    host.counter_create = () => 1;
+    host.counter_default = () => 1;
+    host.counter_get = (handle) => counters.get(handle);
+    host.counter_set = (handle, value) => counters.set(handle, value);
+    host.counter_add = (handle, amount) => {
+      const next = counters.get(handle) + amount;
+      counters.set(handle, next);
+      return next;
+    };
+  }
+
+  const module = new WebAssembly.Module(binary);
+  instance = new WebAssembly.Instance(module, { env, host });
+  memory = instance.exports.memory;
+
+  const expectedTrap = expectations.traps.includes(stem);
+  let trapped = false;
+
+  try {
+    instance.exports._start();
+  } catch (error) {
+    if (!(error instanceof WebAssembly.RuntimeError)) throw error;
+    trapped = true;
+  }
+
+  if (expectedTrap && !trapped) fail(`${stem}: expected a trap but execution completed`);
+  if (!expectedTrap) {
+    if (trapped) fail(`${stem}: unexpected trap`);
+    const expected = expectations.outputs[stem];
+    if (!expected) fail(`${stem}: no expected output recorded`);
+    const actual = JSON.stringify(messages);
+    if (actual !== JSON.stringify(expected))
+      fail(`${stem}: output mismatch\n  expected ${JSON.stringify(expected)}\n  actual   ${JSON.stringify(messages)}`);
+  }
+
+  if (metadata) {
+    const recorded = new Set((metadata.exports ?? []).map((entry) => entry.name));
+    const actual = WebAssembly.Module.exports(module)
+      .filter((entry) => entry.kind === "function" && !generatedExports.has(entry.name))
+      .map((entry) => entry.name);
+    for (const name of actual)
+      if (!recorded.has(name)) fail(`${stem}: metadata is missing export ${name}`);
+    for (const name of recorded)
+      if (!actual.includes(name)) fail(`${stem}: metadata lists unknown export ${name}`);
+  }
+
+  if (stem === "exports") {
+    if (instance.exports.add(2, 3) !== 5) fail("exports: add(2,3) != 5");
+    if (instance.exports.negate(1) !== 0) fail("exports: negate(1) != 0");
+    if (instance.exports.negate(0) !== 1) fail("exports: negate(0) != 1");
+  }
+
+  // Host-side allocator contract, mirroring the Wasmtime harness.
+  const allocated = instance.exports.alloc(70000);
+  if (allocated % 8 !== 0) fail(`${stem}: alloc(70000) is not 8-byte aligned`);
+  memory = instance.exports.memory;
+  new Uint8Array(memory.buffer).set(new TextEncoder().encode("host-roundtrip"), allocated);
+  const roundtrip = bytesAt(allocated, 14);
+  if (decoder.decode(roundtrip) !== "host-roundtrip") fail(`${stem}: memory roundtrip failed`);
+  instance.exports.free(allocated, 70000);
+  if (instance.exports.alloc(70000) !== allocated) fail(`${stem}: freed block was not reused`);
+
+  const first = instance.exports.alloc(32);
+  const second = instance.exports.alloc(32);
+  instance.exports.free(first, 32);
+  if (instance.exports.alloc(24) !== first) fail(`${stem}: reused block has wrong capacity`);
+
+  for (const invalid of [-1, 2147483647]) {
+    try {
+      instance.exports.alloc(invalid);
+      fail(`${stem}: alloc(${invalid}) did not trap`);
+    } catch (error) {
+      if (!(error instanceof WebAssembly.RuntimeError)) throw error;
+    }
+  }
+
+  try {
+    instance.exports.free(second, 8);
+    fail(`${stem}: mismatched free size did not trap`);
+  } catch (error) {
+    if (!(error instanceof WebAssembly.RuntimeError)) throw error;
+  }
+
+  if (!(instance.exports.alloc(8) > 0)) fail(`${stem}: alloc(8) failed after traps`);
+
+  function bytesAt(pointer, length) {
+    return new Uint8Array(memory.buffer, pointer, length);
+  }
+}
+
+function main(argv) {
+  if (argv.length !== 1) {
+    console.error("Usage: node scripts/node-wasm-test.mjs <directory-or-fixture.wasm>");
+    return 2;
+  }
+
+  const target = path.resolve(argv[0]);
+  const fixtures = fs.statSync(target).isDirectory()
+    ? fs.readdirSync(target).filter((name) => name.endsWith(".wasm")).sort()
+        .map((name) => path.join(target, name))
+    : [target];
+
+  let failures = 0;
+  for (const fixture of fixtures) {
+    try {
+      runFixture(fixture);
+      console.log(`${path.basename(fixture, ".wasm")}: Node/V8 runtime passed`);
+    } catch (error) {
+      failures++;
+      console.error(`${path.basename(fixture)}: FAILED\n${error.stack ?? error}`);
+    }
+  }
+  return failures === 0 ? 0 : 1;
+}
+
+process.exit(main(process.argv.slice(2)));

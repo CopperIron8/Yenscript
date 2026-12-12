@@ -1,0 +1,37 @@
+{
+  "traps": ["bounds", "null", "trap"],
+  "outputs": {
+    "control": [
+      ["print", "precedence-ok"],
+      ["print", "loop"],
+      ["print", "loop"],
+      ["print", "loop"],
+      ["print", "grouping-ok"]
+    ],
+    "scopes": [
+      ["print", "short-circuit-ok"],
+      ["print", "for-ok"],
+      ["print", "scope-ok"]
+    ],
+    "functions": [["print", "functions-ok"]],
+    "strings": [
+      ["print", "Hello, 世界"],
+      ["warning", "changed"],
+      ["error", ""]
+    ],
+    "tables": [["print", "tables-ok"]],
+    "external": [
+      ["print", "external-ok"],
+      ["record", "host UTF-8: 世界"]
+    ],
+    "objects": [["print", "objects-ok"]],
+    "exports": [["print", "exports-ok"]],
+    "stdlib": [
+      ["print", "value=32"],
+      ["warning", "-2147483648"],
+      ["error", "false"],
+      ["print", "true"],
+      ["print", "utf8-ok"]
+    ]
+  }
+}

@@ -65,6 +65,9 @@ def run(filename):
     assert hashlib.sha256(path.with_suffix(".wat").read_bytes()).hexdigest() == fixture["watSha256"], "M1.0 WAT regression"
     assert hashlib.sha256(binary).hexdigest() == fixture["wasmSha256"], "M1.0 WASM regression (pinned WABT 1.0.42 required)"
     trap_lines = {"trap": 2, "bounds": 3, "null": 3}
+    expectations_path = Path(__file__).resolve().parents[1] / "tests/hosts/wasm-expectations.json"
+    expectations = json.loads(expectations_path.read_text(encoding="utf-8"))
+    assert set(trap_lines) == set(expectations["traps"])
     trapped = False
     try:
         instance.exports(store)["_start"](store)
@@ -82,17 +85,7 @@ def run(filename):
     if path.stem in trap_lines:
         assert trapped, "Expected integer division trap"
     else:
-        expected = {
-            "control": [("print", "precedence-ok")] + [("print", "loop")] * 3 + [("print", "grouping-ok")],
-            "scopes": [("print", "short-circuit-ok"), ("print", "for-ok"), ("print", "scope-ok")],
-            "functions": [("print", "functions-ok")],
-            "strings": [("print", "Hello, 世界"), ("warning", "changed"), ("error", "")],
-            "tables": [("print", "tables-ok")],
-            "external": [("print", "external-ok"), ("record", "host UTF-8: 世界")],
-            "objects": [("print", "objects-ok")],
-            "exports": [("print", "exports-ok")],
-            "stdlib": [("print", "value=32"), ("warning", "-2147483648"), ("error", "false"), ("print", "true"), ("print", "utf8-ok")],
-        }[path.stem]
+        expected = [tuple(entry) for entry in expectations["outputs"][path.stem]]
         assert messages == expected, messages
     if path.stem == "exports":
         recorded = {entry["name"] for entry in meta.get("exports", [])}
