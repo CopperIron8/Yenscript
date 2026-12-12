@@ -28,6 +28,11 @@ embeddable core WebAssembly compiler; see [roadmap.md](roadmap.md).
   and package size limits (4 MiB / 16 MiB total). Deeply nested input now yields
   `E020`/`E206` diagnostics instead of a process stack overflow.
 - Regression tests for depth, size, and per-compilation parser-state isolation.
+- Linear-time statement lowering: block chunks are concatenated once instead of
+  copying the accumulated prefix for every statement. A 20k-statement function
+  now lowers in well under a second instead of roughly forty seconds.
+- Large-function tests that assert statement markers stay in source order and
+  that lowering remains within a linear-time ceiling.
 - This changelog.
 
 ### Changed

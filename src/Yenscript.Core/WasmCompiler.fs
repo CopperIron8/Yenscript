@@ -514,11 +514,11 @@ module WasmCompiler =
                     if values.Length > 1 then
                         abort "E112" ("Duplicate variable '" + name + "'") (snd values.[1]))
 
-            let rec statementCompile (locals, offset, code, data) (statement: Statement) =
+            let rec statementCompile (locals, offset, data) (statement: Statement) =
                 enter statement.Span.Start
 
                 let result =
-                    statementCore (locals, offset, code @ [ SourcePoint statement.Span.Start ], data) statement
+                    statementCore (locals, offset, [ SourcePoint statement.Span.Start ], data) statement
 
                 leave ()
                 result
@@ -549,7 +549,7 @@ module WasmCompiler =
                     locals, finalOffset, code @ conditionCode @ [ IfBlock(yesCode, noCode) ], finalData
                 | For(initial, condition, increment, body) ->
                     let loopLocals, initialOffset, initialCode, initialData =
-                        statementCompile (locals, offset, [], data) initial
+                        statementCompile (locals, offset, data) initial
 
                     let t, conditionCode = expression loopLocals condition
 
@@ -560,7 +560,7 @@ module WasmCompiler =
                         block loopLocals initialOffset initialData body
 
                     let _, finalOffset, stepCode, finalData =
-                        statementCompile (loopLocals, bodyOffset, [], bodyData) increment
+                        statementCompile (loopLocals, bodyOffset, bodyData) increment
 
                     locals,
                     finalOffset,
@@ -621,7 +621,18 @@ module WasmCompiler =
 
             and block locals offset data statements =
                 checkDuplicates statements
-                List.fold statementCompile (locals, offset, [], data) statements
+
+                // Chunks are accumulated in reverse and concatenated once, so a
+                // function with N statements costs O(N), not O(N^2) list copies.
+                let locals, offset, chunks, data =
+                    statements
+                    |> List.fold
+                        (fun (locals, offset, chunks, data) statement ->
+                            let locals, offset, code, data = statementCompile (locals, offset, data) statement
+                            locals, offset, code :: chunks, data)
+                        (locals, offset, [], data)
+
+                locals, offset, List.concat (List.rev chunks), data
 
             try
                 let parameterNames = main.Parameters |> List.map (fun p -> p.Name)
