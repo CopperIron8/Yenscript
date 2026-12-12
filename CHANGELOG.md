@@ -40,6 +40,13 @@ compiler; see [roadmap.md](roadmap.md).
   checks operate on the union, and diagnostics format types explicitly.
 - Golden diagnostic tests that pin exact message text, including fully qualified
   `native:` and `enum:` type names.
+- Staged lowering: bindings, entry validation, function signatures, host
+  interfaces, and function bodies are separate stages; bindings are resolved once
+  per compilation unit instead of once per function.
+- Multi-diagnostic reporting: independent errors from different function bodies,
+  signatures, host declarations, and duplicate variables in a block are merged
+  instead of aborting on the first one.
+- Tests for accumulated diagnostics and for single-diagnostic cases.
 - This changelog.
 
 ### Changed

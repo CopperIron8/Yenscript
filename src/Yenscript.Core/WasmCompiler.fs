@@ -4,23 +4,25 @@ open System.Text
 
 /// Pure typed frontend/lowering pipeline. File access and WABT invocation belong to the host.
 module WasmCompiler =
-    let private failure code message position =
-        Error
-            [ { Severity = Severity.Error
-                Code = code
-                Message = message
-                Position = position } ]
+    let private diagnostic code message position : Diagnostic =
+        { Severity = Severity.Error
+          Code = code
+          Message = message
+          Position = position }
 
-    exception private CompilationError of Diagnostic
+    let private failure code message position =
+        Error [ diagnostic code message position ]
+
+    /// Carries every diagnostic produced by one compilation stage; stages merge
+    /// these lists instead of reporting only the first independent error.
+    exception private CompilationErrors of Diagnostic list
 
     let private abort code message pos =
-        raise (
-            CompilationError
-                { Severity = Severity.Error
-                  Code = code
-                  Message = message
-                  Position = pos }
-        )
+        raise (CompilationErrors [ diagnostic code message pos ])
+
+    let private abortAll (diagnostics: Diagnostic list) =
+        if not diagnostics.IsEmpty then
+            raise (CompilationErrors diagnostics)
 
     let private i32 value = Constant(WasmConstant.I32 value)
 
@@ -120,47 +122,277 @@ module WasmCompiler =
             |> Option.defaultWith (fun () -> abort "E106" "Receiver is not a native object" pos)
         | _ -> abort "E106" "Receiver is not a native object" pos
 
+    /// Resolves `using`/`from` declarations once per compilation unit; every
+    /// function in the unit shares the resulting bindings.
+    let private resolveBindings (packages: Map<string, WasmPackage>) (syntax: CompilationUnit) =
+        syntax.Members
+        |> List.fold
+            (fun state memberSyntax ->
+                Result.bind
+                    (fun (aliases, imported) ->
+                        match memberSyntax with
+                        | UsingPackage(reference, alias, span) ->
+                            match Map.tryFind reference packages with
+                            | None -> failure "E101" ("Package source not supplied: " + reference) span.Start
+                            | Some package ->
+                                let name = defaultArg alias package.Name
+
+                                if Map.containsKey name aliases then
+                                    failure "E112" "Duplicate package binding" span.Start
+                                else
+                                    Ok(Map.add name reference aliases, imported)
+                        | ImportAll(name, span) ->
+                            if Map.containsKey name aliases then
+                                Ok(aliases, Set.add aliases.[name] imported)
+                            else
+                                failure
+                                    "E101"
+                                    "Add the system package before importing it; use its declared alias"
+                                    span.Start
+                        | Function _ -> Ok(aliases, imported)
+                        | Statement s -> failure "E200" "Executable statements must be inside fn main()" s.Span.Start)
+                    state)
+            (Ok(Map.empty, Set.empty))
+
+    /// Validates program structure and returns every function plus the entry.
+    let private findEntry (syntax: CompilationUnit) =
+        let functions =
+            syntax.Members
+            |> List.choose (function
+                | Function f -> Some f
+                | _ -> None)
+
+        match
+            syntax.Members
+            |> List.tryPick (function
+                | Statement s -> Some s
+                | _ -> None)
+        with
+        | Some s -> failure "E200" "Executable statements must be inside fn main()" s.Span.Start
+        | None ->
+            match functions |> List.filter (fun f -> f.Name = "main") with
+            | [] -> failure "E201" "A fn main(): void entry point is required" { Line = 1; Column = 1 }
+            | _ :: _ :: _ -> failure "E202" "Only one main function is allowed" { Line = 1; Column = 1 }
+            | [ main ] when not main.Parameters.IsEmpty || main.ReturnType <> NamedType [ "void" ] ->
+                failure "E203" "main must have no parameters and return void" main.Span.Start
+            | [ main ] -> Ok(functions, main)
+
+    /// Resolves all function signatures into typed machine signatures, merging
+    /// diagnostics from every function instead of stopping at the first one.
+    let private resolveFunctionSignatures packages (syntax: CompilationUnit) (functions: FunctionDeclaration list) =
+        let resolve position typ =
+            resolveType packages syntax None position typ
+
+        let resolved =
+            functions
+            |> List.mapi (fun index f ->
+                try
+                    let parameters =
+                        f.Parameters
+                        |> List.map (fun p ->
+                            let t = resolve p.Span.Start p.Type
+
+                            if t = Ty.Void then
+                                abort "E104" "A parameter cannot be void" p.Span.Start
+
+                            t)
+
+                    let result = resolve f.Span.Start f.ReturnType
+
+                    let target: WasmCall =
+                        { Index = index
+                          Signature = machineSignature parameters result }
+
+                    Ok(f.Name, (target, parameters, result))
+                with CompilationErrors diagnostics ->
+                    Error diagnostics)
+
+        let diagnostics =
+            resolved
+            |> List.collect (function
+                | Error errors -> errors
+                | Ok _ -> [])
+
+        if not diagnostics.IsEmpty then
+            Error diagnostics
+        else
+            let signatures =
+                resolved
+                |> List.choose (function
+                    | Ok signature -> Some signature
+                    | _ -> None)
+
+            let duplicate =
+                signatures
+                |> List.map fst
+                |> List.countBy id
+                |> List.tryFind (fun (_, count) -> count > 1)
+
+            match duplicate with
+            | Some(name, _) ->
+                let span =
+                    functions
+                    |> List.tryFind (fun f -> f.Name = name)
+                    |> Option.map (fun f -> f.Span.Start)
+                    |> Option.defaultValue { Line = 1; Column = 1 }
+
+                failure "E112" "Duplicate function name" span
+            | None -> Ok(Map.ofList signatures)
+
+    /// Flattens package declarations into WASM imports with resolved Ty
+    /// signatures. Type errors from independent declarations are accumulated.
+    let private resolveHosts packages (syntax: CompilationUnit) position =
+        let hostEntries =
+            packages
+            |> Map.toList
+            |> List.collect (fun (reference, package) ->
+                let methods =
+                    package.Objects
+                    |> Map.toList
+                    |> List.collect (fun (name, methods) ->
+                        methods
+                        |> List.map (fun method ->
+                            { method with
+                                Name = name + "." + method.Name }))
+
+                let typed =
+                    package.Types
+                    |> Map.toList
+                    |> List.collect (fun (name, typ) ->
+                        let self = "self", NamedType [ name ]
+
+                        let methods =
+                            typ.Methods
+                            |> List.map (fun m ->
+                                { m with
+                                    Name = name + "." + m.Name
+                                    Parameters = self :: m.Parameters })
+
+                        let statics =
+                            typ.Statics
+                            |> List.map (fun m ->
+                                { m with
+                                    Name = name + ".static." + m.Name })
+
+                        let properties =
+                            typ.Properties
+                            |> List.collect (fun p ->
+                                let gm, gn = p.Getter
+
+                                let getter =
+                                    { Name = name + ".get." + p.Name
+                                      Parameters = [ self ]
+                                      ReturnType = p.Type
+                                      Module = gm
+                                      Import = gn }
+
+                                let setter =
+                                    p.Setter
+                                    |> Option.map (fun (sm, sn) ->
+                                        { Name = name + ".set." + p.Name
+                                          Parameters = [ self; "value", p.Type ]
+                                          ReturnType = NamedType [ "void" ]
+                                          Module = sm
+                                          Import = sn })
+
+                                getter :: Option.toList setter)
+
+                        methods @ statics @ properties)
+
+                (package.Functions @ methods @ typed)
+                |> List.map (fun signature -> reference, signature))
+
+        if
+            hostEntries
+            |> List.exists (fun (reference, signature) -> reference <> "system" && signature.Module = "__yenscript")
+        then
+            failure "E212" "Reserved runtime host module" position
+        else
+            let resolved =
+                hostEntries
+                |> List.map (fun (reference, signature) ->
+                    try
+                        let types =
+                            signature.Parameters
+                            |> List.map (fun (_, t) ->
+                                let resolved = resolveType packages syntax (Some reference) position t
+
+                                if resolved = Ty.Void then
+                                    abort "E104" "Host parameter cannot be void" position
+
+                                resolved)
+
+                        let result =
+                            resolveType packages syntax (Some reference) position signature.ReturnType
+
+                        Ok(reference, signature, types, result)
+                    with CompilationErrors diagnostics ->
+                        Error diagnostics)
+
+            let diagnostics =
+                resolved
+                |> List.collect (function
+                    | Error errors -> errors
+                    | Ok _ -> [])
+
+            if not diagnostics.IsEmpty then
+                Error diagnostics
+            else
+                let hostDefinitions =
+                    resolved
+                    |> List.choose (function
+                        | Ok definition -> Some definition
+                        | _ -> None)
+
+                let hosts =
+                    hostDefinitions
+                    |> List.mapi (fun index (_, signature, types, result) ->
+                        let machine = machineSignature types result
+
+                        let externalParameters =
+                            types
+                            |> List.collect (fun t ->
+                                if t = Ty.String && signature.Module <> "__yenscript" then
+                                    [ ValType.I32; ValType.I32 ]
+                                else
+                                    [ storageType t ])
+
+                        { Index = index
+                          Module = signature.Module
+                          Name = signature.Import
+                          Signature = machine
+                          ImportSignature =
+                            { machine with
+                                Parameters = externalParameters }
+                          StringParameters =
+                            types
+                            |> List.mapi (fun i t -> i, t)
+                            |> List.choose (fun (i, t) -> if t = Ty.String then Some i else None)
+                            |> Set.ofList })
+
+                let hostMap =
+                    List.zip hostDefinitions hosts
+                    |> List.map (fun ((reference, signature, types, result), host) ->
+                        let target: WasmCall =
+                            { Index = host.Index
+                              Signature = host.Signature }
+
+                        (reference, signature.Name), (target, types, result))
+                    |> Map.ofList
+
+                Ok(hosts, hostMap)
+
     let private lowerFunction
         (packages: Map<string, WasmPackage>)
         hostSignatures
         signatures
+        bindings
         functionIndex
         startOffset
         (syntax: CompilationUnit)
         (main: FunctionDeclaration)
         =
-        let bindings =
-            syntax.Members
-            |> List.fold
-                (fun state memberSyntax ->
-                    Result.bind
-                        (fun (aliases, imported) ->
-                            match memberSyntax with
-                            | UsingPackage(reference, alias, span) ->
-                                match Map.tryFind reference packages with
-                                | None -> failure "E101" ("Package source not supplied: " + reference) span.Start
-                                | Some package ->
-                                    let name = defaultArg alias package.Name
-
-                                    if Map.containsKey name aliases then
-                                        failure "E112" "Duplicate package binding" span.Start
-                                    else
-                                        Ok(Map.add name reference aliases, imported)
-                            | ImportAll(name, span) ->
-                                if Map.containsKey name aliases then
-                                    Ok(aliases, Set.add aliases.[name] imported)
-                                else
-                                    failure
-                                        "E101"
-                                        "Add the system package before importing it; use its declared alias"
-                                        span.Start
-                            | Function _ -> Ok(aliases, imported)
-                            | Statement s ->
-                                failure "E200" "Executable statements must be inside fn main()" s.Span.Start)
-                        state)
-                (Ok(Map.empty, Set.empty))
-
-        bindings
+        (Ok bindings)
         |> Result.bind (fun (aliases, imported) ->
             let primitive position typeRef =
                 resolveType packages syntax None position typeRef
@@ -509,9 +741,12 @@ module WasmCompiler =
 
                 declarations
                 |> List.groupBy fst
-                |> List.iter (fun (name, values) ->
+                |> List.choose (fun (name, values) ->
                     if values.Length > 1 then
-                        abort "E112" ("Duplicate variable '" + name + "'") (snd values.[1]))
+                        Some(diagnostic "E112" ("Duplicate variable '" + name + "'") (snd values.[1]))
+                    else
+                        None)
+                |> abortAll
 
             let rec statementCompile (locals, offset, data) (statement: Statement) =
                 enter statement.Span.Start
@@ -704,207 +939,51 @@ module WasmCompiler =
                     max offset stringOffset.Value,
                     data @ List.ofSeq stringData
                 )
-            with CompilationError diagnostic ->
-                Error [ diagnostic ])
+            with CompilationErrors diagnostics ->
+                Error diagnostics)
 
+    /// Stage 4: lower every function body. Functions are lowered independently,
+    /// so a type error in one body does not hide errors in the others.
     let private lowerPackages (packages: Map<string, WasmPackage>) source : Result<WasmModule, Diagnostic list> =
         Parser.parse source
         |> Result.bind (fun syntax ->
-            let functions =
-                syntax.Members
-                |> List.choose (function
-                    | Function f -> Some f
-                    | _ -> None)
+            findEntry syntax
+            |> Result.bind (fun (functions, main) ->
+                resolveBindings packages syntax
+                |> Result.bind (fun bindings ->
+                    resolveFunctionSignatures packages syntax functions
+                    |> Result.bind (fun signatureMap ->
+                        resolveHosts packages syntax main.Span.Start
+                        |> Result.bind (fun (hosts, hostMap) ->
+                            let entry, _, _ = signatureMap.["main"]
+                            let loweredFunctions = ResizeArray<WasmFunction>()
+                            let loweredData = ResizeArray<WasmData>()
+                            let diagnostics = ResizeArray<Diagnostic>()
+                            let mutable offset = 1024
 
-            match
-                syntax.Members
-                |> List.tryPick (function
-                    | Statement s -> Some s
-                    | _ -> None)
-            with
-            | Some s -> failure "E200" "Executable statements must be inside fn main()" s.Span.Start
-            | None ->
-                match functions |> List.filter (fun f -> f.Name = "main") with
-                | [] -> failure "E201" "A fn main(): void entry point is required" { Line = 1; Column = 1 }
-                | _ :: _ :: _ -> failure "E202" "Only one main function is allowed" { Line = 1; Column = 1 }
-                | [ main ] when not main.Parameters.IsEmpty || main.ReturnType <> NamedType [ "void" ] ->
-                    failure "E203" "main must have no parameters and return void" main.Span.Start
-                | [ main ] ->
-                    try
-                        let resolve position typ =
-                            resolveType packages syntax None position typ
-
-                        let signatures =
                             functions
-                            |> List.mapi (fun index f ->
-                                let parameters =
-                                    f.Parameters
-                                    |> List.map (fun p ->
-                                        let t = resolve p.Span.Start p.Type
+                            |> List.iteri (fun index f ->
+                                try
+                                    match
+                                        lowerFunction packages hostMap signatureMap bindings index offset syntax f
+                                    with
+                                    | Ok(fn, nextOffset, nextData) ->
+                                        loweredFunctions.Add fn
+                                        loweredData.AddRange nextData
+                                        offset <- nextOffset
+                                    | Error errors -> diagnostics.AddRange errors
+                                with CompilationErrors errors ->
+                                    diagnostics.AddRange errors)
 
-                                        if t = Ty.Void then
-                                            abort "E104" "A parameter cannot be void" p.Span.Start
-
-                                        t)
-
-                                let result = resolve f.Span.Start f.ReturnType
-
-                                let target: WasmCall =
-                                    { Index = index
-                                      Signature = machineSignature parameters result }
-
-                                f.Name, (target, parameters, result))
-
-                        if signatures |> List.map fst |> List.distinct |> List.length <> functions.Length then
-                            abort "E112" "Duplicate function name" main.Span.Start
-
-                        let position = main.Span.Start
-
-                        let hostEntries =
-                            packages
-                            |> Map.toList
-                            |> List.collect (fun (reference, package) ->
-                                let methods =
-                                    package.Objects
-                                    |> Map.toList
-                                    |> List.collect (fun (name, methods) ->
-                                        methods
-                                        |> List.map (fun method ->
-                                            { method with
-                                                Name = name + "." + method.Name }))
-
-                                let typed =
-                                    package.Types
-                                    |> Map.toList
-                                    |> List.collect (fun (name, typ) ->
-                                        let self = "self", NamedType [ name ]
-
-                                        let methods =
-                                            typ.Methods
-                                            |> List.map (fun m ->
-                                                { m with
-                                                    Name = name + "." + m.Name
-                                                    Parameters = self :: m.Parameters })
-
-                                        let statics =
-                                            typ.Statics
-                                            |> List.map (fun m ->
-                                                { m with
-                                                    Name = name + ".static." + m.Name })
-
-                                        let properties =
-                                            typ.Properties
-                                            |> List.collect (fun p ->
-                                                let gm, gn = p.Getter
-
-                                                let getter =
-                                                    { Name = name + ".get." + p.Name
-                                                      Parameters = [ self ]
-                                                      ReturnType = p.Type
-                                                      Module = gm
-                                                      Import = gn }
-
-                                                let setter =
-                                                    p.Setter
-                                                    |> Option.map (fun (sm, sn) ->
-                                                        { Name = name + ".set." + p.Name
-                                                          Parameters = [ self; "value", p.Type ]
-                                                          ReturnType = NamedType [ "void" ]
-                                                          Module = sm
-                                                          Import = sn })
-
-                                                getter :: Option.toList setter)
-
-                                        methods @ statics @ properties)
-
-                                (package.Functions @ methods @ typed)
-                                |> List.map (fun signature -> reference, signature))
-
-                        if
-                            hostEntries
-                            |> List.exists (fun (reference, signature) ->
-                                reference <> "system" && signature.Module = "__yenscript")
-                        then
-                            abort "E212" "Reserved runtime host module" position
-
-                        let hostDefinitions =
-                            hostEntries
-                            |> List.map (fun (reference, signature) ->
-                                let types =
-                                    signature.Parameters
-                                    |> List.map (fun (_, t) ->
-                                        let resolved = resolveType packages syntax (Some reference) position t
-
-                                        if resolved = Ty.Void then
-                                            abort "E104" "Host parameter cannot be void" position
-
-                                        resolved)
-
-                                let result =
-                                    resolveType packages syntax (Some reference) position signature.ReturnType
-
-                                reference, signature, types, result)
-
-                        let hosts =
-                            hostDefinitions
-                            |> List.mapi (fun index (_, signature, types, result) ->
-                                let machine = machineSignature types result
-
-                                let externalParameters =
-                                    types
-                                    |> List.collect (fun t ->
-                                        if t = Ty.String && signature.Module <> "__yenscript" then
-                                            [ ValType.I32; ValType.I32 ]
-                                        else
-                                            [ storageType t ])
-
-                                { Index = index
-                                  Module = signature.Module
-                                  Name = signature.Import
-                                  Signature = machine
-                                  ImportSignature =
-                                    { machine with
-                                        Parameters = externalParameters }
-                                  StringParameters =
-                                    types
-                                    |> List.mapi (fun i t -> i, t)
-                                    |> List.choose (fun (i, t) -> if t = Ty.String then Some i else None)
-                                    |> Set.ofList })
-
-                        let hostMap =
-                            List.zip hostDefinitions hosts
-                            |> List.map (fun ((reference, signature, types, result), host) ->
-                                let target: WasmCall =
-                                    { Index = host.Index
-                                      Signature = host.Signature }
-
-                                (reference, signature.Name), (target, types, result))
-                            |> Map.ofList
-
-                        let signatureMap = Map.ofList signatures
-                        let entry, _, _ = signatureMap.["main"]
-
-                        let lowered =
-                            functions
-                            |> List.mapi (fun index f -> index, f)
-                            |> List.fold
-                                (fun result (index, f) ->
-                                    result
-                                    |> Result.bind (fun (output, offset, data) ->
-                                        lowerFunction packages hostMap signatureMap index offset syntax f
-                                        |> Result.map (fun (fn, nextOffset, nextData) ->
-                                            output @ [ fn ], nextOffset, data @ nextData)))
-                                (Ok([], 1024, []))
-
-                        lowered
-                        |> Result.map (fun (output, offset, data) ->
-                            { Hosts = hosts
-                              Functions = output
-                              EntryPoint = entry.Index
-                              Data = data
-                              MemoryPages = max 1 (int ((int64 offset + 65535L) / 65536L)) })
-                    with CompilationError diagnostic ->
-                        Error [ diagnostic ])
+                            if diagnostics.Count > 0 then
+                                Error(List.ofSeq diagnostics)
+                            else
+                                Ok
+                                    { Hosts = hosts
+                                      Functions = List.ofSeq loweredFunctions
+                                      EntryPoint = entry.Index
+                                      Data = List.ofSeq loweredData
+                                      MemoryPages = max 1 (int ((int64 offset + 65535L) / 65536L)) })))))
 
     /// Package sources are keyed by the exact source import reference.
     /// The host resolves paths and dependencies; the compiler validates their manifests.

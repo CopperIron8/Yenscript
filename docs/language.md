@@ -193,6 +193,12 @@ Positions are one-based. Metadata currently maps runtime instructions to stateme
 starts; it is not an expression-level debugger. A trap in an internal runtime helper
 may have no direct map; use the closest mapped caller frame.
 
+Independent errors are reported together: body errors from different functions,
+invalid signatures, invalid host declarations, duplicate variables within a block,
+and package manifest errors are all accumulated. Lowering stops at the first error
+inside a single function body, and code generation does not start while any
+diagnostic is present.
+
 ## Deliberate limits
 
 No floats, classes, user-defined generics, named imports, string interpolation,

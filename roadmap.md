@@ -55,6 +55,7 @@ weak references need separate design.
 
 - [x] Linear-time statement lowering and a large-function regression test.
 - [x] Resolved source-type union (`Ty`) with pinned diagnostic formatting.
+- [x] Staged lowering and multi-diagnostic reporting across functions, signatures, hosts, and package manifests.
 - [ ] Expression-level source spans and debugger-oriented variable metadata.
 - [x] Stronger bounds for deeply nested syntax, source size, and very large dependency graphs.
 - [ ] Host-configurable compilation budgets and cancellation in the pure frontend.
