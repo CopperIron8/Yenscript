@@ -2,17 +2,18 @@
   "wabtVersion": "1.0.42",
   "metaVersion": 1,
   "fixtures": [
-    { "name": "control", "watSha256": "ebdb34778dfe448fb5153acbc22829d5e37fcd475f0d7f534c421fa93cb024e5", "wasmSha256": "6511f994940a379105debfbc8c7357764fac35ed24bf8502d072c177b5d7a165", "sourceMarkers": 10 },
-    { "name": "scopes", "watSha256": "4f9beb9449a442737591bd60172be61e039c4f0f8ee2c9fcbb596733d5d092ba", "wasmSha256": "100320301fda894c570190a7f6301b352c85909b6b8e247045b9195a5cfad935", "sourceMarkers": 13 },
-    { "name": "functions", "watSha256": "76cd59d8276bd67f0e498fa751c7145447001ef353137f4c160e6fd822bfca78", "wasmSha256": "745f79f36eb9bb46dbfbe0cb4c13443ce032008167f6fa8607e94cb411f59b8d", "sourceMarkers": 8 },
-    { "name": "strings", "watSha256": "50ab18503e07c0667823a8a34c59768b5094153fdb1fa39ef725efa569bbf7b0", "wasmSha256": "8f646aa5b08825db008db6d7aa4f18c82de3fa5c0e5973e74f26197c5387317c", "sourceMarkers": 8 },
-    { "name": "tables", "watSha256": "6f8a90879bd95f19085d35e1c84369a046ba3ee1f0a595213580b4f3ab21064c", "wasmSha256": "18062ac620bf8a15a19b9b53f70d4ed4036216f1b104ab2a89b1b42164d75dbe", "sourceMarkers": 7 },
-    { "name": "stdlib", "watSha256": "4959ab370796854f56cbfe5c1e83a7b702ff840170cdc475f0d75a4bfedd5aeb", "wasmSha256": "a0f178ca415f75ebdf12aac5845f326ef67b019d3ef7a437aed6dc5a79323291", "sourceMarkers": 8 },
-    { "name": "external", "watSha256": "ae8e663165ad89ed78cbcd1b3e5054925ad13a9d60d3bee5dc66a71cb5e6374b", "wasmSha256": "79b71d14eb3bcd8dbac0cb42c8dffa39b82fadf90eefbaab8fc37fe259ffe0d5", "sourceMarkers": 4 },
-    { "name": "objects", "watSha256": "611867693419d3deb8880acf25ccc8c53783ca8a0a434b1a1bf415ae15e24da1", "wasmSha256": "48753ea6a0a3c112a6376071856ad816e21d4a6a4d4ebf0b20901e7b38205262", "sourceMarkers": 7 },
-    { "name": "exports", "watSha256": "74b2d733caa2ec13c9c651d4b8da9448f6aa80a96492a1ad8a18814cc0ab27b0", "wasmSha256": "1c8632b9ed7fbfac01c4779efc9d34a8d3d61b8d4d1ff9f1324dca4c3bb5d1f7", "sourceMarkers": 3 },
-    { "name": "trap", "watSha256": "cb4096b9670ac065899fbdfdbf7be0f80b2762e9dce5d0a319da3afc675711b5", "wasmSha256": "4228833d0f0737df5e070616402dd698f986f945cda097b37b48f45243d841bb", "sourceMarkers": 2 },
-    { "name": "bounds", "watSha256": "68dad48596a8277d82d8e71fe5e04f8552b957c02867f122ddec63c633b55048", "wasmSha256": "a3e59996cb17e3bdea9725339fba0f4f9020b95bfce8c83e59b2d777fab40414", "sourceMarkers": 2 },
-    { "name": "null", "watSha256": "162308b2b29aadd6443d269fd32fd67427d73fec6fe09fdc2caac27beca41855", "wasmSha256": "d6584448b0650ff22a23121a3f60b34dd9a0c30e2f6bda388e901dec9dd749af", "sourceMarkers": 2 }
+    { "name": "control", "watSha256": "7deb7348f138aa102535188e54cb6bc475704326275588ca2afff49357fc1233", "wasmSha256": "518c06d8637b956641e3fe07866be604a8b7d0908987df9265770255c5dbd79f", "sourceMarkers": 10 },
+    { "name": "scopes", "watSha256": "7f40dd12e088aceb3049219cd6aaa1197bf6b4a2462efbc3636ac36ddb9bb90a", "wasmSha256": "62b1ee0b9e8c31cbeeee8332afec9e7f09523b25406335e0c91c6d609fdf99b3", "sourceMarkers": 13 },
+    { "name": "functions", "watSha256": "3970563695e72a5cdd890ecfe422a54b72436ca3e9037e2d665edd33c7bb48d1", "wasmSha256": "9e7c1918b0a06737b71ef89862ba010d95b89346b0a48671ac3a036cf7891715", "sourceMarkers": 8 },
+    { "name": "strings", "watSha256": "906eb7a7c3b1da7bcd27738aa22f083e0a7d148647ccb986679c596e7df50291", "wasmSha256": "8fe36d2d2028b34f8feb908367f828b9bfe0e7ef1d6abfeba441e4325c382555", "sourceMarkers": 8 },
+    { "name": "strings-eq", "watSha256": "ff4c47571c10b5082159e4986464f36af3d45caf2d361207d8f4d6620595b043", "wasmSha256": "7078df05051c1753ff8c86eb2c63c7a89b111234cf7f281ad049b4bf6cff95f3", "sourceMarkers": 10 },
+    { "name": "tables", "watSha256": "a011cf03f98ca5fb2e3b8ae35b29a73fe923b078aed0cc490a9a04a8201e6f39", "wasmSha256": "65561aa3af3fbdf8ff0924457e97ef5f8a8dfdda266dbb4087d78d106d0ef59d", "sourceMarkers": 7 },
+    { "name": "stdlib", "watSha256": "9e31eb7b18aab650dac599a6ecb52dcc05a3c44bca1e224ff452b108b4576751", "wasmSha256": "e50a7b56f59ec239762e67603dd26b892a74a4172021046c677cd3798477b839", "sourceMarkers": 8 },
+    { "name": "external", "watSha256": "2487d4e4e86d99fc94006010c564657e7708e38a7cc845c83db29dbac9e0d52e", "wasmSha256": "0cd78db196ec22e8c9d3a83c15bbaaedb7b174d3cb0e5379ee547dfaf659a6e3", "sourceMarkers": 4 },
+    { "name": "objects", "watSha256": "f3960fdfc47b14edf824a113aeafe874d7679b25ddd397e0b7b42672cdd3c42c", "wasmSha256": "8546ef7b4a89fa7a0d338597257fd8338fe7a387d96eb9991e52e084ee54e699", "sourceMarkers": 7 },
+    { "name": "exports", "watSha256": "872ad226e3448567692f012fd105b1b8243e77c6a9ce6ed4902366a1e69b24c9", "wasmSha256": "bc63d9fd310eaa4083b06928bfc1a4d66566e902f3454acc96fabd0bc9d2ee7a", "sourceMarkers": 3 },
+    { "name": "trap", "watSha256": "9a5d9311ad397dbd625ae691717b8063f8c405210fb46b660e7f67b1aaa7a800", "wasmSha256": "c8870df9c18d68a6aea23c30137f9fa455c00fb3ad8f548259b8a3546169c1e4", "sourceMarkers": 2 },
+    { "name": "bounds", "watSha256": "b56bc8413a98f12ea021491eaf39816015ebc433fe505b8e214d6299686b76a8", "wasmSha256": "d12497cb662e615a9e207c1eb8c02f422e978fd02f92534274b9015e438a5a3a", "sourceMarkers": 2 },
+    { "name": "null", "watSha256": "54cdff9a4633097a5d5fdae61293fce3b9dcd8935cac2942dfe76d8ae4771367", "wasmSha256": "45824c12a3a276339a87703ca692cb3d52b18fa3d1d916b0fd5a03509240bf97", "sourceMarkers": 2 }
   ]
 }

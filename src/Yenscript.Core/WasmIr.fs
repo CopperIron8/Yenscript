@@ -52,6 +52,8 @@ type WasmInstruction =
     | HostFunctionCall of WasmCall
     | FunctionReturn of ValType option
     | Unreachable
+    /// Bytewise equality of two UTF-8 string descriptors; pushes i32 0/1.
+    | StringEqual
     | NewTable of temporaryLocal: WasmLocal * elementType: ValType * elements: WasmInstruction list list
     | Load of valueType: ValType * byteOffset: int
     | Store of valueType: ValType * byteOffset: int

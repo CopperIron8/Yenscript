@@ -1,0 +1,12 @@
+using package system;
+from system import *;
+
+fn main() {
+    var a: string = "alpha";
+    var b: string = strings:concat("al", "pha");
+
+    if (a == b) { console:print("equal"); }
+    if (a != "beta") { console:print("different"); }
+    if (strings:equals(a, b) && strings:equals(b, a)) { console:print("method"); }
+    if (strings:byteLength(a) == 5) { console:print("length"); }
+}

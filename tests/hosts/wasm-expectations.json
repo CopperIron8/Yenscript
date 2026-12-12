@@ -20,6 +20,7 @@
       ["error", ""]
     ],
     "tables": [["print", "tables-ok"]],
+    "strings-eq": [["print", "equal"], ["print", "different"], ["print", "method"], ["print", "length"]],
     "external": [
       ["print", "external-ok"],
       ["record", "host UTF-8: 世界"]

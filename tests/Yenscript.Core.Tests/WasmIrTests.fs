@@ -57,6 +57,7 @@ module WasmIrTests =
             | IfValue(typ, _, _) -> Assert.Equal(ValType.I32, typ)
             | Constant value -> Assert.Equal(ValType.I32, value.Type)
             | SourcePoint _
+            | StringEqual
             | IfBlock _
             | WhileBlock _
             | Unreachable -> ()
@@ -85,6 +86,7 @@ module WasmIrTests =
     [<InlineData("external")>]
     [<InlineData("objects")>]
     [<InlineData("exports")>]
+    [<InlineData("strings-eq")>]
     let ``lowering produces typed signatures locals calls and stable marker counts`` name =
         let source =
             File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Wasm", name + ".ys"))

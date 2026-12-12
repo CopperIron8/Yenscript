@@ -102,9 +102,11 @@ Parentheses group expressions. `&&` and `||` require bool and short-circuit:
 Arithmetic operates on int; ordering comparisons require int.
 Int addition/subtraction/multiplication wrap as i32. Division by zero and signed
 division overflow trap. `math:abs(-2147483648)` traps rather than silently lying.
-String arithmetic/equality and structural table equality are not implemented.
-Use `strings:concat` for concatenation. Enum/handle equality compares i32 values
-with static type checking. Host-produced bool values must be 0 or 1.
+String equality (`==`, `!=`) compares UTF-8 bytes and is implemented (same semantics
+as `strings:equals`). String ordering and arithmetic are not implemented, and tables
+have no structural equality. Use `strings:concat` for concatenation. Enum/handle
+equality compares i32 values with static type checking. Host-produced bool values
+must be 0 or 1.
 
 String escapes: `\"`, `\\`, `\n`, `\r`, `\t`. Literal raw newlines are rejected.
 UTF-8 length is measured in bytes, not Unicode codepoints.

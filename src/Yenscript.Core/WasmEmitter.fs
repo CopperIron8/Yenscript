@@ -86,6 +86,7 @@ module WasmEmitter =
                 | FunctionCall target -> "    call $f" + string target.Index
                 | FunctionReturn _ -> "    return"
                 | Unreachable -> "    unreachable"
+                | StringEqual -> "    call $builtin_string_equal"
                 | TableGet ValType.I32 -> "    call $table_get"
                 | TableGet ValType.F32 -> "    call $table_address\n    f32.load"
                 | TableSet ValType.I32 -> "    call $table_set"

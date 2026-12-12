@@ -32,6 +32,33 @@ module WasmCompilerTests =
             Assert.Contains("(export \"_start\"", wat)
         | Error errors -> failwithf "%A" errors
 
+    [<Fact>]
+    let ``string equality lowers to bytewise comparison`` () =
+        let source =
+            "fn main() { var a: string = \"x\"; var b: bool = a == \"x\"; var c: bool = a != \"y\"; }"
+
+        match WasmCompiler.compile source with
+        | Ok wat -> Assert.Contains("call $builtin_string_equal", wat)
+        | Error errors -> failwithf "%A" errors
+
+    [<Theory>]
+    [<InlineData("fn main() { var b: bool = \"a\" < \"b\"; }")>]
+    [<InlineData("fn main() { var b: bool = \"a\" + \"b\"; }")>]
+    [<InlineData("fn main() { var b: bool = \"a\" * \"b\"; }")>]
+    let ``string ordering and arithmetic are rejected`` source =
+        match WasmCompiler.compile source with
+        | Error [ d ] -> Assert.Equal("E105", d.Code)
+        | other -> failwithf "%A" other
+
+    [<Fact>]
+    let ``strings equals is available from the system package`` () =
+        let source =
+            "using package system; from system import *; fn main() { var b: bool = strings:equals(\"a\", \"a\"); }"
+
+        match WasmCompiler.compile source with
+        | Ok wat -> Assert.Contains("call $builtin_string_equal", wat)
+        | Error errors -> failwithf "%A" errors
+
     [<Theory>]
     [<InlineData("fn main() {}")>]
     [<InlineData("fn main(): void {}")>]

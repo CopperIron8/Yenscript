@@ -7,7 +7,7 @@ python="${WASM_PYTHON:-python}"
 dotnet build Yenscript.sln -c Release -warnaserror
 out="$root/artifacts/wasm-integration"
 mkdir -p "$out"
-for name in control scopes functions strings tables stdlib external objects exports trap bounds null; do
+for name in control scopes functions strings strings-eq tables stdlib external objects exports trap bounds null; do
   dotnet src/Yenscript.Cli/bin/Release/net9.0/yenscriptc.dll build \
     "tests/Yenscript.Core.Tests/Fixtures/Wasm/$name.ys" -o "$out/$name.wasm" --wat2wasm "$assembler"
   if command -v "${WASM_TOOLS:-wasm-tools}" >/dev/null 2>&1; then

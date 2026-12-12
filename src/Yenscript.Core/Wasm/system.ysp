@@ -20,6 +20,7 @@ native object math {
 native object strings {
     method byteLength(value: string): int @host "__yenscript" "byte_length";
     method concat(left: string, right: string): string @host "__yenscript" "concat";
+    method equals(left: string, right: string): bool @host "__yenscript" "string_equal";
 }
 
 native object convert {

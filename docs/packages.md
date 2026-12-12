@@ -125,6 +125,7 @@ All methods take and return int and execute in generated WASM.
 
 - `byteLength(value: string): int` - UTF-8 byte length, not codepoint count.
 - `concat(left: string,right: string): string` - allocates a new immutable string.
+- `equals(left: string,right: string): bool` - bytewise equality; identical to `==`.
 - `value.Length` provides the same byte length.
 
 ### convert

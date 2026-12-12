@@ -713,46 +713,53 @@ module WasmCompiler =
                     let rt, rc = expression locals right
                     require lt rt
 
-                    match lt with
-                    | Ty.String
-                    | Ty.Void
-                    | Ty.Table _ -> abort "E105" "This operator requires numeric or boolean operands" expr.Span.Start
-                    | _ -> ()
-
-                    let resultType, instruction =
+                    if lt = Ty.String then
                         match op with
-                        | "+" ->
-                            require Ty.Int lt
-                            Ty.Int, NumericOp.Add
-                        | "-" ->
-                            require Ty.Int lt
-                            Ty.Int, NumericOp.Subtract
-                        | "*" ->
-                            require Ty.Int lt
-                            Ty.Int, NumericOp.Multiply
-                        | "/" ->
-                            require Ty.Int lt
-                            Ty.Int, NumericOp.Divide
-                        | "%" ->
-                            require Ty.Int lt
-                            Ty.Int, NumericOp.Remainder
-                        | "==" -> Ty.Bool, NumericOp.Equal
-                        | "!=" -> Ty.Bool, NumericOp.NotEqual
-                        | "<" ->
-                            require Ty.Int lt
-                            Ty.Bool, NumericOp.LessThan
-                        | ">" ->
-                            require Ty.Int lt
-                            Ty.Bool, NumericOp.GreaterThan
-                        | "<=" ->
-                            require Ty.Int lt
-                            Ty.Bool, NumericOp.LessOrEqual
-                        | ">=" ->
-                            require Ty.Int lt
-                            Ty.Bool, NumericOp.GreaterOrEqual
-                        | _ -> abort "E204" "This operator is not implemented by the WASM backend yet" expr.Span.Start
+                        | "==" -> Ty.Bool, lc @ rc @ [ StringEqual ]
+                        | "!=" -> Ty.Bool, lc @ rc @ [ StringEqual; Numeric(ValType.I32, NumericOp.IsZero) ]
+                        | _ -> abort "E105" "Strings support only == and != (bytewise equality)" expr.Span.Start
+                    else
+                        match lt with
+                        | Ty.Void
+                        | Ty.Table _ ->
+                            abort "E105" "This operator requires numeric or boolean operands" expr.Span.Start
+                        | _ -> ()
 
-                    resultType, lc @ rc @ [ Numeric(storageType lt, instruction) ]
+                        let resultType, instruction =
+                            match op with
+                            | "+" ->
+                                require Ty.Int lt
+                                Ty.Int, NumericOp.Add
+                            | "-" ->
+                                require Ty.Int lt
+                                Ty.Int, NumericOp.Subtract
+                            | "*" ->
+                                require Ty.Int lt
+                                Ty.Int, NumericOp.Multiply
+                            | "/" ->
+                                require Ty.Int lt
+                                Ty.Int, NumericOp.Divide
+                            | "%" ->
+                                require Ty.Int lt
+                                Ty.Int, NumericOp.Remainder
+                            | "==" -> Ty.Bool, NumericOp.Equal
+                            | "!=" -> Ty.Bool, NumericOp.NotEqual
+                            | "<" ->
+                                require Ty.Int lt
+                                Ty.Bool, NumericOp.LessThan
+                            | ">" ->
+                                require Ty.Int lt
+                                Ty.Bool, NumericOp.GreaterThan
+                            | "<=" ->
+                                require Ty.Int lt
+                                Ty.Bool, NumericOp.LessOrEqual
+                            | ">=" ->
+                                require Ty.Int lt
+                                Ty.Bool, NumericOp.GreaterOrEqual
+                            | _ ->
+                                abort "E204" "This operator is not implemented by the WASM backend yet" expr.Span.Start
+
+                        resultType, lc @ rc @ [ Numeric(storageType lt, instruction) ]
                 | _ -> abort "E204" "Unsupported WASM value expression" expr.Span.Start
 
             // Allocation is compilation-local; block scopes can reuse names, never indices.
