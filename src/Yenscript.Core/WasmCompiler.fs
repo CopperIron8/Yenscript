@@ -22,6 +22,15 @@ module WasmCompiler =
                   Position = pos }
         )
 
+    let private i32 value = Constant(WasmConstant.I32 value)
+
+    // Source reference/handle values remain i32. float is not a source type in M1.0.
+    let private storageType (_: string) = ValType.I32
+
+    let private machineSignature parameters result : FuncSig =
+        { Parameters = parameters |> List.map storageType
+          Results = if result = "void" then [] else [ storageType result ] }
+
     let rec private compatible (expected: string) (actual: string) =
         expected = actual
         || (actual = "null"
@@ -173,6 +182,14 @@ module WasmCompiler =
                 | _ -> abort "E103" ("Ambiguous imported function: " + name) pos
 
             let nextLocal = ref main.Parameters.Length
+            let allocatedLocals = ResizeArray<WasmLocal>()
+
+            let allocateLocal typ =
+                let local = { Index = nextLocal.Value; Type = typ }
+                nextLocal.Value <- nextLocal.Value + 1
+                allocatedLocals.Add local
+                local
+
             let returnType = primitive main.Span.Start main.ReturnType
             let stringOffset = ref startOffset
             let stringData = ResizeArray<WasmData>()
@@ -217,8 +234,8 @@ module WasmCompiler =
                         abort "E105" ("Expected " + wanted + ", got " + actual) expr.Span.Start
 
                 match expr.Kind with
-                | Null -> "null", [ I32Const 0 ]
-                | Text text -> "string", [ I32Const(stringLiteral text) ]
+                | Null -> "null", [ i32 0 ]
+                | Text text -> "string", [ i32 (stringLiteral text) ]
                 | Table elements ->
                     let values = elements |> List.map (expression locals)
 
@@ -236,16 +253,15 @@ module WasmCompiler =
                             |> Option.defaultWith (fun () ->
                                 abort "E107" "Table elements must have compatible types" expr.Span.Start)
 
-                    let temp = nextLocal.Value
-                    nextLocal.Value <- temp + 1
-                    "table<" + elementType + ">", [ NewTable(temp, values |> List.map snd) ]
+                    let temp = allocateLocal ValType.I32
+                    "table<" + elementType + ">", [ NewTable(temp, storageType elementType, values |> List.map snd) ]
                 | Member(receiver, name) when staticType locals receiver |> Option.isSome ->
                     let reference, typ = staticType locals receiver |> Option.get
 
                     match Map.tryFind typ packages.[reference].Enums with
                     | Some cases ->
                         match List.tryFindIndex ((=) name) cases with
-                        | Some index -> "enum:" + packages.[reference].Name + "." + typ, [ I32Const index ]
+                        | Some index -> "enum:" + packages.[reference].Name + "." + typ, [ i32 index ]
                         | None -> abort "E106" ("Unknown enum case: " + name) expr.Span.Start
                     | None ->
                         match Map.tryFind (reference, typ + ".static." + name) hostSignatures with
@@ -255,9 +271,9 @@ module WasmCompiler =
                     let t, code = expression locals receiver
 
                     if t = "string" then
-                        "int", code @ [ LoadI32 4 ]
+                        "int", code @ [ Load(ValType.I32, 4) ]
                     elif t.StartsWith("table<", System.StringComparison.Ordinal) then
-                        "int", code @ [ LoadI32 0 ]
+                        "int", code @ [ Load(ValType.I32, 0) ]
                     else
                         let reference, native, _ = nativeInfo packages t receiver.Span.Start
 
@@ -271,8 +287,8 @@ module WasmCompiler =
                     match Map.tryFind (reference, native + ".get." + name) hostSignatures with
                     | Some(index, _, ret) -> ret, value @ [ HostFunctionCall index ]
                     | _ -> abort "E106" ("Unknown property: " + name) expr.Span.Start
-                | Integer n -> "int", [ I32Const n ]
-                | Boolean b -> "bool", [ I32Const(if b then 1 else 0) ]
+                | Integer n -> "int", [ i32 n ]
+                | Boolean b -> "bool", [ i32 (if b then 1 else 0) ]
                 | Call({ Kind = Name name }, args) ->
                     if Map.containsKey name locals then
                         abort "E108" "A local value is not callable" expr.Span.Start
@@ -359,9 +375,9 @@ module WasmCompiler =
                         let values = args |> List.map (expression locals)
 
                         match name, values with
-                        | "Get", [ ("int", index) ] -> element, value @ index @ [ TableGet ]
+                        | "Get", [ ("int", index) ] -> element, value @ index @ [ TableGet(storageType element) ]
                         | "Set", [ ("int", index); (actual, item) ] when compatible element actual ->
-                            "void", value @ index @ item @ [ TableSet ]
+                            "void", value @ index @ item @ [ TableSet(storageType element) ]
                         | _ -> abort "E105" "Use table:Get(int) or table:Set(int, element)" expr.Span.Start
                     | _ ->
                         let reference, memberName, receiverValues =
@@ -394,11 +410,11 @@ module WasmCompiler =
                 | Unary("-", operand) ->
                     let t, code = expression locals operand
                     require "int" t
-                    "int", I32Const 0 :: code @ [ IntegerOperator "i32.sub" ]
+                    "int", i32 0 :: code @ [ Numeric(ValType.I32, NumericOp.Subtract) ]
                 | Unary("!", operand) ->
                     let t, code = expression locals operand
                     require "bool" t
-                    "bool", code @ [ IntegerOperator "i32.eqz" ]
+                    "bool", code @ [ Numeric(ValType.I32, NumericOp.IsZero) ]
                 | Binary(("&&" | "||" as op), left, right) ->
                     let lt, lc = expression locals left
                     let rt, rc = expression locals right
@@ -407,9 +423,9 @@ module WasmCompiler =
 
                     let branches =
                         if op = "&&" then
-                            IfValue(rc, [ I32Const 0 ])
+                            IfValue(ValType.I32, rc, [ i32 0 ])
                         else
-                            IfValue([ I32Const 1 ], rc)
+                            IfValue(ValType.I32, [ i32 1 ], rc)
 
                     "bool", lc @ [ branches ]
                 | Binary(op, left, right) ->
@@ -428,36 +444,36 @@ module WasmCompiler =
                         match op with
                         | "+" ->
                             require "int" lt
-                            "int", "i32.add"
+                            "int", NumericOp.Add
                         | "-" ->
                             require "int" lt
-                            "int", "i32.sub"
+                            "int", NumericOp.Subtract
                         | "*" ->
                             require "int" lt
-                            "int", "i32.mul"
+                            "int", NumericOp.Multiply
                         | "/" ->
                             require "int" lt
-                            "int", "i32.div_s"
+                            "int", NumericOp.Divide
                         | "%" ->
                             require "int" lt
-                            "int", "i32.rem_s"
-                        | "==" -> "bool", "i32.eq"
-                        | "!=" -> "bool", "i32.ne"
+                            "int", NumericOp.Remainder
+                        | "==" -> "bool", NumericOp.Equal
+                        | "!=" -> "bool", NumericOp.NotEqual
                         | "<" ->
                             require "int" lt
-                            "bool", "i32.lt_s"
+                            "bool", NumericOp.LessThan
                         | ">" ->
                             require "int" lt
-                            "bool", "i32.gt_s"
+                            "bool", NumericOp.GreaterThan
                         | "<=" ->
                             require "int" lt
-                            "bool", "i32.le_s"
+                            "bool", NumericOp.LessOrEqual
                         | ">=" ->
                             require "int" lt
-                            "bool", "i32.ge_s"
+                            "bool", NumericOp.GreaterOrEqual
                         | _ -> abort "E204" "This operator is not implemented by the WASM backend yet" expr.Span.Start
 
-                    resultType, lc @ rc @ [ IntegerOperator instruction ]
+                    resultType, lc @ rc @ [ Numeric(storageType lt, instruction) ]
                 | _ -> abort "E204" "Unsupported WASM value expression" expr.Span.Start
 
             // Allocation is compilation-local; block scopes can reuse names, never indices.
@@ -490,10 +506,10 @@ module WasmCompiler =
                     if not (compatible returnType actual) then
                         abort "E105" ("Expected " + returnType + ", got " + actual) expr.Span.Start
 
-                    locals, offset, code @ value @ [ FunctionReturn ], data
+                    locals, offset, code @ value @ [ FunctionReturn(Some(storageType returnType)) ], data
                 | ExpressionStatement({ Kind = Call _ } as expr) ->
                     let actual, value = expression locals expr
-                    locals, offset, code @ value @ (if actual = "void" then [] else [ Drop ]), data
+                    locals, offset, code @ value @ (if actual = "void" then [] else [ Drop(storageType actual) ]), data
                 | If(condition, yes, no) ->
                     let t, conditionCode = expression locals condition
 
@@ -539,14 +555,13 @@ module WasmCompiler =
                     let actual, value =
                         match initial with
                         | Some e -> expression locals e
-                        | None when t = "string" -> t, [ I32Const(stringLiteral "") ]
-                        | None -> t, [ I32Const 0 ]
+                        | None when t = "string" -> t, [ i32 (stringLiteral "") ]
+                        | None -> t, [ i32 0 ]
 
                     if not (compatible t actual) then
                         abort "E105" ("Expected " + t + ", got " + actual) statement.Span.Start
 
-                    let index = nextLocal.Value
-                    nextLocal.Value <- index + 1
+                    let index = allocateLocal (storageType t)
                     Map.add n (index, t) locals, offset, code @ value @ [ LocalSet index ], data
                 | Assignment({ Kind = Member(receiver, name) }, rhs) ->
                     let typ, target = expression locals receiver
@@ -573,7 +588,7 @@ module WasmCompiler =
                         locals, offset, code @ value @ [ LocalSet index ], data
                 | ExpressionStatement({ Kind = ColonCall _ } as expr) ->
                     let actual, value = expression locals expr
-                    locals, offset, code @ value @ (if actual = "void" then [] else [ Drop ]), data
+                    locals, offset, code @ value @ (if actual = "void" then [] else [ Drop(storageType actual) ]), data
                 | _ -> abort "E204" "Unsupported statement in the current WASM backend" statement.Span.Start
 
             and block locals offset data statements =
@@ -588,7 +603,13 @@ module WasmCompiler =
 
                 let parameters =
                     main.Parameters
-                    |> List.mapi (fun index p -> p.Name, (index, primitive p.Span.Start p.Type))
+                    |> List.mapi (fun index p ->
+                        let typ = primitive p.Span.Start p.Type
+
+                        p.Name,
+                        ({ Index = index
+                           Type = storageType typ },
+                         typ))
                     |> Map.ofList
 
                 for s in main.Body do
@@ -613,17 +634,19 @@ module WasmCompiler =
 
                 Ok(
                     { Index = functionIndex
-                      ParameterCount = main.Parameters.Length
-                      ReturnsValue = returnType <> "void"
+                      Signature =
+                        machineSignature
+                            (main.Parameters |> List.map (fun p -> primitive p.Span.Start p.Type))
+                            returnType
                       Body = body
-                      LocalCount = nextLocal.Value - main.Parameters.Length },
+                      Locals = List.ofSeq allocatedLocals },
                     max offset stringOffset.Value,
                     data @ List.ofSeq stringData
                 )
             with CompilationError diagnostic ->
                 Error [ diagnostic ])
 
-    let private compilePackages (packages: Map<string, WasmPackage>) source : Result<string, Diagnostic list> =
+    let private lowerPackages (packages: Map<string, WasmPackage>) source : Result<WasmModule, Diagnostic list> =
         Parser.parse source
         |> Result.bind (fun syntax ->
             let functions =
@@ -663,7 +686,13 @@ module WasmCompiler =
 
                                         t)
 
-                                f.Name, (index, parameters, resolve f.Span.Start f.ReturnType))
+                                let result = resolve f.Span.Start f.ReturnType
+
+                                let target: WasmCall =
+                                    { Index = index
+                                      Signature = machineSignature parameters result }
+
+                                f.Name, (target, parameters, result))
 
                         if signatures |> List.map fst |> List.distinct |> List.length <> functions.Length then
                             abort "E112" "Duplicate function name" main.Span.Start
@@ -737,9 +766,9 @@ module WasmCompiler =
                         then
                             abort "E212" "Reserved runtime host module" position
 
-                        let hosts =
+                        let hostDefinitions =
                             hostEntries
-                            |> List.mapi (fun index (reference, signature) ->
+                            |> List.map (fun (reference, signature) ->
                                 let types =
                                     signature.Parameters
                                     |> List.map (fun (_, t) ->
@@ -750,17 +779,45 @@ module WasmCompiler =
 
                                         resolved)
 
+                                let result =
+                                    resolveType packages syntax (Some reference) position signature.ReturnType
+
+                                reference, signature, types, result)
+
+                        let hosts =
+                            hostDefinitions
+                            |> List.mapi (fun index (_, signature, types, result) ->
+                                let machine = machineSignature types result
+
+                                let externalParameters =
+                                    types
+                                    |> List.collect (fun t ->
+                                        if t = "string" && signature.Module <> "__yenscript" then
+                                            [ ValType.I32; ValType.I32 ]
+                                        else
+                                            [ storageType t ])
+
                                 { Index = index
                                   Module = signature.Module
                                   Name = signature.Import
-                                  ParameterTypes = types
-                                  ReturnType =
-                                    resolveType packages syntax (Some reference) position signature.ReturnType })
+                                  Signature = machine
+                                  ImportSignature =
+                                    { machine with
+                                        Parameters = externalParameters }
+                                  StringParameters =
+                                    types
+                                    |> List.mapi (fun i t -> i, t)
+                                    |> List.choose (fun (i, t) -> if t = "string" then Some i else None)
+                                    |> Set.ofList })
 
                         let hostMap =
-                            List.zip hostEntries hosts
-                            |> List.map (fun ((reference, signature), host) ->
-                                (reference, signature.Name), (host.Index, host.ParameterTypes, host.ReturnType))
+                            List.zip hostDefinitions hosts
+                            |> List.map (fun ((reference, signature, types, result), host) ->
+                                let target: WasmCall =
+                                    { Index = host.Index
+                                      Signature = host.Signature }
+
+                                (reference, signature.Name), (target, types, result))
                             |> Map.ofList
 
                         let signatureMap = Map.ofList signatures
@@ -780,18 +837,17 @@ module WasmCompiler =
 
                         lowered
                         |> Result.map (fun (output, offset, data) ->
-                            WasmEmitter.emit
-                                { Hosts = hosts
-                                  Functions = output
-                                  EntryPoint = entry
-                                  Data = data
-                                  MemoryPages = max 1 (int ((int64 offset + 65535L) / 65536L)) })
+                            { Hosts = hosts
+                              Functions = output
+                              EntryPoint = entry.Index
+                              Data = data
+                              MemoryPages = max 1 (int ((int64 offset + 65535L) / 65536L)) })
                     with CompilationError diagnostic ->
                         Error [ diagnostic ])
 
     /// Package sources are keyed by the exact source import reference.
     /// The host resolves paths and dependencies; the compiler validates their manifests.
-    let compileWithPackages (sources: Map<string, string>) source =
+    let lowerWithPackages (sources: Map<string, string>) source =
         let parsed =
             sources
             |> Map.toList
@@ -865,6 +921,12 @@ module WasmCompiler =
                 | None when cyclic -> failure "E212" "Cyclic package dependencies" { Line = 1; Column = 1 }
                 | None when conflicts ->
                     failure "E212" "Conflicting package manifests with the same name" { Line = 1; Column = 1 }
-                | None -> compilePackages packages source)
+                | None -> lowerPackages packages source)
+
+    /// Exposes typed IR for tests and embedders without invoking tools or performing I/O.
+    let lower source = lowerWithPackages Map.empty source
+
+    let compileWithPackages sources source =
+        lowerWithPackages sources source |> Result.map WasmEmitter.emit
 
     let compile source = compileWithPackages Map.empty source

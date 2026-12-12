@@ -1,51 +1,136 @@
 namespace Yenscript.Core
 
-/// Serializes validated WASM IR to WAT; never reads source AST or files.
+/// Serializes typed WASM IR to WAT; never reads source AST or files.
 module WasmEmitter =
+    let private valueType =
+        function
+        | ValType.I32 -> "i32"
+        | ValType.F32 -> "f32"
+
+    let private opcode typ operation =
+        match typ, operation with
+        | ValType.I32, NumericOp.Add -> "i32.add"
+        | ValType.I32, NumericOp.Subtract -> "i32.sub"
+        | ValType.I32, NumericOp.Multiply -> "i32.mul"
+        | ValType.I32, NumericOp.Divide -> "i32.div_s"
+        | ValType.I32, NumericOp.Remainder -> "i32.rem_s"
+        | ValType.I32, NumericOp.Equal -> "i32.eq"
+        | ValType.I32, NumericOp.NotEqual -> "i32.ne"
+        | ValType.I32, NumericOp.LessThan -> "i32.lt_s"
+        | ValType.I32, NumericOp.GreaterThan -> "i32.gt_s"
+        | ValType.I32, NumericOp.LessOrEqual -> "i32.le_s"
+        | ValType.I32, NumericOp.GreaterOrEqual -> "i32.ge_s"
+        | ValType.I32, NumericOp.IsZero -> "i32.eqz"
+        | ValType.F32, NumericOp.Add -> "f32.add"
+        | ValType.F32, NumericOp.Subtract -> "f32.sub"
+        | ValType.F32, NumericOp.Multiply -> "f32.mul"
+        | ValType.F32, NumericOp.Divide -> "f32.div"
+        | ValType.F32, NumericOp.Equal -> "f32.eq"
+        | ValType.F32, NumericOp.NotEqual -> "f32.ne"
+        | ValType.F32, NumericOp.LessThan -> "f32.lt"
+        | ValType.F32, NumericOp.GreaterThan -> "f32.gt"
+        | ValType.F32, NumericOp.LessOrEqual -> "f32.le"
+        | ValType.F32, NumericOp.GreaterOrEqual -> "f32.ge"
+        | ValType.F32, NumericOp.Negate -> "f32.neg"
+        | _ -> invalidArg "operation" "This numeric operation has no opcode for the selected machine type"
+
+    let private constant =
+        function
+        | WasmConstant.I32 n -> "i32.const " + n.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        | WasmConstant.F32 n ->
+            let text =
+                if System.Single.IsNaN n then
+                    "nan"
+                elif System.Single.IsPositiveInfinity n then
+                    "inf"
+                elif System.Single.IsNegativeInfinity n then
+                    "-inf"
+                else
+                    n.ToString("R", System.Globalization.CultureInfo.InvariantCulture)
+
+            "f32.const " + text
+
+    let private parameters signature =
+        signature.Parameters
+        |> List.map (fun t -> " (param " + valueType t + ")")
+        |> String.concat ""
+
+    let private results signature =
+        signature.Results
+        |> List.map (fun t -> " (result " + valueType t + ")")
+        |> String.concat ""
+
     let emit (ir: WasmModule) =
+        let rec usesF32TableSet instructions =
+            instructions
+            |> List.exists (function
+                | TableSet ValType.F32 -> true
+                | IfValue(_, yes, no)
+                | IfBlock(yes, no) -> usesF32TableSet yes || usesF32TableSet no
+                | WhileBlock(condition, body) -> usesF32TableSet condition || usesF32TableSet body
+                | NewTable(_, _, elements) -> elements |> List.exists usesF32TableSet
+                | _ -> false)
+
+        let needsF32TableSet = ir.Functions |> List.exists (fun f -> usesF32TableSet f.Body)
+
         let rec render instructions =
             instructions
             |> List.map (function
                 | SourcePoint p -> "    nop ;; ys:" + string p.Line + ":" + string p.Column
-                | I32Const n -> "    i32.const " + n.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                | LocalGet index -> "    local.get " + string index
-                | LocalSet index -> "    local.set " + string index
-                | IntegerOperator op -> "    " + op
-                | Drop -> "    drop"
-                | HostFunctionCall index -> "    call $h" + string index
-                | FunctionCall index -> "    call $f" + string index
-                | FunctionReturn -> "    return"
+                | Constant value -> "    " + constant value
+                | LocalGet local -> "    local.get " + string local.Index
+                | LocalSet local -> "    local.set " + string local.Index
+                | Numeric(typ, operation) -> "    " + opcode typ operation
+                | Drop _ -> "    drop"
+                | HostFunctionCall target -> "    call $h" + string target.Index
+                | FunctionCall target -> "    call $f" + string target.Index
+                | FunctionReturn _ -> "    return"
                 | Unreachable -> "    unreachable"
-                | TableGet -> "    call $table_get"
-                | TableSet -> "    call $table_set"
-                | LoadI32 offset -> "    call $nonnull\n    i32.load offset=" + string offset
-                | NewTable(temp, elements) ->
+                | TableGet ValType.I32 -> "    call $table_get"
+                | TableGet ValType.F32 -> "    call $table_address\n    f32.load"
+                | TableSet ValType.I32 -> "    call $table_set"
+                | TableSet ValType.F32 -> "    call $table_set_f32"
+                | Load(typ, offset) -> "    call $nonnull\n    " + valueType typ + ".load offset=" + string offset
+                | Store(typ, offset) -> "    " + valueType typ + ".store offset=" + string offset
+                | NewTable(temp, elementType, elements) ->
+                    if temp.Type <> ValType.I32 then
+                        invalidArg "temporaryLocal" "Table addresses require an i32 local"
+
                     let prefix =
                         "    i32.const "
                         + string (8 + 4 * elements.Length)
                         + "\n    call $alloc\n    local.set "
-                        + string temp
+                        + string temp.Index
                         + "\n    local.get "
-                        + string temp
+                        + string temp.Index
                         + "\n    i32.const "
                         + string elements.Length
                         + "\n    i32.store\n    local.get "
-                        + string temp
+                        + string temp.Index
                         + "\n    i32.const 4\n    i32.store offset=4\n"
 
                     let stores =
                         elements
                         |> List.mapi (fun index value ->
                             "    local.get "
-                            + string temp
+                            + string temp.Index
                             + "\n"
                             + render value
-                            + "\n    i32.store offset="
+                            + "\n    "
+                            + valueType elementType
+                            + ".store offset="
                             + string (8 + index * 4))
                         |> String.concat "\n"
 
-                    prefix + stores + "\n    local.get " + string temp
-                | IfValue(yes, no) -> "    if (result i32)\n" + render yes + "\n    else\n" + render no + "\n    end"
+                    prefix + stores + "\n    local.get " + string temp.Index
+                | IfValue(typ, yes, no) ->
+                    "    if (result "
+                    + valueType typ
+                    + ")\n"
+                    + render yes
+                    + "\n    else\n"
+                    + render no
+                    + "\n    end"
                 | IfBlock(yes, no) -> "    if\n" + render yes + "\n    else\n" + render no + "\n    end"
                 | WhileBlock(condition, body) ->
                     "    block\n    loop\n"
@@ -70,10 +155,12 @@ module WasmEmitter =
             |> List.map (fun f ->
                 "  (func $f"
                 + string f.Index
-                + (List.replicate f.ParameterCount " (param i32)" |> String.concat "")
-                + (if f.ReturnsValue then " (result i32)" else "")
+                + parameters f.Signature
+                + results f.Signature
                 + "\n"
-                + (List.replicate f.LocalCount "    (local i32)\n" |> String.concat "")
+                + (f.Locals
+                   |> List.map (fun local -> "    (local " + valueType local.Type + ")\n")
+                   |> String.concat "")
                 + render f.Body
                 + "\n  )")
             |> String.concat "\n"
@@ -89,16 +176,14 @@ module WasmEmitter =
             ir.Hosts
             |> List.filter (fun h -> h.Module <> "__yenscript")
             |> List.map (fun h ->
-                let count = h.ParameterTypes |> List.sumBy (fun t -> if t = "string" then 2 else 1)
-
                 "  (import "
                 + quote h.Module
                 + " "
                 + quote h.Name
                 + " (func $host"
                 + string h.Index
-                + (List.replicate count " (param i32)" |> String.concat "")
-                + (if h.ReturnType = "void" then "" else " (result i32)")
+                + parameters h.ImportSignature
+                + results h.ImportSignature
                 + "))\n")
             |> String.concat ""
 
@@ -106,9 +191,9 @@ module WasmEmitter =
             ir.Hosts
             |> List.map (fun h ->
                 let args =
-                    h.ParameterTypes
-                    |> List.mapi (fun i t ->
-                        if t = "string" && h.Module <> "__yenscript" then
+                    h.Signature.Parameters
+                    |> List.mapi (fun i _ ->
+                        if Set.contains i h.StringParameters && h.Module <> "__yenscript" then
                             "    local.get "
                             + string i
                             + "\n    call $nonnull\n    i32.load\n    local.get "
@@ -120,8 +205,8 @@ module WasmEmitter =
 
                 "  (func $h"
                 + string h.Index
-                + (List.replicate h.ParameterTypes.Length " (param i32)" |> String.concat "")
-                + (if h.ReturnType = "void" then "" else " (result i32)")
+                + parameters h.Signature
+                + results h.Signature
                 + "\n"
                 + args
                 + (if h.Module = "__yenscript" then
@@ -130,6 +215,12 @@ module WasmEmitter =
                        "\n    call $host" + string h.Index)
                 + ")\n")
             |> String.concat ""
+
+        let extraHelpers =
+            if needsF32TableSet then
+                "  (func $table_set_f32 (param $p i32) (param $index i32) (param $value f32)\n    local.get $p\n    local.get $index\n    call $table_address\n    local.get $value\n    f32.store)\n"
+            else
+                ""
 
         "(module\n"
         + hostImports
@@ -141,10 +232,11 @@ module WasmEmitter =
             max
                 1024
                 (ir.Data
-                 |> List.fold (fun endOffset data -> max endOffset (data.Offset + data.Bytes.Length)) 1024)
+                 |> List.fold (fun offset data -> max offset (data.Offset + data.Bytes.Length)) 1024)
             |> fun n -> (n + 7) / 8 * 8
         )
         + WasmBuiltins.functions
+        + extraHelpers
         + wrappers
         + functions
         + "\n"

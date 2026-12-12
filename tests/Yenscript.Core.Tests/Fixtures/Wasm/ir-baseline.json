@@ -1,0 +1,17 @@
+{
+  "wabtVersion": "1.0.42",
+  "metaVersion": 1,
+  "fixtures": [
+    { "name": "control", "watSha256": "ebdb34778dfe448fb5153acbc22829d5e37fcd475f0d7f534c421fa93cb024e5", "wasmSha256": "6511f994940a379105debfbc8c7357764fac35ed24bf8502d072c177b5d7a165", "sourceMarkers": 10 },
+    { "name": "scopes", "watSha256": "4f9beb9449a442737591bd60172be61e039c4f0f8ee2c9fcbb596733d5d092ba", "wasmSha256": "100320301fda894c570190a7f6301b352c85909b6b8e247045b9195a5cfad935", "sourceMarkers": 13 },
+    { "name": "functions", "watSha256": "76cd59d8276bd67f0e498fa751c7145447001ef353137f4c160e6fd822bfca78", "wasmSha256": "745f79f36eb9bb46dbfbe0cb4c13443ce032008167f6fa8607e94cb411f59b8d", "sourceMarkers": 8 },
+    { "name": "strings", "watSha256": "50ab18503e07c0667823a8a34c59768b5094153fdb1fa39ef725efa569bbf7b0", "wasmSha256": "8f646aa5b08825db008db6d7aa4f18c82de3fa5c0e5973e74f26197c5387317c", "sourceMarkers": 8 },
+    { "name": "tables", "watSha256": "6f8a90879bd95f19085d35e1c84369a046ba3ee1f0a595213580b4f3ab21064c", "wasmSha256": "18062ac620bf8a15a19b9b53f70d4ed4036216f1b104ab2a89b1b42164d75dbe", "sourceMarkers": 7 },
+    { "name": "stdlib", "watSha256": "4959ab370796854f56cbfe5c1e83a7b702ff840170cdc475f0d75a4bfedd5aeb", "wasmSha256": "a0f178ca415f75ebdf12aac5845f326ef67b019d3ef7a437aed6dc5a79323291", "sourceMarkers": 8 },
+    { "name": "external", "watSha256": "ae8e663165ad89ed78cbcd1b3e5054925ad13a9d60d3bee5dc66a71cb5e6374b", "wasmSha256": "79b71d14eb3bcd8dbac0cb42c8dffa39b82fadf90eefbaab8fc37fe259ffe0d5", "sourceMarkers": 4 },
+    { "name": "objects", "watSha256": "611867693419d3deb8880acf25ccc8c53783ca8a0a434b1a1bf415ae15e24da1", "wasmSha256": "48753ea6a0a3c112a6376071856ad816e21d4a6a4d4ebf0b20901e7b38205262", "sourceMarkers": 7 },
+    { "name": "trap", "watSha256": "cb4096b9670ac065899fbdfdbf7be0f80b2762e9dce5d0a319da3afc675711b5", "wasmSha256": "4228833d0f0737df5e070616402dd698f986f945cda097b37b48f45243d841bb", "sourceMarkers": 2 },
+    { "name": "bounds", "watSha256": "68dad48596a8277d82d8e71fe5e04f8552b957c02867f122ddec63c633b55048", "wasmSha256": "a3e59996cb17e3bdea9725339fba0f4f9020b95bfce8c83e59b2d777fab40414", "sourceMarkers": 2 },
+    { "name": "null", "watSha256": "162308b2b29aadd6443d269fd32fd67427d73fec6fe09fdc2caac27beca41855", "wasmSha256": "d6584448b0650ff22a23121a3f60b34dd9a0c30e2f6bda388e901dec9dd749af", "sourceMarkers": 2 }
+  ]
+}

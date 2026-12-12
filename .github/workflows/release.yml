@@ -40,6 +40,15 @@ jobs:
       - name: Execute WebAssembly integration fixtures
         shell: bash
         run: bash scripts/wasm-integration.sh
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build Rust embedding host
+        run: cargo build --locked --manifest-path tests/hosts/wasmtime-rust/Cargo.toml --target-dir artifacts/rust-host-target
+      - name: Execute Rust embedding fixtures
+        shell: bash
+        run: |
+          host=artifacts/rust-host-target/debug/yenscript-wasmtime-test-host
+          if [[ "$RUNNER_OS" == Windows ]]; then host="$host.exe"; fi
+          python -I scripts/rust-host-test.py "$host" artifacts/wasm-integration
       - name: Publish and smoke-test native binary
         shell: bash
         run: bash scripts/publish.sh '${{ matrix.rid }}'

@@ -108,6 +108,27 @@ expression-level. Internal helper frames have no source location: walk caller fr
 until a mapped instruction is found. Source paths are local paths; do not publish
 metadata containing private paths without considering disclosure.
 
+## Typed compiler IR (M1.0)
+
+`ValType` distinguishes I32 and F32 machine values. `WasmLocal` stores index and
+type; `FuncSig` stores parameter/result types; function and host calls carry their
+target signature. Constants, numeric operations, memory accesses, table operations,
+value-producing branches, drops, and returns carry their machine types.
+The emitter selects opcodes from those types rather than accepting raw opcode text.
+
+`WasmCompiler.lower` and `lowerWithPackages` return typed `WasmModule` values
+without invoking WABT or accessing files. Existing compile APIs still return WAT.
+The source frontend currently produces only I32 storage; source float support is
+not part of M1.0. Helper/runtime WAT remains unchanged.
+
+ABI and metadata **remain version 1**: no string/table/allocation layout changes,
+no new exports, imports, WASI or start-section behavior. The refactor's fixture
+baseline pins WABT 1.0.42 and records WAT/WASM checksums and source-marker counts in
+`tests/Yenscript.Core.Tests/Fixtures/Wasm/ir-baseline.json`. Runtime tests assert
+that actual nop instruction boundaries retain their exact one-based source positions.
+An intentional later ABI/layout change requires updating metadata version and tests;
+do not silently regenerate this baseline to conceal a regression.
+
 ## .NET embedding
 
 Reference `Yenscript.Core` and call `Core.compile` or `Core.compileWithPackages`.
@@ -119,9 +140,19 @@ No new runtime NuGet dependency is forced on embedding applications.
 
 ## Rust / Wasmtime example
 
-The following host illustrates Wasmtime 38's typed API; install the SDK separately.
-Unlike `wasmtime run`, it links the required custom imports. Review limits for your
-application. This Rust snippet is documentation, not a Rust rewrite of the compiler.
+The runnable host is `tests/hosts/wasmtime-rust`; it uses pinned Wasmtime 38 and a
+supplied Cargo.lock. CI compiles it and runs the existing console-compatible
+fixtures, including caught traps followed by another host call. The compiler
+remains F#/C#; this Rust executable is embedding-test infrastructure.
+
+```sh
+cargo build --locked --manifest-path tests/hosts/wasmtime-rust/Cargo.toml --target-dir artifacts/rust-host-target
+python -I scripts/rust-host-test.py artifacts/rust-host-target/debug/yenscript-wasmtime-test-host artifacts/wasm-integration
+```
+
+On Windows the executable has an `.exe` suffix. The shorter example below shows
+Wasmtime's typed API; the runnable host also applies a 64 MiB store memory limit
+and reports whether execution trapped. No WASI permissions are linked.
 
 ```toml
 [dependencies]
@@ -165,5 +196,7 @@ fn main() -> anyhow::Result<()> {
 }
 ```
 
-The Python host and generated fixtures are executed by the repository's integration
-checks. The Rust example is illustrative unless independently compiled in your toolchain.
+The Python runtime suite exercises all fixtures, including additional custom host
+packages. The Rust host suite executes the existing console-compatible fixtures
+and verifies their output and trap containment; it intentionally does not grant
+or auto-implement arbitrary external host APIs.

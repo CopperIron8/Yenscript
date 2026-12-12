@@ -1,0 +1,320 @@
+namespace Yenscript.Core.Tests
+
+open System
+open System.IO
+open System.Text.RegularExpressions
+open Xunit
+open Yenscript.Core
+
+module WasmIrTests =
+    let rec private flatten instructions =
+        instructions
+        |> List.collect (fun instruction ->
+            instruction
+            :: (match instruction with
+                | IfBlock(yes, no)
+                | IfValue(_, yes, no) -> flatten yes @ flatten no
+                | WhileBlock(condition, body) -> flatten condition @ flatten body
+                | NewTable(_, _, elements) -> elements |> List.collect flatten
+                | _ -> []))
+
+    let private checkFunction (ir: WasmModule) (fn: WasmFunction) =
+        let parameters =
+            fn.Signature.Parameters
+            |> List.mapi (fun index typ -> { Index = index; Type = typ })
+
+        let locals =
+            parameters @ fn.Locals
+            |> List.map (fun local -> local.Index, local.Type)
+            |> Map.ofList
+
+        Assert.Equal(List.length parameters + fn.Locals.Length, locals.Count)
+
+        fn.Locals
+        |> List.iteri (fun index local -> Assert.Equal(parameters.Length + index, local.Index))
+
+        for instruction in flatten fn.Body do
+            match instruction with
+            | LocalGet local
+            | LocalSet local -> Assert.Equal(locals.[local.Index], local.Type)
+            | NewTable(temp, elementType, _) ->
+                Assert.Equal(ValType.I32, temp.Type)
+                Assert.Equal(locals.[temp.Index], temp.Type)
+                Assert.Equal(ValType.I32, elementType)
+            | FunctionCall target ->
+                let called = ir.Functions |> List.find (fun f -> f.Index = target.Index)
+                Assert.Equal(called.Signature, target.Signature)
+            | HostFunctionCall target ->
+                let called = ir.Hosts |> List.find (fun h -> h.Index = target.Index)
+                Assert.Equal(called.Signature, target.Signature)
+            | FunctionReturn result -> Assert.Equal<ValType list>(fn.Signature.Results, Option.toList result)
+            | Numeric(typ, _)
+            | Load(typ, _)
+            | Store(typ, _)
+            | Drop typ
+            | TableGet typ
+            | TableSet typ
+            | IfValue(typ, _, _) -> Assert.Equal(ValType.I32, typ)
+            | Constant value -> Assert.Equal(ValType.I32, value.Type)
+            | SourcePoint _
+            | IfBlock _
+            | WhileBlock _
+            | Unreachable -> ()
+
+    let rec private sourceMarkerCount (statement: Statement) =
+        1
+        + (match statement.Kind with
+           | If(_, yes, no) -> List.sumBy sourceMarkerCount yes + List.sumBy sourceMarkerCount no
+           | While(_, body) -> List.sumBy sourceMarkerCount body
+           | For(initial, _, increment, body) ->
+               sourceMarkerCount initial
+               + sourceMarkerCount increment
+               + List.sumBy sourceMarkerCount body
+           | _ -> 0)
+
+    [<Theory>]
+    [<InlineData("control")>]
+    [<InlineData("scopes")>]
+    [<InlineData("functions")>]
+    [<InlineData("strings")>]
+    [<InlineData("tables")>]
+    [<InlineData("stdlib")>]
+    [<InlineData("trap")>]
+    [<InlineData("bounds")>]
+    [<InlineData("null")>]
+    [<InlineData("external")>]
+    [<InlineData("objects")>]
+    let ``lowering produces typed signatures locals calls and stable marker counts`` name =
+        let source =
+            File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Wasm", name + ".ys"))
+
+        let readPackage name =
+            File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Wasm", "packages", name))
+
+        let packages =
+            match name with
+            | "external" ->
+                Map.ofList
+                    [ "packages/math.ysp", readPackage "math.ysp"
+                      "base.ysp", readPackage "base.ysp" ]
+            | "objects" -> Map.ofList [ "packages/objects.ysp", readPackage "objects.ysp" ]
+            | _ -> Map.empty
+
+        let ir = WasmCompiler.lowerWithPackages packages source |> TestHelpers.unwrap
+        let syntax = Parser.parse source |> TestHelpers.unwrap
+
+        let expected =
+            syntax.Members
+            |> List.sumBy (function
+                | Function fn -> List.sumBy sourceMarkerCount fn.Body
+                | _ -> 0)
+
+        let instructions = ir.Functions |> List.collect (fun f -> flatten f.Body)
+
+        let markers =
+            instructions
+            |> List.choose (function
+                | SourcePoint p -> Some p
+                | _ -> None)
+
+        Assert.Equal(expected, markers.Length)
+
+        for p in markers do
+            Assert.True(p.Line > 0 && p.Column > 0)
+
+        for fn in ir.Functions do
+            checkFunction ir fn
+
+        let wat = WasmEmitter.emit ir
+        Assert.Equal(expected, Regex.Matches(wat, @"nop ;; ys:\d+:\d+").Count)
+        Assert.Equal(WasmCompiler.compileWithPackages packages source |> TestHelpers.unwrap, wat)
+
+    [<Fact>]
+    let ``host signatures distinguish internal descriptors and external ptr len`` () =
+        let ir =
+            WasmCompiler.lower "using package system; from system import *; fn main() { console:print(\"ok\"); }"
+            |> TestHelpers.unwrap
+
+        let console = ir.Hosts |> List.find (fun h -> h.Name = "console_print")
+        Assert.Equal<ValType list>([ ValType.I32 ], console.Signature.Parameters)
+        Assert.Equal<ValType list>([ ValType.I32; ValType.I32 ], console.ImportSignature.Parameters)
+        Assert.Empty(console.Signature.Results)
+        Assert.Equal<Set<int>>(Set.singleton 0, console.StringParameters)
+        let concat = ir.Hosts |> List.find (fun h -> h.Name = "concat")
+        Assert.Equal(concat.Signature, concat.ImportSignature)
+        Assert.Equal<ValType list>([ ValType.I32 ], concat.Signature.Results)
+
+    let private emitBody parameters results locals body =
+        let entry =
+            { Index = 0
+              Signature = { Parameters = []; Results = [] }
+              Locals = []
+              Body = [] }
+
+        let tested =
+            { Index = 1
+              Signature =
+                { Parameters = parameters
+                  Results = results }
+              Locals = locals
+              Body = body }
+
+        WasmEmitter.emit
+            { Hosts = []
+              Functions = [ entry; tested ]
+              EntryPoint = 0
+              Data = []
+              MemoryPages = 1 }
+
+    [<Theory>]
+    [<InlineData("add", "i32.add", "f32.add")>]
+    [<InlineData("subtract", "i32.sub", "f32.sub")>]
+    [<InlineData("multiply", "i32.mul", "f32.mul")>]
+    [<InlineData("divide", "i32.div_s", "f32.div")>]
+    [<InlineData("equal", "i32.eq", "f32.eq")>]
+    [<InlineData("notEqual", "i32.ne", "f32.ne")>]
+    [<InlineData("less", "i32.lt_s", "f32.lt")>]
+    [<InlineData("greater", "i32.gt_s", "f32.gt")>]
+    [<InlineData("lessEqual", "i32.le_s", "f32.le")>]
+    [<InlineData("greaterEqual", "i32.ge_s", "f32.ge")>]
+    let ``emitter chooses numeric opcode from machine type`` name integerOpcode floatOpcode =
+        let op, comparison =
+            match name with
+            | "add" -> NumericOp.Add, false
+            | "subtract" -> NumericOp.Subtract, false
+            | "multiply" -> NumericOp.Multiply, false
+            | "divide" -> NumericOp.Divide, false
+            | "equal" -> NumericOp.Equal, true
+            | "notEqual" -> NumericOp.NotEqual, true
+            | "less" -> NumericOp.LessThan, true
+            | "greater" -> NumericOp.GreaterThan, true
+            | "lessEqual" -> NumericOp.LessOrEqual, true
+            | _ -> NumericOp.GreaterOrEqual, true
+
+        for typ, expected in [ ValType.I32, integerOpcode; ValType.F32, floatOpcode ] do
+            let parameters = [ { Index = 0; Type = typ }; { Index = 1; Type = typ } ]
+            let result = if comparison then ValType.I32 else typ
+
+            let wat =
+                emitBody
+                    [ typ; typ ]
+                    [ result ]
+                    []
+                    [ LocalGet parameters.[0]; LocalGet parameters.[1]; Numeric(typ, op) ]
+
+            Assert.Contains("    " + expected, wat)
+            Assert.Contains("(param " + (if typ = ValType.I32 then "i32" else "f32") + ")", wat)
+
+    [<Fact>]
+    let ``f32 exists in IR without exposing a source float type`` () =
+        let local = { Index = 0; Type = ValType.F32 }
+
+        let wat =
+            emitBody
+                []
+                [ ValType.F32 ]
+                [ local ]
+                [ Constant(WasmConstant.F32 1.5f)
+                  LocalSet local
+                  LocalGet local
+                  Numeric(ValType.F32, NumericOp.Negate)
+                  FunctionReturn(Some ValType.F32) ]
+
+        Assert.Contains("(result f32)", wat)
+        Assert.Contains("(local f32)", wat)
+        Assert.Contains("f32.const 1.5", wat)
+        Assert.Contains("f32.neg", wat)
+
+        match WasmCompiler.compile "fn main() { var x: float; }" with
+        | Error [ d ] -> Assert.Equal("E102", d.Code)
+        | _ -> failwith "M1.0 must not add source float support"
+
+    [<Theory>]
+    [<InlineData("i32")>]
+    [<InlineData("f32")>]
+    let ``memory opcodes use the value type`` name =
+        let typ = if name = "i32" then ValType.I32 else ValType.F32
+
+        let value =
+            if typ = ValType.I32 then
+                WasmConstant.I32 7
+            else
+                WasmConstant.F32 7.0f
+
+        let wat =
+            emitBody
+                []
+                [ typ ]
+                []
+                [ Constant(WasmConstant.I32 1024)
+                  Constant value
+                  Store(typ, 0)
+                  Constant(WasmConstant.I32 1024)
+                  Load(typ, 0) ]
+
+        Assert.Contains(name + ".store offset=0", wat)
+        Assert.Contains(name + ".load offset=0", wat)
+
+    [<Fact>]
+    let ``host wrappers preserve f32 machine signatures without ptr len expansion`` () =
+        let signature =
+            { Parameters = [ ValType.F32 ]
+              Results = [ ValType.F32 ] }
+
+        let host =
+            { Index = 0
+              Module = "host"
+              Name = "scale"
+              Signature = signature
+              ImportSignature = signature
+              StringParameters = Set.empty }
+
+        let entry =
+            { Index = 0
+              Signature = { Parameters = []; Results = [] }
+              Locals = []
+              Body = [] }
+
+        let body =
+            { Index = 1
+              Signature = signature
+              Locals = []
+              Body =
+                [ LocalGet { Index = 0; Type = ValType.F32 }
+                  HostFunctionCall { Index = 0; Signature = signature } ] }
+
+        let wat =
+            WasmEmitter.emit
+                { Hosts = [ host ]
+                  Functions = [ entry; body ]
+                  EntryPoint = 0
+                  Data = []
+                  MemoryPages = 1 }
+
+        Assert.Contains("(func $host0 (param f32) (result f32))", wat)
+        Assert.Contains("(func $h0 (param f32) (result f32)", wat)
+        Assert.DoesNotContain("i32.load offset=4", wat.Substring(wat.IndexOf("(func $h0", StringComparison.Ordinal)))
+
+    [<Fact>]
+    let ``typed value branches and table stores select f32 without changing reference type`` () =
+        let temp = { Index = 0; Type = ValType.I32 }
+
+        let wat =
+            emitBody
+                []
+                [ ValType.F32 ]
+                [ temp ]
+                [ NewTable(temp, ValType.F32, [ [ Constant(WasmConstant.F32 1.0f) ] ])
+                  Drop ValType.I32
+                  Constant(WasmConstant.I32 1)
+                  IfValue(ValType.F32, [ Constant(WasmConstant.F32 2.0f) ], [ Constant(WasmConstant.F32 3.0f) ]) ]
+
+        Assert.Contains("f32.store offset=8", wat)
+        Assert.Contains("if (result f32)", wat)
+        Assert.Contains("(local i32)", wat)
+
+    [<Fact>]
+    let ``invalid machine operations are rejected instead of falling back to integer`` () =
+        Assert.Throws<ArgumentException>(fun () ->
+            emitBody [] [] [] [ Numeric(ValType.F32, NumericOp.Remainder) ] |> ignore)
+        |> ignore

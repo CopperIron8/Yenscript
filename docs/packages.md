@@ -69,6 +69,18 @@ At instantiation the embedder must provide the declared host imports, including
 imports of resolved dependencies even when not called by the entry function.
 Do not declare operating-system capabilities unless the host intends to grant them.
 
+## Machine signatures (M1.0)
+
+Native declarations are resolved to typed internal and external `FuncSig` values.
+An internal string argument is still one i32 descriptor reference; its external
+host import still receives two i32 values (ptr/len). Native handles, enums, tables,
+int and bool keep their existing i32 representation. Explicit string-parameter
+metadata preserves this adaptation without storing source-type strings in WASM IR.
+
+This refactor changes neither package grammar nor ABI. `float` is not yet a valid
+`.ysp` type, package versions still match exactly, and system API signatures are
+unchanged. F32 machine IR is preparation for M1.1, not an implicit conversion.
+
 ## Built-in system
 
 ```yenscript

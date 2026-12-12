@@ -24,6 +24,33 @@ Checkboxes describe development capabilities, not published release availability
 - [x] Runtime fixtures for flow, recursion, strings, tables, packages, objects and traps.
 - [x] Language/package/embedding documentation and new CLI examples.
 
+## M1 - ordered milestones
+
+Complete one milestone before starting the next. These items describe development
+work, not a promise that unpublished changes are included in release binaries.
+
+- [x] M1.0: typed WASM IR (I32/F32 machine types, locals, function/host signatures,
+      typed operations and emission). Pure refactor: existing WAT/WASM and source
+      metadata are unchanged; source float support is not enabled.
+- [ ] M1.1: source float (f32), explicit conversions, homogeneous numeric operations,
+      IEEE division/NaN behavior, trapping truncation, and table<float> tests.
+- [ ] M1.2: export fn, ABI-checked exported signatures and metadata export records.
+- [ ] M1.3: break/continue with correct for-increment semantics, else-if desugaring,
+      compound assignment, increments/decrements and bare void return.
+- [ ] M1.4: bytewise string equality and strings.equals.
+- [ ] M1.5: table Append/Resize and capacity-aware header v2; bump metadata for the ABI break.
+- [ ] M1.6: typed compile-time const declarations.
+- [ ] M1.7: math.pow traps on overflow instead of wrapping.
+
+## M2 - after all of M1
+
+Reference counting and ownership paths; records; u32 and bitwise operations;
+module globals; multi-source modules; string-keyed maps; result/option values;
+byte/codepoint string operations; core-opcode float math; named imports.
+Transcendental functions without core WASM opcodes require explicit host/software
+implementations, not fictional intrinsic opcodes. Cyclic-reference handling and
+weak references need separate design.
+
 ## Further reliability work
 
 - [ ] Expression-level source spans and debugger-oriented variable metadata.
@@ -34,7 +61,7 @@ Checkboxes describe development capabilities, not published release availability
 - [ ] Consider GC only with an explicit ownership and host interoperability design.
 - [ ] More precise expected-type propagation for mixed nested empty table literals.
 - [ ] Structured package diagnostics naming dependency source files and spans.
-- [ ] Automated Rust host compilation tests in addition to executed Python hosts.
+- [x] Runnable Rust/Wasmtime host, locked dependencies, fixture/trap checks and CI build/run steps (M1.0 test infrastructure).
 - [ ] Stable AOT-compatible parser dependency and dependency security reviews.
 - [ ] Publish this development line only after hosted Windows/Linux verification.
 

@@ -47,7 +47,23 @@ def run(filename):
     instance = linker.instantiate(store, module)
     assert not messages, "Instantiation must not execute main"
     meta = json.loads(path.with_suffix(".meta.json").read_text())
-    assert hashlib.sha256(path.read_bytes()).hexdigest() == meta["wasmSha256"]
+    binary = path.read_bytes()
+    assert hashlib.sha256(binary).hexdigest() == meta["wasmSha256"]
+    # At decoded instruction boundaries, opcode 0x01 is an actual nop, not an
+    # immediate byte or string payload. Every source marker must survive assembly.
+    import re
+    points = [(int(line), int(column)) for line, column in
+              re.findall(r"nop ;; ys:(\d+):(\d+)", path.with_suffix(".wat").read_text(encoding="utf-8"))]
+    markers = [entry for entry in meta["mappings"] if binary[entry["offset"]] == 0x01]
+    assert len(markers) == len(points), "Source-marker count changed during assembly"
+    assert [(entry["line"], entry["column"]) for entry in markers] == points
+    baseline_path = Path(__file__).resolve().parents[1] / "tests/Yenscript.Core.Tests/Fixtures/Wasm/ir-baseline.json"
+    baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+    fixture = next(entry for entry in baseline["fixtures"] if entry["name"] == path.stem)
+    assert meta["version"] == baseline["metaVersion"], "M1.0 must not change metadata version"
+    assert len(markers) == fixture["sourceMarkers"], "M1.0 source-marker count regression"
+    assert hashlib.sha256(path.with_suffix(".wat").read_bytes()).hexdigest() == fixture["watSha256"], "M1.0 WAT regression"
+    assert hashlib.sha256(binary).hexdigest() == fixture["wasmSha256"], "M1.0 WASM regression (pinned WABT 1.0.42 required)"
     trap_lines = {"trap": 2, "bounds": 3, "null": 3}
     trapped = False
     try:

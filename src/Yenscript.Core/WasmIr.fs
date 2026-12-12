@@ -1,39 +1,85 @@
 namespace Yenscript.Core
 
+/// Machine types are independent of source types and their reference layouts.
+[<RequireQualifiedAccess>]
+type ValType =
+    | I32
+    | F32
+
+type WasmLocal = { Index: int; Type: ValType }
+
+type FuncSig =
+    { Parameters: ValType list
+      Results: ValType list }
+
+type WasmCall = { Index: int; Signature: FuncSig }
+
+[<RequireQualifiedAccess>]
+type WasmConstant =
+    | I32 of int
+    | F32 of single
+
+    member this.Type =
+        match this with
+        | I32 _ -> ValType.I32
+        | F32 _ -> ValType.F32
+
+/// Signed integer semantics; the emitter selects the machine opcode by ValType.
+[<RequireQualifiedAccess>]
+type NumericOp =
+    | Add
+    | Subtract
+    | Multiply
+    | Divide
+    | Remainder
+    | Equal
+    | NotEqual
+    | LessThan
+    | GreaterThan
+    | LessOrEqual
+    | GreaterOrEqual
+    | IsZero
+    | Negate
+
 type WasmInstruction =
     | SourcePoint of Position
-    | I32Const of int
-    | LocalGet of int
-    | LocalSet of int
-    | IntegerOperator of string
-    | Drop
-    | FunctionCall of int
-    | HostFunctionCall of int
-    | FunctionReturn
+    | Constant of WasmConstant
+    | LocalGet of WasmLocal
+    | LocalSet of WasmLocal
+    | Numeric of operandType: ValType * operation: NumericOp
+    | Drop of ValType
+    | FunctionCall of WasmCall
+    | HostFunctionCall of WasmCall
+    | FunctionReturn of ValType option
     | Unreachable
-    | NewTable of temporaryLocal: int * elements: WasmInstruction list list
-    | LoadI32 of byteOffset: int
-    | TableGet
-    | TableSet
+    | NewTable of temporaryLocal: WasmLocal * elementType: ValType * elements: WasmInstruction list list
+    | Load of valueType: ValType * byteOffset: int
+    | Store of valueType: ValType * byteOffset: int
+    | TableGet of elementType: ValType
+    | TableSet of elementType: ValType
     | IfBlock of WasmInstruction list * WasmInstruction list
-    | IfValue of WasmInstruction list * WasmInstruction list
+    | IfValue of resultType: ValType * thenBody: WasmInstruction list * elseBody: WasmInstruction list
     | WhileBlock of condition: WasmInstruction list * body: WasmInstruction list
 
 type WasmData = { Offset: int; Bytes: byte array }
 
 type WasmFunction =
     { Index: int
-      ParameterCount: int
-      ReturnsValue: bool
+      Signature: FuncSig
       Body: WasmInstruction list
-      LocalCount: int }
+      Locals: WasmLocal list }
 
 type WasmHostImport =
-    { Index: int
-      Module: string
-      Name: string
-      ParameterTypes: string list
-      ReturnType: string }
+    {
+        Index: int
+        Module: string
+        Name: string
+        /// Signature called by generated code (string descriptors remain references).
+        Signature: FuncSig
+        /// Actual external import signature (UTF-8 arguments expand to ptr/len).
+        ImportSignature: FuncSig
+        StringParameters: Set<int>
+    }
 
 type WasmModule =
     { Hosts: WasmHostImport list

@@ -74,6 +74,15 @@ for tables and opaque native types, not int/bool/string/enums. There are no impl
 numeric/string conversions. Package types must be qualified or wildcard-imported.
 Handles of different native types and distinct enum types are not interchangeable.
 
+## M1.0 implementation boundary
+
+The backend now uses typed machine IR (`ValType.I32` / `ValType.F32`) instead of
+string opcodes and untyped local/function indices. This is an internal refactor:
+all currently accepted source values still lower to i32 slots or references.
+`float`, floating-point literals, and numeric conversions remain unsupported until
+M1.1. No new source syntax, implicit conversion, runtime behavior, or layout is
+introduced by the presence of F32 in IR.
+
 ## Operators
 
 Precedence, from low to high:
