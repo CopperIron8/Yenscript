@@ -1,12 +1,14 @@
 # Changelog
 
 All notable changes to this development line are documented here.
-The project does not currently publish pre-release packages; entries below
-describe unreleased work in the repository.
+**No version of the current line has been released yet.** Entries below describe
+unreleased work in the repository; there is no downloadable build, package, or
+version tag for the WebAssembly line.
 
-Published tags `v0.1.0` and `v0.1.1` belong to the previous implementation line
-and are kept unchanged. The current line is a breaking migration to an
-embeddable core WebAssembly compiler; see [roadmap.md](roadmap.md).
+Local tags `v0.1.0` and `v0.1.1` belong to the previous implementation line and
+are kept unchanged. They are not part of this line and are not republished.
+The current line is a breaking migration to an embeddable core WebAssembly
+compiler; see [roadmap.md](roadmap.md).
 
 ## Unreleased
 
@@ -33,6 +35,11 @@ embeddable core WebAssembly compiler; see [roadmap.md](roadmap.md).
   now lowers in well under a second instead of roughly forty seconds.
 - Large-function tests that assert statement markers stay in source order and
   that lowering remains within a linear-time ceiling.
+- Resolved source types (`Ty`) instead of string-encoded types: package types
+  are nominal and qualified by package name, compatibility and table element
+  checks operate on the union, and diagnostics format types explicitly.
+- Golden diagnostic tests that pin exact message text, including fully qualified
+  `native:` and `enum:` type names.
 - This changelog.
 
 ### Changed
@@ -52,5 +59,5 @@ embeddable core WebAssembly compiler; see [roadmap.md](roadmap.md).
 
 ## Previous line
 
-- `v0.1.1` and `v0.1.0` are published tags of the superseded implementation.
-  They are not rewritten by this changelog.
+- `v0.1.1` and `v0.1.0` are local tags of the superseded implementation. They
+  are not rewritten, published, or used by this line.

@@ -54,6 +54,7 @@ weak references need separate design.
 ## Further reliability work
 
 - [x] Linear-time statement lowering and a large-function regression test.
+- [x] Resolved source-type union (`Ty`) with pinned diagnostic formatting.
 - [ ] Expression-level source spans and debugger-oriented variable metadata.
 - [x] Stronger bounds for deeply nested syntax, source size, and very large dependency graphs.
 - [ ] Host-configurable compilation budgets and cancellation in the pure frontend.

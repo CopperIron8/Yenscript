@@ -1,0 +1,46 @@
+namespace Yenscript.Core
+
+/// A resolved source type. Unlike `TypeRef` (syntax), package types are nominal
+/// and qualified by the package's declared name, not by the file it came from.
+[<RequireQualifiedAccess>]
+type Ty =
+    | Int
+    | Bool
+    | String
+    | Void
+    | Table of element: Ty
+    | Native of package: string * name: string
+    | Enum of package: string * name: string
+    /// Element type of an empty table literal. Never valid in a declaration.
+    | Unknown
+    /// Type of the null literal. Never valid in a declaration.
+    | Null
+
+module Ty =
+    /// Diagnostic rendering is kept identical to the previous string encoding.
+    let rec format (ty: Ty) =
+        match ty with
+        | Ty.Int -> "int"
+        | Ty.Bool -> "bool"
+        | Ty.String -> "string"
+        | Ty.Void -> "void"
+        | Ty.Table element -> "table<" + format element + ">"
+        | Ty.Native(package, name) -> "native:" + package + "." + name
+        | Ty.Enum(package, name) -> "enum:" + package + "." + name
+        | Ty.Unknown -> "?"
+        | Ty.Null -> "null"
+
+    /// Assignment/call compatibility. `Unknown` is only produced for the element
+    /// type of an empty table literal, and only as the actual type; `Null` is
+    /// only compatible with tables and opaque native handles.
+    let rec compatible (expected: Ty) (actual: Ty) =
+        expected = actual
+        || actual = Ty.Unknown
+        || (actual = Ty.Null
+            && (match expected with
+                | Ty.Table _
+                | Ty.Native _ -> true
+                | _ -> false))
+        || (match expected, actual with
+            | Ty.Table expectedElement, Ty.Table actualElement -> compatible expectedElement actualElement
+            | _ -> false)

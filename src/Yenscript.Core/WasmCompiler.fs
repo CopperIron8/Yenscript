@@ -25,21 +25,14 @@ module WasmCompiler =
     let private i32 value = Constant(WasmConstant.I32 value)
 
     // Source reference/handle values remain i32. float is not a source type in M1.0.
-    let private storageType (_: string) = ValType.I32
+    let private storageType (_: Ty) = ValType.I32
 
-    let private machineSignature parameters result : FuncSig =
+    let private format = Ty.format
+    let private compatible = Ty.compatible
+
+    let private machineSignature (parameters: Ty list) (result: Ty) : FuncSig =
         { Parameters = parameters |> List.map storageType
-          Results = if result = "void" then [] else [ storageType result ] }
-
-    let rec private compatible (expected: string) (actual: string) =
-        expected = actual
-        || (actual = "null"
-            && (expected.StartsWith("table<", System.StringComparison.Ordinal)
-                || expected.StartsWith("native:", System.StringComparison.Ordinal)))
-        || (expected.StartsWith("table<", System.StringComparison.Ordinal)
-            && actual.StartsWith("table<", System.StringComparison.Ordinal)
-            && (actual = "table<?>"
-                || compatible (expected.Substring(6, expected.Length - 7)) (actual.Substring(6, actual.Length - 7))))
+          Results = if result = Ty.Void then [] else [ storageType result ] }
 
     let private typeBindings packages (syntax: CompilationUnit) =
         let aliases =
@@ -60,28 +53,30 @@ module WasmCompiler =
 
         aliases, imports
 
-    let rec private resolveType (packages: Map<string, WasmPackage>) (syntax: CompilationUnit) owner pos typeRef =
+    let rec private resolveType (packages: Map<string, WasmPackage>) (syntax: CompilationUnit) owner pos typeRef : Ty =
         let aliases, imports = typeBindings packages syntax
 
-        let native reference name =
+        let native reference name : Ty =
             let p = packages.[reference]
 
-            if Map.containsKey name p.Types then
-                "native:" + p.Name + "." + name
-            elif Map.containsKey name p.Enums then
-                "enum:" + p.Name + "." + name
-            else
-                abort "E102" ("Unknown package type: " + name) pos
+            if Map.containsKey name p.Types then Ty.Native(p.Name, name)
+            elif Map.containsKey name p.Enums then Ty.Enum(p.Name, name)
+            else abort "E102" ("Unknown package type: " + name) pos
 
         match typeRef with
         | TableType element ->
             let t = resolveType packages syntax owner pos element
 
-            if t = "void" then
+            if t = Ty.Void then
                 abort "E104" "table<void> is invalid" pos
 
-            "table<" + t + ">"
-        | NamedType [ t ] when List.contains t [ "int"; "bool"; "string"; "void" ] -> t
+            Ty.Table t
+        | NamedType [ t ] when List.contains t [ "int"; "bool"; "string"; "void" ] ->
+            match t with
+            | "int" -> Ty.Int
+            | "bool" -> Ty.Bool
+            | "string" -> Ty.String
+            | _ -> Ty.Void
         | NamedType [ name ] ->
             match owner with
             | Some reference -> native reference name
@@ -112,18 +107,18 @@ module WasmCompiler =
             | None -> abort "E101" ("Unknown package alias: " + alias) pos
         | _ -> abort "E102" "Invalid type reference" pos
 
-    let private nativeInfo (packages: Map<string, WasmPackage>) (typ: string) pos =
-        packages
-        |> Map.toList
-        |> List.tryPick (fun (r, p) ->
-            p.Types
+    let private nativeInfo (packages: Map<string, WasmPackage>) (typ: Ty) pos =
+        match typ with
+        | Ty.Native(packageName, name) ->
+            packages
             |> Map.toList
-            |> List.tryPick (fun (n, t) ->
-                if typ = "native:" + p.Name + "." + n then
-                    Some(r, n, t)
+            |> List.tryPick (fun (reference, package) ->
+                if package.Name = packageName && Map.containsKey name package.Types then
+                    Some(reference, name, package.Types.[name])
                 else
-                    None))
-        |> Option.defaultWith (fun () -> abort "E106" "Receiver is not a native object" pos)
+                    None)
+            |> Option.defaultWith (fun () -> abort "E106" "Receiver is not a native object" pos)
+        | _ -> abort "E106" "Receiver is not a native object" pos
 
     let private lowerFunction
         (packages: Map<string, WasmPackage>)
@@ -251,22 +246,22 @@ module WasmCompiler =
                 result
 
             and expressionCore locals (expr: Expr) =
-                let require wanted actual =
+                let require (wanted: Ty) (actual: Ty) =
                     if not (compatible wanted actual) then
-                        abort "E105" ("Expected " + wanted + ", got " + actual) expr.Span.Start
+                        abort "E105" ("Expected " + format wanted + ", got " + format actual) expr.Span.Start
 
                 match expr.Kind with
-                | Null -> "null", [ i32 0 ]
-                | Text text -> "string", [ i32 (stringLiteral text) ]
+                | Null -> Ty.Null, [ i32 0 ]
+                | Text text -> Ty.String, [ i32 (stringLiteral text) ]
                 | Table elements ->
                     let values = elements |> List.map (expression locals)
 
-                    if values |> List.exists (fun (t, _) -> t = "void") then
+                    if values |> List.exists (fun (t, _) -> t = Ty.Void) then
                         abort "E104" "A table cannot contain void" expr.Span.Start
 
                     let elementType =
                         match values with
-                        | [] -> "?"
+                        | [] -> Ty.Unknown
                         | _ ->
                             values
                             |> List.map fst
@@ -276,14 +271,15 @@ module WasmCompiler =
                                 abort "E107" "Table elements must have compatible types" expr.Span.Start)
 
                     let temp = allocateLocal ValType.I32
-                    "table<" + elementType + ">", [ NewTable(temp, storageType elementType, values |> List.map snd) ]
+
+                    Ty.Table elementType, [ NewTable(temp, storageType elementType, values |> List.map snd) ]
                 | Member(receiver, name) when staticType locals receiver |> Option.isSome ->
                     let reference, typ = staticType locals receiver |> Option.get
 
                     match Map.tryFind typ packages.[reference].Enums with
                     | Some cases ->
                         match List.tryFindIndex ((=) name) cases with
-                        | Some index -> "enum:" + packages.[reference].Name + "." + typ, [ i32 index ]
+                        | Some index -> Ty.Enum(packages.[reference].Name, typ), [ i32 index ]
                         | None -> abort "E106" ("Unknown enum case: " + name) expr.Span.Start
                     | None ->
                         match Map.tryFind (reference, typ + ".static." + name) hostSignatures with
@@ -292,11 +288,10 @@ module WasmCompiler =
                 | Member(receiver, "Length") ->
                     let t, code = expression locals receiver
 
-                    if t = "string" then
-                        "int", code @ [ Load(ValType.I32, 4) ]
-                    elif t.StartsWith("table<", System.StringComparison.Ordinal) then
-                        "int", code @ [ Load(ValType.I32, 0) ]
-                    else
+                    match t with
+                    | Ty.String -> Ty.Int, code @ [ Load(ValType.I32, 4) ]
+                    | Ty.Table _ -> Ty.Int, code @ [ Load(ValType.I32, 0) ]
+                    | _ ->
                         let reference, native, _ = nativeInfo packages t receiver.Span.Start
 
                         match Map.tryFind (reference, native + ".get.Length") hostSignatures with
@@ -309,8 +304,8 @@ module WasmCompiler =
                     match Map.tryFind (reference, native + ".get." + name) hostSignatures with
                     | Some(index, _, ret) -> ret, value @ [ HostFunctionCall index ]
                     | _ -> abort "E106" ("Unknown property: " + name) expr.Span.Start
-                | Integer n -> "int", [ i32 n ]
-                | Boolean b -> "bool", [ i32 (if b then 1 else 0) ]
+                | Integer n -> Ty.Int, [ i32 n ]
+                | Boolean b -> Ty.Bool, [ i32 (if b then 1 else 0) ]
                 | Call({ Kind = Name name }, args) ->
                     if Map.containsKey name locals then
                         abort "E108" "A local value is not callable" expr.Span.Start
@@ -334,7 +329,10 @@ module WasmCompiler =
                                 let actual, code = expression locals arg
 
                                 if not (compatible expected actual) then
-                                    abort "E105" ("Expected " + expected + ", got " + actual) arg.Span.Start
+                                    abort
+                                        "E105"
+                                        ("Expected " + format expected + ", got " + format actual)
+                                        arg.Span.Start
 
                                 code)
 
@@ -360,7 +358,10 @@ module WasmCompiler =
                                 let actual, code = expression locals arg
 
                                 if not (compatible expected actual) then
-                                    abort "E105" ("Expected " + expected + ", got " + actual) arg.Span.Start
+                                    abort
+                                        "E105"
+                                        ("Expected " + format expected + ", got " + format actual)
+                                        arg.Span.Start
 
                                 code)
 
@@ -392,14 +393,13 @@ module WasmCompiler =
                             None
 
                     match self with
-                    | Some(typ, value) when typ.StartsWith("table<", System.StringComparison.Ordinal) ->
-                        let element = typ.Substring(6, typ.Length - 7)
+                    | Some(Ty.Table element, value) ->
                         let values = args |> List.map (expression locals)
 
                         match name, values with
-                        | "Get", [ ("int", index) ] -> element, value @ index @ [ TableGet(storageType element) ]
-                        | "Set", [ ("int", index); (actual, item) ] when compatible element actual ->
-                            "void", value @ index @ item @ [ TableSet(storageType element) ]
+                        | "Get", [ (Ty.Int, index) ] -> element, value @ index @ [ TableGet(storageType element) ]
+                        | "Set", [ (Ty.Int, index); (actual, item) ] when compatible element actual ->
+                            Ty.Void, value @ index @ item @ [ TableSet(storageType element) ]
                         | _ -> abort "E105" "Use table:Get(int) or table:Set(int, element)" expr.Span.Start
                     | _ ->
                         let reference, memberName, receiverValues =
@@ -431,17 +431,17 @@ module WasmCompiler =
                     | None -> abort "E100" ("Unknown variable '" + n + "'") expr.Span.Start
                 | Unary("-", operand) ->
                     let t, code = expression locals operand
-                    require "int" t
-                    "int", i32 0 :: code @ [ Numeric(ValType.I32, NumericOp.Subtract) ]
+                    require Ty.Int t
+                    Ty.Int, i32 0 :: code @ [ Numeric(ValType.I32, NumericOp.Subtract) ]
                 | Unary("!", operand) ->
                     let t, code = expression locals operand
-                    require "bool" t
-                    "bool", code @ [ Numeric(ValType.I32, NumericOp.IsZero) ]
+                    require Ty.Bool t
+                    Ty.Bool, code @ [ Numeric(ValType.I32, NumericOp.IsZero) ]
                 | Binary(("&&" | "||" as op), left, right) ->
                     let lt, lc = expression locals left
                     let rt, rc = expression locals right
-                    require "bool" lt
-                    require "bool" rt
+                    require Ty.Bool lt
+                    require Ty.Bool rt
 
                     let branches =
                         if op = "&&" then
@@ -449,50 +449,49 @@ module WasmCompiler =
                         else
                             IfValue(ValType.I32, [ i32 1 ], rc)
 
-                    "bool", lc @ [ branches ]
+                    Ty.Bool, lc @ [ branches ]
                 | Binary(op, left, right) ->
                     let lt, lc = expression locals left
                     let rt, rc = expression locals right
                     require lt rt
 
-                    if
-                        lt = "string"
-                        || lt = "void"
-                        || lt.StartsWith("table<", System.StringComparison.Ordinal)
-                    then
-                        abort "E105" "This operator requires numeric or boolean operands" expr.Span.Start
+                    match lt with
+                    | Ty.String
+                    | Ty.Void
+                    | Ty.Table _ -> abort "E105" "This operator requires numeric or boolean operands" expr.Span.Start
+                    | _ -> ()
 
                     let resultType, instruction =
                         match op with
                         | "+" ->
-                            require "int" lt
-                            "int", NumericOp.Add
+                            require Ty.Int lt
+                            Ty.Int, NumericOp.Add
                         | "-" ->
-                            require "int" lt
-                            "int", NumericOp.Subtract
+                            require Ty.Int lt
+                            Ty.Int, NumericOp.Subtract
                         | "*" ->
-                            require "int" lt
-                            "int", NumericOp.Multiply
+                            require Ty.Int lt
+                            Ty.Int, NumericOp.Multiply
                         | "/" ->
-                            require "int" lt
-                            "int", NumericOp.Divide
+                            require Ty.Int lt
+                            Ty.Int, NumericOp.Divide
                         | "%" ->
-                            require "int" lt
-                            "int", NumericOp.Remainder
-                        | "==" -> "bool", NumericOp.Equal
-                        | "!=" -> "bool", NumericOp.NotEqual
+                            require Ty.Int lt
+                            Ty.Int, NumericOp.Remainder
+                        | "==" -> Ty.Bool, NumericOp.Equal
+                        | "!=" -> Ty.Bool, NumericOp.NotEqual
                         | "<" ->
-                            require "int" lt
-                            "bool", NumericOp.LessThan
+                            require Ty.Int lt
+                            Ty.Bool, NumericOp.LessThan
                         | ">" ->
-                            require "int" lt
-                            "bool", NumericOp.GreaterThan
+                            require Ty.Int lt
+                            Ty.Bool, NumericOp.GreaterThan
                         | "<=" ->
-                            require "int" lt
-                            "bool", NumericOp.LessOrEqual
+                            require Ty.Int lt
+                            Ty.Bool, NumericOp.LessOrEqual
                         | ">=" ->
-                            require "int" lt
-                            "bool", NumericOp.GreaterOrEqual
+                            require Ty.Int lt
+                            Ty.Bool, NumericOp.GreaterOrEqual
                         | _ -> abort "E204" "This operator is not implemented by the WASM backend yet" expr.Span.Start
 
                     resultType, lc @ rc @ [ Numeric(storageType lt, instruction) ]
@@ -526,22 +525,31 @@ module WasmCompiler =
             and statementCore (locals, offset, code, data) (statement: Statement) =
                 match statement.Kind with
                 | Return expr ->
-                    if returnType = "void" then
+                    if returnType = Ty.Void then
                         abort "E113" "A void function cannot return a value" statement.Span.Start
 
                     let actual, value = expression locals expr
 
                     if not (compatible returnType actual) then
-                        abort "E105" ("Expected " + returnType + ", got " + actual) expr.Span.Start
+                        abort "E105" ("Expected " + format returnType + ", got " + format actual) expr.Span.Start
 
                     locals, offset, code @ value @ [ FunctionReturn(Some(storageType returnType)) ], data
                 | ExpressionStatement({ Kind = Call _ } as expr) ->
                     let actual, value = expression locals expr
-                    locals, offset, code @ value @ (if actual = "void" then [] else [ Drop(storageType actual) ]), data
+
+                    locals,
+                    offset,
+                    code
+                    @ value
+                    @ (if actual = Ty.Void then
+                           []
+                       else
+                           [ Drop(storageType actual) ]),
+                    data
                 | If(condition, yes, no) ->
                     let t, conditionCode = expression locals condition
 
-                    if t <> "bool" then
+                    if t <> Ty.Bool then
                         abort "E105" "if condition must be bool" condition.Span.Start
 
                     let _, nextOffset, yesCode, yesData = block locals offset data yes
@@ -553,7 +561,7 @@ module WasmCompiler =
 
                     let t, conditionCode = expression loopLocals condition
 
-                    if t <> "bool" then
+                    if t <> Ty.Bool then
                         abort "E105" "for condition must be bool" condition.Span.Start
 
                     let _, bodyOffset, bodyCode, bodyData =
@@ -569,7 +577,7 @@ module WasmCompiler =
                 | While(condition, body) ->
                     let t, conditionCode = expression locals condition
 
-                    if t <> "bool" then
+                    if t <> Ty.Bool then
                         abort "E105" "while condition must be bool" condition.Span.Start
 
                     let _, nextOffset, bodyCode, nextData = block locals offset data body
@@ -577,17 +585,17 @@ module WasmCompiler =
                 | Variable(n, typeRef, initial) ->
                     let t = primitive statement.Span.Start typeRef
 
-                    if t = "void" then
+                    if t = Ty.Void then
                         abort "E104" "A variable cannot have type void" statement.Span.Start
 
                     let actual, value =
                         match initial with
                         | Some e -> expression locals e
-                        | None when t = "string" -> t, [ i32 (stringLiteral "") ]
+                        | None when t = Ty.String -> t, [ i32 (stringLiteral "") ]
                         | None -> t, [ i32 0 ]
 
                     if not (compatible t actual) then
-                        abort "E105" ("Expected " + t + ", got " + actual) statement.Span.Start
+                        abort "E105" ("Expected " + format t + ", got " + format actual) statement.Span.Start
 
                     let index = allocateLocal (storageType t)
                     Map.add n (index, t) locals, offset, code @ value @ [ LocalSet index ], data
@@ -611,12 +619,21 @@ module WasmCompiler =
                         let actual, value = expression locals rhs
 
                         if not (compatible t actual) then
-                            abort "E105" ("Expected " + t + ", got " + actual) rhs.Span.Start
+                            abort "E105" ("Expected " + format t + ", got " + format actual) rhs.Span.Start
 
                         locals, offset, code @ value @ [ LocalSet index ], data
                 | ExpressionStatement({ Kind = ColonCall _ } as expr) ->
                     let actual, value = expression locals expr
-                    locals, offset, code @ value @ (if actual = "void" then [] else [ Drop(storageType actual) ]), data
+
+                    locals,
+                    offset,
+                    code
+                    @ value
+                    @ (if actual = Ty.Void then
+                           []
+                       else
+                           [ Drop(storageType actual) ]),
+                    data
                 | _ -> abort "E204" "Unsupported statement in the current WASM backend" statement.Span.Start
 
             and block locals offset data statements =
@@ -665,11 +682,16 @@ module WasmCompiler =
                         | If(_, yes, no) -> returns yes && returns no
                         | _ -> false)
 
-                if returnType <> "void" && not (returns main.Body) then
+                if returnType <> Ty.Void && not (returns main.Body) then
                     abort "E114" "Not all function paths return a value" main.Span.Start
 
                 let _, offset, code, data = block parameters startOffset [] main.Body
-                let body = if returnType = "void" then code else code @ [ Unreachable ]
+
+                let body =
+                    if returnType = Ty.Void then
+                        code
+                    else
+                        code @ [ Unreachable ]
 
                 Ok(
                     { Index = functionIndex
@@ -720,7 +742,7 @@ module WasmCompiler =
                                     |> List.map (fun p ->
                                         let t = resolve p.Span.Start p.Type
 
-                                        if t = "void" then
+                                        if t = Ty.Void then
                                             abort "E104" "A parameter cannot be void" p.Span.Start
 
                                         t)
@@ -813,7 +835,7 @@ module WasmCompiler =
                                     |> List.map (fun (_, t) ->
                                         let resolved = resolveType packages syntax (Some reference) position t
 
-                                        if resolved = "void" then
+                                        if resolved = Ty.Void then
                                             abort "E104" "Host parameter cannot be void" position
 
                                         resolved)
@@ -831,7 +853,7 @@ module WasmCompiler =
                                 let externalParameters =
                                     types
                                     |> List.collect (fun t ->
-                                        if t = "string" && signature.Module <> "__yenscript" then
+                                        if t = Ty.String && signature.Module <> "__yenscript" then
                                             [ ValType.I32; ValType.I32 ]
                                         else
                                             [ storageType t ])
@@ -846,7 +868,7 @@ module WasmCompiler =
                                   StringParameters =
                                     types
                                     |> List.mapi (fun i t -> i, t)
-                                    |> List.choose (fun (i, t) -> if t = "string" then Some i else None)
+                                    |> List.choose (fun (i, t) -> if t = Ty.String then Some i else None)
                                     |> Set.ofList })
 
                         let hostMap =
