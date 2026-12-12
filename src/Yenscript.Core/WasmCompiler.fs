@@ -184,6 +184,22 @@ module WasmCompiler =
             let nextLocal = ref main.Parameters.Length
             let allocatedLocals = ResizeArray<WasmLocal>()
 
+            // Bounds the recursive lowering stages. The parser already rejects
+            // over-deep syntax; this also covers ASTs that are deep without
+            // being syntactically nested, such as long left-associative chains.
+            let nestDepth = ref 0
+
+            let enter position =
+                nestDepth.Value <- nestDepth.Value + 1
+
+                if nestDepth.Value > Lexer.MaxNestingDepth then
+                    abort
+                        "E206"
+                        ("Nesting depth exceeds the supported limit of " + string Lexer.MaxNestingDepth)
+                        position
+
+            let leave () = nestDepth.Value <- nestDepth.Value - 1
+
             let allocateLocal typ =
                 let local = { Index = nextLocal.Value; Type = typ }
                 nextLocal.Value <- nextLocal.Value + 1
@@ -229,6 +245,12 @@ module WasmCompiler =
                 | _ -> None
 
             let rec expression locals (expr: Expr) =
+                enter expr.Span.Start
+                let result = expressionCore locals expr
+                leave ()
+                result
+
+            and expressionCore locals (expr: Expr) =
                 let require wanted actual =
                     if not (compatible wanted actual) then
                         abort "E105" ("Expected " + wanted + ", got " + actual) expr.Span.Start
@@ -493,7 +515,13 @@ module WasmCompiler =
                         abort "E112" ("Duplicate variable '" + name + "'") (snd values.[1]))
 
             let rec statementCompile (locals, offset, code, data) (statement: Statement) =
-                statementCore (locals, offset, code @ [ SourcePoint statement.Span.Start ], data) statement
+                enter statement.Span.Start
+
+                let result =
+                    statementCore (locals, offset, code @ [ SourcePoint statement.Span.Start ], data) statement
+
+                leave ()
+                result
 
             and statementCore (locals, offset, code, data) (statement: Statement) =
                 match statement.Kind with
@@ -847,7 +875,7 @@ module WasmCompiler =
 
     /// Package sources are keyed by the exact source import reference.
     /// The host resolves paths and dependencies; the compiler validates their manifests.
-    let lowerWithPackages (sources: Map<string, string>) source =
+    let private lowerUnchecked (sources: Map<string, string>) source =
         let parsed =
             sources
             |> Map.toList
@@ -922,6 +950,35 @@ module WasmCompiler =
                 | None when conflicts ->
                     failure "E212" "Conflicting package manifests with the same name" { Line = 1; Column = 1 }
                 | None -> lowerPackages packages source)
+
+    /// Resource limits for untrusted input. They are checked before parsing so
+    /// that oversized sources cannot force unbounded work. The values are
+    /// generous for handwritten programs; generated code should be split into
+    /// several functions instead of growing one function indefinitely.
+    let private MaxSourceBytes = 4 * 1024 * 1024
+    let private MaxPackageBytes = 16 * 1024 * 1024
+
+    let lowerWithPackages (sources: Map<string, string>) source =
+        let sourceBytes = Encoding.UTF8.GetByteCount(source: string)
+
+        let packageBytes =
+            sources
+            |> Map.fold (fun total _ (text: string) -> total + Encoding.UTF8.GetByteCount text) 0
+
+        if sourceBytes > MaxSourceBytes then
+            failure
+                "E206"
+                ("Source file exceeds the limit of " + string MaxSourceBytes + " UTF-8 bytes")
+                { Line = 1; Column = 1 }
+        elif packageBytes > MaxPackageBytes then
+            failure
+                "E206"
+                ("Package sources exceed the limit of "
+                 + string MaxPackageBytes
+                 + " UTF-8 bytes in total")
+                { Line = 1; Column = 1 }
+        else
+            lowerUnchecked sources source
 
     /// Exposes typed IR for tests and embedders without invoking tools or performing I/O.
     let lower source = lowerWithPackages Map.empty source

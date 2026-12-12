@@ -15,6 +15,7 @@
     <Compile Include="WasmCompilerTests.fs" />
     <Compile Include="WasmPackageTests.fs" />
     <Compile Include="WasmIrTests.fs" />
+    <Compile Include="LimitTests.fs" />
     <None Include="Fixtures/Wasm/**/*" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Yenscript.Core/Yenscript.Core.fsproj" />
   </ItemGroup>

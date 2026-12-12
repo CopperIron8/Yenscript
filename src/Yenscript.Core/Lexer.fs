@@ -3,6 +3,22 @@ namespace Yenscript.Core
 open FParsec
 
 module Lexer =
+    /// Nesting limit shared by the parser and the lowering stage. Measured
+    /// process-stack overflow thresholds are much higher (about 550 nested
+    /// statements and 1600 nested parentheses on a 1 MiB stack), so this keeps
+    /// a wide margin for embedding hosts that compile on smaller stacks.
+    [<Literal>]
+    let MaxNestingDepth = 256
+
+    /// Per-parse user state; a fresh CharStream is created for every call, so
+    /// the mutable counter is never shared between concurrent compilations.
+    type ParserState =
+        { mutable Depth: int
+          mutable DepthExceeded: bool }
+
+    let private nestingMessage =
+        "Nesting depth exceeds the supported limit of " + string MaxNestingDepth
+
     // Avoid FParsec.run's general-purpose printf/reflection error formatter.
     // Read the structured error nodes explicitly; never format arbitrary objects.
     let rec private describeErrors (errors: ErrorMessageList) =
@@ -26,14 +42,21 @@ module Lexer =
 
             messages @ describeErrors errors.Tail
 
-    let runDiagnostic code (parser: Parser<'a, unit>) (source: string) : Result<'a, Diagnostic list> =
-        use stream = new CharStream<unit>(source, 0, source.Length)
+    let runDiagnostic code (parser: Parser<'a, ParserState>) (source: string) : Result<'a, Diagnostic list> =
+        use stream = new CharStream<ParserState>(source, 0, source.Length, 0L)
+        stream.UserState <- { Depth = 0; DepthExceeded = false }
         let reply = parser stream
 
         if reply.Status = ReplyStatus.Ok then
             Result.Ok reply.Result
         else
-            let messages = describeErrors reply.Error |> List.distinct
+            // Backtracked alternatives merge expected-token errors and can hide
+            // the real cause; the state flag makes the limit authoritative.
+            let messages =
+                if stream.UserState.DepthExceeded then
+                    [ nestingMessage ]
+                else
+                    describeErrors reply.Error |> List.distinct
 
             let message =
                 if List.isEmpty messages then
@@ -49,7 +72,25 @@ module Lexer =
                       { Line = int stream.Position.Line
                         Column = int stream.Position.Column } } ]
 
-    let whitespace: Parser<unit, unit> =
+    /// Tracks nesting for recursive parsers. The depth is restored after the
+    /// inner parser returns, on success and on failure, so backtracking cannot
+    /// leak state. Exceeding the limit is a normal parse error, not a crash.
+    let nested (parser: Parser<'a, ParserState>) : Parser<'a, ParserState> =
+        fun stream ->
+            let state = stream.UserState
+            state.Depth <- state.Depth + 1
+
+            if state.Depth > MaxNestingDepth then
+                state.Depth <- state.Depth - 1
+                state.DepthExceeded <- true
+
+                Reply(Error, messageError nestingMessage)
+            else
+                let reply = parser stream
+                state.Depth <- state.Depth - 1
+                reply
+
+    let whitespace: Parser<unit, ParserState> =
         skipMany (
             skipMany1Satisfy System.Char.IsWhiteSpace
             <|> (pstring "//" >>. skipRestOfLine true)
@@ -59,7 +100,7 @@ module Lexer =
     let lexeme p = p .>> whitespace
     let symbol s = lexeme (pstring s)
 
-    let identifier: Parser<string, unit> =
+    let identifier: Parser<string, ParserState> =
         lexeme (
             many1Satisfy2L
                 (fun c -> System.Char.IsLetter c || c = '_')
@@ -75,7 +116,7 @@ module Lexer =
             )
         )
 
-    let stringLiteral: Parser<string, unit> =
+    let stringLiteral: Parser<string, ParserState> =
         let escaped =
             pchar '\\' >>. anyOf "\"\\nrt"
             |>> function

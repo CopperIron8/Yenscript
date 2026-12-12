@@ -37,11 +37,12 @@ module WasmPackages =
         | Native of string * NativeTypeInfo
         | Enum of string * string list
 
-    let private typ, private typImpl = createParserForwardedToRef<TypeRef, unit> ()
+    let private typ, private typImpl =
+        createParserForwardedToRef<TypeRef, ParserState> ()
 
     do
         typImpl.Value <-
-            (keyword "table" >>. between (symbol "<") (symbol ">") typ |>> TableType)
+            (nested (keyword "table" >>. between (symbol "<") (symbol ">") typ) |>> TableType)
             <|> (sepBy1 identifier (symbol ".") |>> NamedType)
 
     let private parameter = pipe2 (identifier .>> symbol ":") typ (fun n t -> n, t)

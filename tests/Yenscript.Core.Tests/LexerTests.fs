@@ -16,7 +16,7 @@ module LexerTests =
 
     [<Fact>]
     let ``structured diagnostic preserves explicit error messages`` () =
-        match Lexer.runDiagnostic "E999" (fail "custom parser error": Parser<unit, unit>) "" with
+        match Lexer.runDiagnostic "E999" (fail "custom parser error": Parser<unit, Lexer.ParserState>) "" with
         | Result.Error [ d ] -> Assert.Equal("custom parser error", d.Message)
         | _ -> failwith "Expected an explicit parser diagnostic"
 
@@ -34,21 +34,21 @@ module LexerTests =
              <|> Lexer.identifier)
             .>> eof
 
-        match run parser text with
-        | Success(value, _, _) -> Assert.Equal(text, value)
-        | Failure(message, _, _) -> failwith message
+        match Lexer.runDiagnostic "E999" (parser .>> eof) text with
+        | Result.Ok value -> Assert.Equal(text, value)
+        | Result.Error diagnostics -> failwithf "%A" diagnostics
 
     [<Fact>]
     let ``escaped backslash and tab retain values`` () =
-        match run (Lexer.stringLiteral .>> eof) "\"a\\\\b\\tc\"" with
-        | Success(value, _, _) -> Assert.Equal("a\\b\tc", value)
-        | Failure(message, _, _) -> failwith message
+        match Lexer.runDiagnostic "E999" (Lexer.stringLiteral .>> eof) "\"a\\\\b\\tc\"" with
+        | Result.Ok value -> Assert.Equal("a\\b\tc", value)
+        | Result.Error diagnostics -> failwithf "%A" diagnostics
 
     [<Theory>]
     [<InlineData("\"bad\\q\"")>]
     [<InlineData("\"unclosed")>]
     [<InlineData("\"line\nbreak\"")>]
     let ``invalid strings fail`` source =
-        match run (Lexer.stringLiteral .>> eof) source with
-        | Failure _ -> ()
-        | Success _ -> failwith "Expected invalid string"
+        match Lexer.runDiagnostic "E999" (Lexer.stringLiteral .>> eof) source with
+        | Result.Error _ -> ()
+        | Result.Ok _ -> failwith "Expected invalid string"

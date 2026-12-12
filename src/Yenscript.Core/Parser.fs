@@ -32,7 +32,7 @@ module Parser =
               "class"
               "interface" ]
 
-    let private name: Parser<string, unit> =
+    let private name: Parser<string, ParserState> =
         identifier
         >>= fun value ->
             if reserved.Contains value then
@@ -41,36 +41,40 @@ module Parser =
                 preturn value
 
     let private typeRef, private typeRefImpl =
-        createParserForwardedToRef<TypeRef, unit> ()
+        createParserForwardedToRef<TypeRef, ParserState> ()
 
     do
         typeRefImpl.Value <-
-            (keyword "table" >>. between (symbol "<") (symbol ">") typeRef |>> TableType)
+            (nested (keyword "table" >>. between (symbol "<") (symbol ">") typeRef)
+             |>> TableType)
             <|> (sepBy1 name (symbol ".") |>> NamedType)
 
     let private expression, private expressionImpl =
-        createParserForwardedToRef<Expr, unit> ()
+        createParserForwardedToRef<Expr, ParserState> ()
 
-    let private locatedExpr p : Parser<Expr, unit> =
+    let private locatedExpr p : Parser<Expr, ParserState> =
         pipe3 getPosition p getPosition (fun start kind finish ->
             { Kind = kind
               Span = span start finish })
 
     let private arguments =
-        between (symbol "(") (symbol ")") (sepBy expression (symbol ","))
+        nested (between (symbol "(") (symbol ")") (sepBy expression (symbol ",")))
 
     let private atom =
         choice
-            [ between (symbol "(") (symbol ")") expression
+            [ nested (between (symbol "(") (symbol ")") expression)
               locatedExpr (stringLiteral |>> ExprKind.Text)
               locatedExpr (keyword "true" >>% Boolean true)
               locatedExpr (keyword "false" >>% Boolean false)
               locatedExpr (keyword "null" >>% Null)
               locatedExpr (lexeme pint32 |>> Integer)
-              locatedExpr (between (symbol "{") (symbol "}") (sepBy expression (symbol ",")) |>> Table)
+              locatedExpr (
+                  nested (between (symbol "{") (symbol "}") (sepBy expression (symbol ",")))
+                  |>> Table
+              )
               locatedExpr (name |>> Name) ]
 
-    let private suffix: Parser<Expr -> Expr, unit> =
+    let private suffix: Parser<Expr -> Expr, ParserState> =
         choice
             [ pipe2 (symbol "." >>. name) getPosition (fun n finish receiver ->
                   { Kind = Member(receiver, n)
@@ -88,7 +92,7 @@ module Parser =
                       { Start = receiver.Span.Start
                         End = position finish } }) ]
 
-    let private operators = OperatorPrecedenceParser<Expr, unit, unit>()
+    let private operators = OperatorPrecedenceParser<Expr, unit, ParserState>()
 
     do
         operators.TermParser <-
@@ -150,7 +154,7 @@ module Parser =
 
         expressionImpl.Value <- operators.ExpressionParser
 
-    let private locatedStatement p : Parser<Statement, unit> =
+    let private locatedStatement p : Parser<Statement, ParserState> =
         pipe3 getPosition (p .>> symbol ";") getPosition (fun start kind finish ->
             { Kind = kind
               Span = span start finish })
@@ -174,9 +178,10 @@ module Parser =
                  | _ -> fail "expected assignment or function/method call")
 
     let private statement, private statementImpl =
-        createParserForwardedToRef<Statement, unit> ()
+        createParserForwardedToRef<Statement, ParserState> ()
 
-    let private body = between (symbol "{") (symbol "}") (many statement)
+    let private body = nested (between (symbol "{") (symbol "}") (many statement))
+
     let private condition = between (symbol "(") (symbol ")") expression
 
     let private headerStatement parser =

@@ -24,10 +24,16 @@ embeddable core WebAssembly compiler; see [roadmap.md](roadmap.md).
   the recorded baseline.
 - Rust/Wasmtime embedding host and its fixture runner in CI.
 - Repository-wide `global.json` that accepts the .NET 9 SDK or newer.
+- Nesting limits for the parser and the lowering stage (256 levels), plus source
+  and package size limits (4 MiB / 16 MiB total). Deeply nested input now yields
+  `E020`/`E206` diagnostics instead of a process stack overflow.
+- Regression tests for depth, size, and per-compilation parser-state isolation.
 - This changelog.
 
 ### Changed
 
+- `Lexer.runDiagnostic` now takes a parser that uses `Lexer.ParserState`; the
+  state is created per call, so concurrent compilations are isolated.
 - `docs/language.md`, `docs/packages.md`, `docs/embedding.md` describe the
   M1.0 implementation boundary (source floats are not enabled).
 - README states the runtime requirement precisely: a newer SDK is not enough

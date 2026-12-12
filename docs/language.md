@@ -186,6 +186,7 @@ link their imports and validate opaque handles. See [package reference](packages
 | E201-E203 | Missing/duplicate main or invalid entry signature |
 | E204 | Unsupported expression/statement |
 | E205 | Filesystem, WABT or binary metadata error |
+| E206 | Compilation resource limit (source size, nesting depth) |
 | E210-E212 | Package syntax, duplicate declaration, dependency/conflict error |
 
 Positions are one-based. Metadata currently maps runtime instructions to statement
@@ -197,3 +198,12 @@ may have no direct map; use the closest mapped caller frame.
 No floats, classes, user-defined generics, named imports, string interpolation,
 exception syntax, WASI, direct pointer operations, or async functions.
 No filesystem/network access is provided by the built-in system package.
+
+Nesting is limited to 256 levels in the parser and in lowering. Deeply nested
+parentheses, blocks, call arguments, table literals, and `table<...>` types are
+rejected with `E020`; an expression tree that is deep without being syntactically
+nested (for example a chain of hundreds of `+` operators) is rejected with `E206`.
+A source file may not exceed 4 MiB, and package text may not exceed 16 MiB in
+total (`E206`). These bounds exist because unbounded recursion exhausts the
+process stack instead of producing a diagnostic, and a stack overflow cannot be
+caught by the embedding host.

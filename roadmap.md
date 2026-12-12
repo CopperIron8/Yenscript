@@ -54,7 +54,7 @@ weak references need separate design.
 ## Further reliability work
 
 - [ ] Expression-level source spans and debugger-oriented variable metadata.
-- [ ] Stronger bounds for deeply nested syntax and very large dependency graphs.
+- [x] Stronger bounds for deeply nested syntax, source size, and very large dependency graphs.
 - [ ] Host-configurable compilation budgets and cancellation in the pure frontend.
 - [ ] Exhaustive malformed-binary fuzzing for metadata reader.
 - [ ] Coalescing/splitting allocator blocks and optional reference ownership support.
