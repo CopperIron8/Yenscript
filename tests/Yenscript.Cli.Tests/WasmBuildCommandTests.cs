@@ -61,6 +61,21 @@ public sealed class WasmBuildCommandTests
     }
 
     [Fact]
+    public void PackageSyntaxErrorsAreReportedAgainstThePackageFile()
+    {
+        using var dir = new TestDirectory();
+        dir.Write("broken.ysp",
+            "package broken;\nversion \"1.0.0\";\nnative function f(x: int): int @host \"h\" \"f\"\n");
+        var source = dir.Write("main.ys", "using package \"broken.ysp\" as b; fn main() {}");
+        var errors = new StringWriter();
+        Assert.Equal(1, WasmBuildCommand.Check(source, errors));
+        var text = errors.ToString();
+        Assert.Contains("E210", text);
+        Assert.Contains("broken.ysp:4:1", text);
+        Assert.Contains("Expected ';'", text);
+    }
+
+    [Fact]
     public async Task BuildDoesNotOverwriteSourceWithWrongOutputExtension()
     {
         using var dir = new TestDirectory();

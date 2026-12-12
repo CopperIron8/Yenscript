@@ -125,6 +125,7 @@ The public API returns WAT text, not binary WASM disguised as a string.
 - [ABI, source maps, and embedding](docs/embedding.md)
 - [Roadmap](roadmap.md)
 - [Changelog](CHANGELOG.md)
+- [Dependencies](DEPENDENCIES.md)
 
 ## Verification
 

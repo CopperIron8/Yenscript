@@ -63,7 +63,9 @@ weak references need separate design.
 - [ ] Coalescing/splitting allocator blocks and optional reference ownership support.
 - [ ] Consider GC only with an explicit ownership and host interoperability design.
 - [ ] More precise expected-type propagation for mixed nested empty table literals.
-- [ ] Structured package diagnostics naming dependency source files and spans.
+- [x] Package manifest syntax diagnostics rendered against the package file with position.
+- [x] Reject a package file reached through inconsistent reference strings.
+- [ ] Canonical package identity API and structured dependency diagnostics with spans.
 - [x] Runnable Rust/Wasmtime host, locked dependencies, fixture/trap checks and CI build/run steps (M1.0 test infrastructure).
 - [ ] Stable AOT-compatible parser dependency and dependency security reviews.
 - [ ] Publish this development line only after hosted Windows/Linux verification.

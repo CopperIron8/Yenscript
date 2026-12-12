@@ -24,6 +24,13 @@ Use forward slashes on Windows or escape backslashes inside quoted strings.
 replaces the package's source-visible name. `from` must follow its `using`.
 Bindings are per source file. Only wildcard imports are supported.
 
+Each package file must be referenced consistently. If the same file is reached through
+two different reference strings (for example `custom.ysp` and `./custom.ysp`), the CLI
+rejects the program instead of loading the package twice. The compiler core keys package
+sources by the exact reference string, so an embedding host must supply a map keyed by
+every reference that appears in the source and in dependency declarations. Canonical
+package identities are a planned API change; until then a file has exactly one reference.
+
 The resolver rejects cycles, missing files, conflicting references, and invalid
 manifests. The core validates missing/cyclic dependencies and exact version matches
 also for embedding callers. Version constraints are **exact strings**, not semver

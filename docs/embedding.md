@@ -65,6 +65,34 @@ by their owner or the instance is discarded. Repeated allocation in loops can
 exhaust memory; embeddings should limit memory, fuel, and instance lifetime.
 No allocator can make arbitrary host writes safe: a host can corrupt module memory.
 
+## Instance lifetime and reclamation
+
+The host owns the instance lifetime, not the module. Inside a live instance the host
+cannot reclaim memory allocated by generated code: `free` requires the exact requested
+size, and the module exposes no root set, ownership map, or live-block list. Strings and
+tables created by source code therefore stay allocated until the instance is discarded.
+Plan for this instead of relying on a collector:
+
+- **One instance = one execution.** Instantiate per request or job, invoke `_start`
+  once, then drop the instance. This is the only reclamation strategy the current
+  ABI guarantees.
+- **Never rerun `_start`** in a partially executed instance; create a new one.
+- **Pooling needs a retire policy.** If instantiation cost matters, keep a pool but
+  retire an instance when `memory.size` growth or fuel consumption crosses a budget,
+  or after a fixed number of executions. Do not reuse an instance whose `_start` trapped.
+- **Observe pressure.** `memory` and fuel consumption are visible to the host; use
+  them as the retirement signal. `scripts/run-wasm.py` accepts `--fuel` and
+  `--max-memory-mib`.
+- **Host buffers only.** Use `alloc`/`free` for memory the host itself writes and
+  frees; do not guess the sizes of module-allocated objects.
+- **Limits remain the backstop.** A memory cap and bounded fuel turn a leak into a
+  contained trap instead of unbounded process growth.
+
+There are no `heap_used`, allocation-counter, or reset exports. Adding them would be
+an ABI change and is not part of M1.0; reference counting is planned for M2. Until
+then, long-lived instances that allocate dynamic strings in loops are not a supported
+use case.
+
 ## Trap containment
 
 Integer division, invalid table access, null dereference, invalid allocation,

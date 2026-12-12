@@ -17,6 +17,11 @@ public static class WasmBuildCommand
             foreach (var diagnostic in compiled.ErrorValue)
                 DiagnosticRenderer.Render(stderr, source, text, diagnostic);
         }
+        catch (Io.PackageLoadException error)
+        {
+            foreach (var diagnostic in error.Diagnostics)
+                DiagnosticRenderer.Render(stderr, error.PackagePath, error.PackageText, diagnostic);
+        }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
         {
             stderr.WriteLine("error[E205]: " + error.Message);
@@ -85,6 +90,12 @@ public static class WasmBuildCommand
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             await stderr.WriteLineAsync("error[E205]: Compilation cancelled");
+            return ExitCodes.Failure;
+        }
+        catch (Io.PackageLoadException error)
+        {
+            foreach (var diagnostic in error.Diagnostics)
+                DiagnosticRenderer.Render(stderr, error.PackagePath, error.PackageText, diagnostic);
             return ExitCodes.Failure;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or ArgumentException or OverflowException)

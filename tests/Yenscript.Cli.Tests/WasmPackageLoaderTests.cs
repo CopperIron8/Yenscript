@@ -37,6 +37,31 @@ public sealed class WasmPackageLoaderTests
     }
 
     [Fact]
+    public void InvalidManifestThrowsStructuredDiagnostics()
+    {
+        using var dir = new TestDirectory();
+        dir.Write("broken.ysp",
+            "package broken; version \"1\";\nnative function f(x: int): int @host \"h\" \"f\"\n");
+        var source = "using package \"broken.ysp\" as b; fn main() {}";
+        var file = dir.Write("main.ys", source);
+        var error = Assert.Throws<PackageLoadException>(() => WasmPackageLoader.Load(file, source));
+        Assert.NotEmpty(error.Diagnostics);
+        Assert.Contains("broken.ysp", error.PackagePath);
+        Assert.Contains("native function", error.PackageText);
+    }
+
+    [Fact]
+    public void SameFileThroughDifferentReferencesIsRejected()
+    {
+        using var dir = new TestDirectory();
+        dir.Write("custom.ysp", "package custom; version \"1\";");
+        var source = "using package \"custom.ysp\" as a; using package \"./custom.ysp\" as b; fn main() {}";
+        var file = dir.Write("main.ys", source);
+        var error = Assert.Throws<IOException>(() => WasmPackageLoader.Load(file, source));
+        Assert.Contains("referenced as both", error.Message);
+    }
+
+    [Fact]
     public void DependencyCyclesAreRejected()
     {
         using var dir = new TestDirectory();

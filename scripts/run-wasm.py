@@ -1,6 +1,8 @@
 """Minimal Wasmtime embedder: python -I scripts/run-wasm.py program.wasm.
 Requires wasmtime==38.0.0. No WASI imports or OS permissions are linked.
+The host caps fuel and memory, and treats one instance as one execution.
 """
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -8,7 +10,7 @@ import sys
 import wasmtime
 
 
-def run(filename):
+def run(filename, fuel, max_memory_mib):
     path = Path(filename)
     binary = path.read_bytes()
     metadata_path = path.with_suffix(".meta.json")
@@ -19,8 +21,8 @@ def run(filename):
     config.consume_fuel = True
     engine = wasmtime.Engine(config)
     store = wasmtime.Store(engine)
-    store.set_fuel(1_000_000)
-    store.set_limits(memory_size=64 * 1024 * 1024)
+    store.set_fuel(fuel)
+    store.set_limits(memory_size=max_memory_mib * 1024 * 1024)
     linker = wasmtime.Linker(engine)
     for level in ("print", "warning", "error"):
         def callback(caller, ptr, length, level=level):
@@ -51,11 +53,21 @@ def run(filename):
     return 0
 
 
+def main(argv):
+    parser = argparse.ArgumentParser(
+        description="Run a compiled Yenscript module once with bounded fuel and memory; no WASI.")
+    parser.add_argument("filename", help="path to the .wasm file")
+    parser.add_argument("--fuel", type=int, default=1_000_000,
+                        help="fuel budget for the single _start invocation (default: 1000000)")
+    parser.add_argument("--max-memory-mib", type=int, default=64,
+                        help="memory ceiling in MiB (default: 64)")
+    args = parser.parse_args(argv)
+    return run(args.filename, args.fuel, args.max_memory_mib)
+
+
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        raise SystemExit("Usage: python -I scripts/run-wasm.py program.wasm")
     try:
-        raise SystemExit(run(sys.argv[1]))
+        raise SystemExit(main(sys.argv[1:]))
     except (OSError, ValueError, wasmtime.WasmtimeError) as error:
         print("Host error:", error, file=sys.stderr)
         raise SystemExit(1)

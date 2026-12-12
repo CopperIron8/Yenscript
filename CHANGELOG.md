@@ -47,6 +47,16 @@ compiler; see [roadmap.md](roadmap.md).
   signatures, host declarations, and duplicate variables in a block are merged
   instead of aborting on the first one.
 - Tests for accumulated diagnostics and for single-diagnostic cases.
+- Package manifest syntax errors are rendered against the `.ysp` file with its own
+  line and column instead of an `E205` message about the main source.
+- A package file reached through two different reference strings is rejected with a
+  clear error instead of being loaded twice.
+- An explicit instance-lifetime contract in `docs/embedding.md`: one instance is one
+  execution, pooling requires a retire policy, and module-allocated memory cannot be
+  reclaimed from the host.
+- `scripts/run-wasm.py` accepts `--fuel` and `--max-memory-mib`.
+- `DEPENDENCIES.md` with the FParsec decision: stay on the newest published
+  `2.0.0-beta2` (no stable 2.x exists), pinned and covered by parser tests.
 - This changelog.
 
 ### Changed
