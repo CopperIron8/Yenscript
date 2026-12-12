@@ -32,7 +32,12 @@ inside functions. The host explicitly calls the `_start` export once; there is n
 
 ## Build the compiler
 
-Use the .NET 9 SDK or a compatible newer SDK. Managed execution requires the .NET 9 runtime.
+Use the .NET 9 SDK or a compatible newer SDK; `global.json` accepts both.
+A newer SDK alone is not sufficient to run the projects: they target `net9.0` with a
+pinned runtime version, so `dotnet test` and managed execution need a .NET 9 runtime
+installed. On a machine that only has a newer runtime, install .NET 9 or set
+`DOTNET_ROLL_FORWARD=Major` for local verification. Native AOT binaries published by
+`scripts/publish.sh` are self-contained and do not need a runtime.
 
 ```sh
 dotnet restore Yenscript.sln
@@ -119,6 +124,7 @@ The public API returns WAT text, not binary WASM disguised as a string.
 - [Packages and system](docs/packages.md)
 - [ABI, source maps, and embedding](docs/embedding.md)
 - [Roadmap](roadmap.md)
+- [Changelog](CHANGELOG.md)
 
 ## Verification
 

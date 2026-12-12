@@ -1,0 +1,45 @@
+# Changelog
+
+All notable changes to this development line are documented here.
+The project does not currently publish pre-release packages; entries below
+describe unreleased work in the repository.
+
+Published tags `v0.1.0` and `v0.1.1` belong to the previous implementation line
+and are kept unchanged. The current line is a breaking migration to an
+embeddable core WebAssembly compiler; see [roadmap.md](roadmap.md).
+
+## Unreleased
+
+### Added
+
+- Typed WebAssembly machine IR (`ValType.I32`/`ValType.F32`, typed constants,
+  locals, function and host signatures, typed numeric operations).
+- `WasmCompiler.lower`/`lowerWithPackages` expose the typed `WasmModule`
+  without invoking WABT or performing I/O.
+- Emitter selects opcodes from machine types; it no longer accepts raw opcode
+  text or untyped local/function indices.
+- Pinned fixture baseline (`ir-baseline.json`) recording WABT 1.0.42 WAT/WASM
+  hashes and source-marker counts for the M1.0 boundary.
+- Runtime assertions that source-marker positions survive assembly and match
+  the recorded baseline.
+- Rust/Wasmtime embedding host and its fixture runner in CI.
+- Repository-wide `global.json` that accepts the .NET 9 SDK or newer.
+- This changelog.
+
+### Changed
+
+- `docs/language.md`, `docs/packages.md`, `docs/embedding.md` describe the
+  M1.0 implementation boundary (source floats are not enabled).
+- README states the runtime requirement precisely: a newer SDK is not enough
+  to run or test the `net9.0` projects without a .NET 9 runtime.
+
+### Removed
+
+- Unused CLI scaffolding that was never wired into a command: `Watch/`,
+  `Io/SourceLoader.cs`, `Io/OutputWriter.cs`. It can be restored from history
+  when watch mode is actually implemented.
+
+## Previous line
+
+- `v0.1.1` and `v0.1.0` are published tags of the superseded implementation.
+  They are not rewritten by this changelog.
