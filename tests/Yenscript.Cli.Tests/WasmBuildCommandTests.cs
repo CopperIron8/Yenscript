@@ -76,6 +76,17 @@ public sealed class WasmBuildCommandTests
     }
 
     [Fact]
+    public void MetadataRecordsSourceFunctionExports()
+    {
+        // Minimal module: magic plus one export section with a source function export.
+        byte[] binary = [0, 97, 115, 109, 1, 0, 0, 0, 7, 7, 1, 3, 97, 100, 100, 0, 0];
+        using var metadata = JsonDocument.Parse(WasmMetadata.Create(binary, "", "main.ys", ""));
+        var exports = metadata.RootElement.GetProperty("exports");
+        Assert.Equal("add", exports[0].GetProperty("name").GetString());
+        Assert.Equal(0, exports[0].GetProperty("functionIndex").GetInt32());
+    }
+
+    [Fact]
     public async Task BuildDoesNotOverwriteSourceWithWrongOutputExtension()
     {
         using var dir = new TestDirectory();

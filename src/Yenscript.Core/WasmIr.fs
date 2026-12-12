@@ -63,6 +63,10 @@ type WasmInstruction =
 
 type WasmData = { Offset: int; Bytes: byte array }
 
+/// A source `export fn`, exposed to the host by name. Indices count imported
+/// functions first, like the WASM function index space.
+type WasmExport = { Name: string; FunctionIndex: int }
+
 type WasmFunction =
     { Index: int
       Signature: FuncSig
@@ -85,5 +89,6 @@ type WasmModule =
     { Hosts: WasmHostImport list
       Functions: WasmFunction list
       EntryPoint: int
+      Exports: WasmExport list
       Data: WasmData list
       MemoryPages: int }

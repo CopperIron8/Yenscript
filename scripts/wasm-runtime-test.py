@@ -90,9 +90,18 @@ def run(filename):
             "tables": [("print", "tables-ok")],
             "external": [("print", "external-ok"), ("record", "host UTF-8: 世界")],
             "objects": [("print", "objects-ok")],
+            "exports": [("print", "exports-ok")],
             "stdlib": [("print", "value=32"), ("warning", "-2147483648"), ("error", "false"), ("print", "true"), ("print", "utf8-ok")],
         }[path.stem]
         assert messages == expected, messages
+    if path.stem == "exports":
+        recorded = {entry["name"] for entry in meta.get("exports", [])}
+        assert recorded == {"add", "negate"}, recorded
+        funcs = instance.exports(store)
+        assert funcs["add"](store, 2, 3) == 5
+        assert funcs["negate"](store, 1) == 0
+        assert funcs["negate"](store, 0) == 1
+        print("exports callable from the host")
     exports = instance.exports(store)
     pointer = exports["alloc"](store, 70_000)
     assert pointer % 8 == 0

@@ -10,6 +10,7 @@
     { "name": "stdlib", "watSha256": "4959ab370796854f56cbfe5c1e83a7b702ff840170cdc475f0d75a4bfedd5aeb", "wasmSha256": "a0f178ca415f75ebdf12aac5845f326ef67b019d3ef7a437aed6dc5a79323291", "sourceMarkers": 8 },
     { "name": "external", "watSha256": "ae8e663165ad89ed78cbcd1b3e5054925ad13a9d60d3bee5dc66a71cb5e6374b", "wasmSha256": "79b71d14eb3bcd8dbac0cb42c8dffa39b82fadf90eefbaab8fc37fe259ffe0d5", "sourceMarkers": 4 },
     { "name": "objects", "watSha256": "611867693419d3deb8880acf25ccc8c53783ca8a0a434b1a1bf415ae15e24da1", "wasmSha256": "48753ea6a0a3c112a6376071856ad816e21d4a6a4d4ebf0b20901e7b38205262", "sourceMarkers": 7 },
+    { "name": "exports", "watSha256": "74b2d733caa2ec13c9c651d4b8da9448f6aa80a96492a1ad8a18814cc0ab27b0", "wasmSha256": "1c8632b9ed7fbfac01c4779efc9d34a8d3d61b8d4d1ff9f1324dca4c3bb5d1f7", "sourceMarkers": 3 },
     { "name": "trap", "watSha256": "cb4096b9670ac065899fbdfdbf7be0f80b2762e9dce5d0a319da3afc675711b5", "wasmSha256": "4228833d0f0737df5e070616402dd698f986f945cda097b37b48f45243d841bb", "sourceMarkers": 2 },
     { "name": "bounds", "watSha256": "68dad48596a8277d82d8e71fe5e04f8552b957c02867f122ddec63c633b55048", "wasmSha256": "a3e59996cb17e3bdea9725339fba0f4f9020b95bfce8c83e59b2d777fab40414", "sourceMarkers": 2 },
     { "name": "null", "watSha256": "162308b2b29aadd6443d269fd32fd67427d73fec6fe09fdc2caac27beca41855", "wasmSha256": "d6584448b0650ff22a23121a3f60b34dd9a0c30e2f6bda388e901dec9dd749af", "sourceMarkers": 2 }

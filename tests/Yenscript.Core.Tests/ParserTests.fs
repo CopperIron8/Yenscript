@@ -16,6 +16,19 @@ module ParserTests =
         Assert.True(Parser.parse source |> Result.isOk)
 
     [<Theory>]
+    [<InlineData("export fn add(a: int, b: int): int { return a + b; } fn main() {}")>]
+    [<InlineData("export fn main() {}")>]
+    let ``exported functions parse`` source =
+        Assert.True(Parser.parse source |> Result.isOk)
+
+    [<Theory>]
+    [<InlineData("fn main() { var export: int = 1; }")>]
+    let ``export is a reserved keyword`` source =
+        match Parser.parse source with
+        | Error [ d ] -> Assert.Equal("E020", d.Code)
+        | _ -> failwith "Expected a syntax error"
+
+    [<Theory>]
     [<InlineData("fn main() { var x = 1; }")>]
     [<InlineData("fn main() { var x: int = 1 }")>]
     [<InlineData("from system import console;")>]

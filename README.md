@@ -92,6 +92,7 @@ A package declares a host API but does not implement it: the host links its WASM
 ## Execution and embedding
 
 Modules export `memory`, `alloc(i32)->i32`, `free(i32,i32)`, and `_start()`.
+Each source `export fn` adds one named export with the function's raw i32 signature.
 Three `env` functions are required: `console_print`, `console_warning`, and `console_error`.
 Each accepts UTF-8 `(ptr, len)`. `console:error` does not terminate the program.
 Additional imports are determined by the connected packages.

@@ -57,6 +57,12 @@ compiler; see [roadmap.md](roadmap.md).
 - `scripts/run-wasm.py` accepts `--fuel` and `--max-memory-mib`.
 - `DEPENDENCIES.md` with the FParsec decision: stay on the newest published
   `2.0.0-beta2` (no stable 2.x exists), pinned and covered by parser tests.
+- `export fn`: top-level functions can be exposed to the host as named WASM exports
+  with their raw i32 signatures. `main` remains the `_start` entry point, reserved
+  names are rejected with `E207`, and metadata records source exports read from the
+  assembled binary's export section.
+- `exports` fixture that calls exported functions from Wasmtime, plus parser,
+  compiler, and metadata tests for the export path.
 - This changelog.
 
 ### Changed

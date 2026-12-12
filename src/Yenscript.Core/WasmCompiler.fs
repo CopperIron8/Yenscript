@@ -382,6 +382,32 @@ module WasmCompiler =
 
                 Ok(hosts, hostMap)
 
+    /// Validates source-declared exports. Export names share the module export
+    /// namespace with the generated ABI entries (`_start`, `alloc`, `free`).
+    let private resolveExports (functions: FunctionDeclaration list) : Result<WasmExport list, Diagnostic list> =
+        let reserved = [ "_start"; "memory"; "alloc"; "free" ]
+
+        let diagnostics =
+            functions
+            |> List.choose (fun f ->
+                if f.IsExported && List.contains f.Name reserved then
+                    Some(diagnostic "E207" ("Reserved export name: " + f.Name) f.Span.Start)
+                else
+                    None)
+
+        if not diagnostics.IsEmpty then
+            Error diagnostics
+        else
+            Ok(
+                functions
+                |> List.mapi (fun index f -> index, f)
+                |> List.choose (fun (index, f) ->
+                    if f.IsExported then
+                        Some { Name = f.Name; FunctionIndex = index }
+                    else
+                        None)
+            )
+
     let private lowerFunction
         (packages: Map<string, WasmPackage>)
         hostSignatures
@@ -953,37 +979,48 @@ module WasmCompiler =
                 |> Result.bind (fun bindings ->
                     resolveFunctionSignatures packages syntax functions
                     |> Result.bind (fun signatureMap ->
-                        resolveHosts packages syntax main.Span.Start
-                        |> Result.bind (fun (hosts, hostMap) ->
-                            let entry, _, _ = signatureMap.["main"]
-                            let loweredFunctions = ResizeArray<WasmFunction>()
-                            let loweredData = ResizeArray<WasmData>()
-                            let diagnostics = ResizeArray<Diagnostic>()
-                            let mutable offset = 1024
+                        resolveExports functions
+                        |> Result.bind (fun exports ->
+                            resolveHosts packages syntax main.Span.Start
+                            |> Result.bind (fun (hosts, hostMap) ->
+                                let entry, _, _ = signatureMap.["main"]
+                                let loweredFunctions = ResizeArray<WasmFunction>()
+                                let loweredData = ResizeArray<WasmData>()
+                                let diagnostics = ResizeArray<Diagnostic>()
+                                let mutable offset = 1024
 
-                            functions
-                            |> List.iteri (fun index f ->
-                                try
-                                    match
-                                        lowerFunction packages hostMap signatureMap bindings index offset syntax f
-                                    with
-                                    | Ok(fn, nextOffset, nextData) ->
-                                        loweredFunctions.Add fn
-                                        loweredData.AddRange nextData
-                                        offset <- nextOffset
-                                    | Error errors -> diagnostics.AddRange errors
-                                with CompilationErrors errors ->
-                                    diagnostics.AddRange errors)
+                                functions
+                                |> List.iteri (fun index f ->
+                                    try
+                                        match
+                                            lowerFunction
+                                                packages
+                                                hostMap
+                                                signatureMap
+                                                bindings
+                                                index
+                                                offset
+                                                syntax
+                                                f
+                                        with
+                                        | Ok(fn, nextOffset, nextData) ->
+                                            loweredFunctions.Add fn
+                                            loweredData.AddRange nextData
+                                            offset <- nextOffset
+                                        | Error errors -> diagnostics.AddRange errors
+                                    with CompilationErrors errors ->
+                                        diagnostics.AddRange errors)
 
-                            if diagnostics.Count > 0 then
-                                Error(List.ofSeq diagnostics)
-                            else
-                                Ok
-                                    { Hosts = hosts
-                                      Functions = List.ofSeq loweredFunctions
-                                      EntryPoint = entry.Index
-                                      Data = List.ofSeq loweredData
-                                      MemoryPages = max 1 (int ((int64 offset + 65535L) / 65536L)) })))))
+                                if diagnostics.Count > 0 then
+                                    Error(List.ofSeq diagnostics)
+                                else
+                                    Ok
+                                        { Hosts = hosts
+                                          Functions = List.ofSeq loweredFunctions
+                                          EntryPoint = entry.Index
+                                          Exports = exports
+                                          Data = List.ofSeq loweredData
+                                          MemoryPages = max 1 (int ((int64 offset + 65535L) / 65536L)) }))))))
 
     /// Package sources are keyed by the exact source import reference.
     /// The host resolves paths and dependencies; the compiler validates their manifests.

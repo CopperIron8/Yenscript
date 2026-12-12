@@ -1,0 +1,14 @@
+using package system;
+from system import *;
+
+export fn add(left: int, right: int): int {
+    return left + right;
+}
+
+export fn negate(value: bool): bool {
+    return !value;
+}
+
+fn main() {
+    console:print("exports-ok");
+}

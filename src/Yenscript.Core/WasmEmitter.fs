@@ -222,6 +222,16 @@ module WasmEmitter =
             else
                 ""
 
+        let exportedFunctions =
+            ir.Exports
+            |> List.map (fun export ->
+                "  (export \""
+                + export.Name
+                + "\" (func $f"
+                + string export.FunctionIndex
+                + "))\n")
+            |> String.concat ""
+
         "(module\n"
         + hostImports
         + "  (memory (export \"memory\") "
@@ -240,6 +250,7 @@ module WasmEmitter =
         + wrappers
         + functions
         + "\n"
+        + exportedFunctions
         + "  (func (export \"_start\") call $f"
         + string ir.EntryPoint
         + ")\n"

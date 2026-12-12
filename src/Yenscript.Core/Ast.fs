@@ -41,11 +41,15 @@ type FunctionParameter =
       Span: SourceSpan }
 
 type FunctionDeclaration =
-    { Name: string
-      Parameters: FunctionParameter list
-      ReturnType: TypeRef
-      Body: Statement list
-      Span: SourceSpan }
+    {
+        Name: string
+        /// `export fn` exposes the function to the host as a WASM export.
+        IsExported: bool
+        Parameters: FunctionParameter list
+        ReturnType: TypeRef
+        Body: Statement list
+        Span: SourceSpan
+    }
 
 type TopLevel =
     | UsingPackage of packageName: string * alias: string option * span: SourceSpan

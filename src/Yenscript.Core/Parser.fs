@@ -21,6 +21,7 @@ module Parser =
               "import"
               "var"
               "fn"
+              "export"
               "return"
               "true"
               "false"
@@ -223,20 +224,24 @@ module Parser =
                   Type = t
                   Span = span start finish })
 
+    let private functionSignature =
+        pipe4
+            name
+            (between (symbol "(") (symbol ")") (sepBy parameter (symbol ",")))
+            (opt (symbol ":" >>. typeRef))
+            (between (symbol "{") (symbol "}") (many statement))
+            (fun n p t body -> n, p, defaultArg t (NamedType [ "void" ]), body)
+
     let private functionDeclaration =
         pipe3
             getPosition
-            (keyword "fn"
-             >>. pipe4
-                 name
-                 (between (symbol "(") (symbol ")") (sepBy parameter (symbol ",")))
-                 (opt (symbol ":" >>. typeRef))
-                 (between (symbol "{") (symbol "}") (many statement))
-                 (fun n p t body -> n, p, defaultArg t (NamedType [ "void" ]), body))
+            (pipe2 (opt (keyword "export" >>% true)) (keyword "fn" >>. functionSignature) (fun exported signature ->
+                defaultArg exported false, signature))
             getPosition
-            (fun start (n, p, t, body) finish ->
+            (fun start (isExported, (n, p, t, body)) finish ->
                 Function
                     { Name = n
+                      IsExported = isExported
                       Parameters = p
                       ReturnType = t
                       Body = body

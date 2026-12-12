@@ -84,6 +84,7 @@ module WasmIrTests =
     [<InlineData("null")>]
     [<InlineData("external")>]
     [<InlineData("objects")>]
+    [<InlineData("exports")>]
     let ``lowering produces typed signatures locals calls and stable marker counts`` name =
         let source =
             File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Wasm", name + ".ys"))
@@ -163,6 +164,7 @@ module WasmIrTests =
             { Hosts = []
               Functions = [ entry; tested ]
               EntryPoint = 0
+              Exports = []
               Data = []
               MemoryPages = 1 }
 
@@ -288,6 +290,7 @@ module WasmIrTests =
                 { Hosts = [ host ]
                   Functions = [ entry; body ]
                   EntryPoint = 0
+                  Exports = []
                   Data = []
                   MemoryPages = 1 }
 

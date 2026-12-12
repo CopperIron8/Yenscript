@@ -8,7 +8,11 @@ namespace Yenscript.Cli.Io;
 public static class WasmMetadata
 {
     public sealed record Mapping(int FunctionIndex, int Offset, int FunctionOffset, int Line, int Column);
-    public sealed record Document(int Version, string Source, string SourceSha256, string WasmSha256, string OffsetConvention, List<Mapping> Mappings);
+    public sealed record Export(string Name, int FunctionIndex);
+    public sealed record Document(int Version, string Source, string SourceSha256, string WasmSha256, string OffsetConvention, List<Mapping> Mappings, List<Export> Exports);
+
+    /// Exports owned by the generated ABI; source `export fn` names cannot use them.
+    private static readonly HashSet<string> GeneratedExportNames = ["_start", "alloc", "free"];
 
     public static string Create(byte[] binary, string wat, string source, string sourceText)
     {
@@ -26,6 +30,7 @@ public static class WasmMetadata
         var points = Regex.Matches(wat, @";; ys:(\d+):(\d+)")
             .Select(m => (Line: int.Parse(m.Groups[1].Value), Column: int.Parse(m.Groups[2].Value))).ToArray();
         var mappings = new List<Mapping>();
+        var exports = new List<Export>();
         var cursor = 8;
         var importedFunctions = 0;
         var point = 0;
@@ -74,6 +79,24 @@ public static class WasmMetadata
                     if (binary[cursor++] != 0) throw new IOException("Only function imports are supported");
                     Uleb(); importedFunctions++;
                 }
+            }
+            if (section == 7)
+            {
+                var count = Uleb();
+                for (var i = 0; i < count; i++)
+                {
+                    var nameLength = Uleb();
+                    var nameStart = cursor;
+                    cursor = checked(cursor + nameLength);
+                    if (cursor > end) throw new IOException("Truncated WASM export name");
+                    var name = System.Text.Encoding.UTF8.GetString(binary, nameStart, nameLength);
+                    if (cursor >= end) throw new IOException("Truncated WASM export");
+                    var kind = binary[cursor++];
+                    var index = Uleb();
+                    if (kind == 0 && !GeneratedExportNames.Contains(name))
+                        exports.Add(new Export(name, index));
+                }
+                if (cursor > end) throw new IOException("Invalid export section boundary");
             }
             if (section == 10)
             {
@@ -131,7 +154,7 @@ public static class WasmMetadata
         var document = new Document(1, Path.GetFullPath(source),
             Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(sourceText))).ToLowerInvariant(),
             Convert.ToHexString(SHA256.HashData(binary)).ToLowerInvariant(),
-            "absolute-byte-offset-and-function-body-relative-offset", mappings);
+            "absolute-byte-offset-and-function-body-relative-offset", mappings, exports);
         return JsonSerializer.Serialize(document, MetadataJsonContext.Default.Document);
     }
 }

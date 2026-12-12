@@ -34,7 +34,7 @@ work, not a promise that unpublished changes are included in release binaries.
       metadata are unchanged; source float support is not enabled.
 - [ ] M1.1: source float (f32), explicit conversions, homogeneous numeric operations,
       IEEE division/NaN behavior, trapping truncation, and table<float> tests.
-- [ ] M1.2: export fn, ABI-checked exported signatures and metadata export records.
+- [x] M1.2: export fn, ABI-checked exported signatures and metadata export records.
 - [ ] M1.3: break/continue with correct for-increment semantics, else-if desugaring,
       compound assignment, increments/decrements and bare void return.
 - [ ] M1.4: bytewise string equality and strings.equals.
@@ -75,7 +75,7 @@ weak references need separate design.
 - [ ] Floating-point values and explicit numeric conversions.
 - [ ] Named imports, generic package signatures and richer string operations.
 - [ ] Break/continue and optional for-header clauses, with tested scope semantics.
-- [ ] Separate library export declarations for directly callable user functions.
+- [x] Separate library export declarations for directly callable user functions (`export fn`).
 - [ ] Additional standard capabilities supplied by explicit host packages.
 - [ ] Additional platforms with native build and smoke-test coverage.
 

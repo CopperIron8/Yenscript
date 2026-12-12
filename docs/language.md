@@ -20,7 +20,8 @@ Exactly one `fn main()` is required. It takes no arguments and returns void;
 `: void` may be explicit or omitted. Executable top-level statements are rejected.
 Imports and other function declarations remain at module scope. Functions execute
 at runtime, support forward calls and recursion, and have fresh locals per call.
-Only `_start`, `memory`, `alloc`, and `free` are exported; other functions are internal.
+By default only `_start`, `memory`, `alloc`, and `free` are exported; `export fn`
+adds named host-visible exports (see below) and other functions stay internal.
 A host must invoke `_start` once. There is no implicit WASM start section.
 
 ## Lexical rules
@@ -146,6 +147,28 @@ proofs for loops. Void functions finish at the end; bare `return;` is not suppor
 Arguments are passed by value. Strings/tables/native objects pass reference/handle
 values, not deep copies. Table mutation is visible to aliases.
 
+### Exported functions
+
+A top-level function may be declared with `export`:
+
+```yenscript
+export fn add(left: int, right: int): int {
+    return left + right;
+}
+```
+
+`export fn` is an ordinary function for Yenscript code; it is additionally visible to
+the host as a WASM export named after the function. `main` stays required and is still
+invoked through `_start`; exporting `main` only adds a second, direct export. Export
+names share the module namespace with the generated ABI entries, so `_start`, `memory`,
+`alloc`, and `free` are rejected (`E207`).
+
+Exported signatures use the same representation as internal calls: every parameter and
+result is a single i32. Strings are descriptor pointers, tables/native values are
+references/handles, enums are ordinals, and bool must be 0 or 1. A host calling an
+exported function must supply valid values. `void` parameters are rejected at compile
+time; a `void` result is allowed.
+
 ## Tables
 
 ```yenscript
@@ -187,6 +210,7 @@ link their imports and validate opaque handles. See [package reference](packages
 | E204 | Unsupported expression/statement |
 | E205 | Filesystem, WABT or binary metadata error |
 | E206 | Compilation resource limit (source size, nesting depth) |
+| E207 | Invalid or reserved export declaration |
 | E210-E212 | Package syntax, duplicate declaration, dependency/conflict error |
 
 Positions are one-based. Metadata currently maps runtime instructions to statement

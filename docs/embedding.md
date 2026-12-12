@@ -12,6 +12,9 @@ Exports:
 - `memory`: linear memory, initially large enough for static literals.
 - `alloc(size: i32) -> i32`: returns an eight-byte-aligned allocation.
 - `free(ptr: i32, size: i32)`: releases exactly that allocation.
+- One export per source `export fn`, named after the function and carrying its raw
+  i32 signature. These are ordinary module functions that may also be called from
+  Yenscript code; parameters and results follow the value layout below.
 
 There is no WASM start section. Instantiation does not execute source code.
 The source `main` takes no arguments and returns void.
@@ -119,9 +122,19 @@ checked UTF-8 ranges, no WASI filesystem/network grants, and source-map reportin
   "offsetConvention": "absolute-byte-offset-and-function-body-relative-offset",
   "mappings": [
     { "functionIndex": 7, "offset": 400, "functionOffset": 8, "line": 2, "column": 5 }
+  ],
+  "exports": [
+    { "name": "add", "functionIndex": 30 }
   ]
 }
 ```
+
+`exports` is read from the assembled binary's export section and lists source
+`export fn` records only; the generated ABI exports `_start`, `alloc`, and `free` are
+omitted. `functionIndex` uses the binary function index space, which includes imported
+functions and generated runtime helpers. Parameter and result types are not repeated
+in metadata; the host knows them from the source or package declaration. The field is
+additive within metadata version 1, so readers that ignore it remain compatible.
 
 Offsets are read from the **actual assembled code section**. The compiler emits
 non-optimizing nop markers for statement starts; WABT's ordinary assembly preserves

@@ -5,6 +5,34 @@ open Yenscript.Core
 
 module WasmCompilerTests =
     [<Theory>]
+    [<InlineData("export fn add(left: int, right: int): int { return left + right; } fn main() {}")>]
+    [<InlineData("export fn ping() {} fn main() {}")>]
+    let ``export fn emits a host-visible module export`` source =
+        match WasmCompiler.compile source with
+        | Ok wat ->
+            Assert.Contains("(export \"_start\"", wat)
+            Assert.Contains("(export \"", wat)
+        | Error errors -> failwithf "%A" errors
+
+    [<Theory>]
+    [<InlineData("export fn _start() {} fn main() {}", "E207")>]
+    [<InlineData("export fn alloc() {} fn main() {}", "E207")>]
+    [<InlineData("export fn free() {} fn main() {}", "E207")>]
+    [<InlineData("export fn memory() {} fn main() {}", "E207")>]
+    let ``reserved export names are rejected`` source code =
+        match WasmCompiler.compile source with
+        | Error [ d ] -> Assert.Equal(code, d.Code)
+        | other -> failwithf "%A" other
+
+    [<Fact>]
+    let ``exporting main is allowed and keeps the start export`` () =
+        match WasmCompiler.compile "export fn main() {}" with
+        | Ok wat ->
+            Assert.Contains("(export \"main\"", wat)
+            Assert.Contains("(export \"_start\"", wat)
+        | Error errors -> failwithf "%A" errors
+
+    [<Theory>]
     [<InlineData("fn main() {}")>]
     [<InlineData("fn main(): void {}")>]
     let ``main generates explicit start export`` source =
