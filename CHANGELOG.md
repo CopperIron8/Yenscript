@@ -70,6 +70,11 @@ compiler; see [roadmap.md](roadmap.md).
   metadata exports, and allocator behavior on a second engine; fixture expectations are
   shared with the Wasmtime harness in `tests/hosts/wasm-expectations.json`, and CI runs
   both engines.
+- Yenrun ([CopperIron8/Yenrun](https://github.com/CopperIron8/Yenrun)) is the default
+  host: README and ABI docs describe `run` and `pack`, and a CI job builds a pinned
+  Yenrun, executes the console-compatible fixtures, and packs and runs a module.
+- `docs/v0.1-checklist.md` lists the remaining release blockers; the roadmap links it
+  from a "Towards v0.1" section.
 - String equality: `==` and `!=` compare UTF-8 bytes, and `strings.equals` exposes the
   same comparison from the system package. New `strings-eq` fixture covers operator and
   method paths under both Wasmtime and Node/V8; the pinned baseline was regenerated for

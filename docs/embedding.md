@@ -206,6 +206,26 @@ that actual nop instruction boundaries retain their exact one-based source posit
 An intentional later ABI/layout change requires updating metadata version and tests;
 do not silently regenerate this baseline to conceal a regression.
 
+## Default host (Yenrun)
+
+[Yenrun](https://github.com/CopperIron8/Yenrun) is the default host for running
+Yenscript modules. It is a separate MIT repository (F# core on Wasmtime .NET and a
+C# CLI):
+
+- `yenrun run program.wasm` links `env.console_print`, `env.console_warning`, and
+  `env.console_error`, applies `--fuel` and `--max-memory-mib`, invokes `_start`
+  once, and exits with code 1 on a trap or out-of-fuel condition;
+- `yenrun pack program.wasm -o program.exe` appends the module to a self-contained
+  single-file host so the result is one executable; packed programs read
+  `YENRUN_FUEL` and `YENRUN_MAX_MEMORY_MIB`.
+
+Yenrun supplies only the console imports. Modules whose connected packages declare
+additional imports (`external` and `objects` fixtures) need an embedder that links
+those functions; the Python and Rust examples in this document remain the reference
+for that. Yenrun is a test host: it has no source mapping, no WASI, and no garbage
+collector, and it runs one instance per process. CI builds Yenrun, runs the
+console-compatible fixtures, and packs and runs a module with it.
+
 ## .NET embedding
 
 Reference `Yenscript.Core` and call `Core.compile` or `Core.compileWithPackages`.

@@ -98,14 +98,35 @@ Each accepts UTF-8 `(ptr, len)`. `console:error` does not terminate the program.
 Additional imports are determined by the connected packages.
 
 `wasmtime run hello.wasm` alone is insufficient: the standard CLI does not supply
-our `env.console_*` imports. Use an embedding application or SDK. A tested Python host:
+our `env.console_*` imports. The default host is
+[Yenrun](https://github.com/CopperIron8/Yenrun) (MIT, F# core + C# CLI), developed
+alongside the compiler. From a checkout of that repository:
+
+```sh
+dotnet publish src/Yenrun.Cli/Yenrun.Cli.csproj -c Release -r win-x64 \
+  --self-contained true -p:PublishSingleFile=true \
+  -p:IncludeNativeLibrariesForSelfExtract=true -o artifacts/publish/win-x64
+
+artifacts/publish/win-x64/yenrun.exe run hello.wasm
+artifacts/publish/win-x64/yenrun.exe pack hello.wasm -o hello.exe
+./hello.exe
+```
+
+Yenrun provides the three `env.console_*` imports, a fuel budget (`--fuel`), a
+memory ceiling (`--max-memory-mib`), exit code 1 for traps, and one instance per
+execution. `pack` bakes the host and module into one executable that runs without
+a separate `.wasm` file or .NET runtime. It does not implement package-specific
+imports, so modules that use them need an embedder that links those functions.
+
+A Python reference host is included for fixtures with custom host packages
+(`external`, `objects`) and demonstrates `.meta.json` trap mapping:
 
 ```sh
 python -I -m pip install wasmtime==38.0.0
 python -I scripts/run-wasm.py hello.wasm
 ```
 
-The host limits fuel, does not link WASI, catches traps, and uses `.meta.json` to
+The Python host limits fuel, does not link WASI, catches traps, and uses `.meta.json` to
 report source positions. A Rust/Wasmtime example is included in [Embedding](docs/embedding.md).
 The application is responsible for linking additional native functions.
 
@@ -125,6 +146,7 @@ The public API returns WAT text, not binary WASM disguised as a string.
 - [Packages and system](docs/packages.md)
 - [ABI, source maps, and embedding](docs/embedding.md)
 - [Roadmap](roadmap.md)
+- [v0.1 checklist](docs/v0.1-checklist.md)
 - [Changelog](CHANGELOG.md)
 - [Dependencies](DEPENDENCIES.md)
 
@@ -134,7 +156,9 @@ Unit tests cover parsing, type checking, IR/emission, manifests, resolution, and
 End-to-end fixtures are assembled by real WABT and executed by Wasmtime with bounded fuel:
 conditions/loops, short-circuiting, recursion, strings, tables, native objects, external
 packages, the standard library, source-mapped traps, and host-callable exports. The same
-modules are executed under Node/V8 (no fuel accounting) as a second-engine check.
+modules are executed under Node/V8 (no fuel accounting) as a second-engine check. CI
+also builds the default host Yenrun and runs the console-compatible fixtures and a
+packed executable with it.
 
 ```sh
 python -I -m pip install wasmtime==38.0.0

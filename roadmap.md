@@ -42,6 +42,15 @@ work, not a promise that unpublished changes are included in release binaries.
 - [ ] M1.6: typed compile-time const declarations.
 - [ ] M1.7: math.pow traps on overflow instead of wrapping.
 
+## Towards v0.1
+
+No version of this development line has been released yet. The
+[v0.1 checklist](docs/v0.1-checklist.md) lists the remaining release blockers;
+in short: M1.3 control flow, M1.1 floats, M1.5 table resize, M1.6 const, M1.7 pow
+overflow, canonical package identity and dependency diagnostics, and release
+engineering. M1.2 exports, M1.4 string equality, and the default host Yenrun are
+complete.
+
 ## M2 - after all of M1
 
 Reference counting and ownership paths; records; u32 and bitwise operations;

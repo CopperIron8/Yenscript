@@ -80,3 +80,48 @@ jobs:
           name: yenscript-${{ matrix.rid }}
           path: artifacts/publish/${{ matrix.rid }}/yenscript*
           if-no-files-found: error
+  default-host:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            9.0.x
+            10.0.x
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -I scripts/install-wabt.py
+      - run: python -I -m pip install wasmtime==38.0.0
+      - name: Build integration fixtures
+        run: bash scripts/wasm-integration.sh
+      - name: Check out default host Yenrun
+        run: |
+          git clone https://github.com/CopperIron8/Yenrun.git artifacts/yenrun
+          git -C artifacts/yenrun checkout 9351f9335d3e3591e15ab1a1a6f7c1d38ad19362
+      - name: Publish Yenrun
+        working-directory: artifacts/yenrun
+        run: >-
+          dotnet publish src/Yenrun.Cli/Yenrun.Cli.csproj -c Release -r linux-x64
+          --self-contained true -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -o "${{ github.workspace }}/artifacts/yenrun-publish"
+      - name: Execute console fixtures with Yenrun
+        shell: bash
+        run: |
+          host=artifacts/yenrun-publish/yenrun
+          for name in control scopes functions strings strings-eq tables stdlib exports; do
+            "$host" run "artifacts/wasm-integration/$name.wasm"
+          done
+          for name in trap bounds null; do
+            if "$host" run "artifacts/wasm-integration/$name.wasm"; then
+              echo "expected a trap for $name" >&2
+              exit 1
+            fi
+          done
+      - name: Pack and run a module with Yenrun
+        shell: bash
+        run: |
+          artifacts/yenrun-publish/yenrun pack artifacts/wasm-integration/exports.wasm -o artifacts/packed-exports
+          artifacts/packed-exports
