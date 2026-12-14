@@ -35,7 +35,7 @@ work, not a promise that unpublished changes are included in release binaries.
 - [ ] M1.1: source float (f32), explicit conversions, homogeneous numeric operations,
       IEEE division/NaN behavior, trapping truncation, and table<float> tests.
 - [x] M1.2: export fn, ABI-checked exported signatures and metadata export records.
-- [ ] M1.3: break/continue with correct for-increment semantics, else-if desugaring,
+- [x] M1.3: break/continue with correct for-increment semantics, else-if desugaring,
       compound assignment, increments/decrements and bare void return.
 - [x] M1.4: bytewise string equality and strings.equals.
 - [ ] M1.5: table Append/Resize and capacity-aware header v2; bump metadata for the ABI break.
@@ -46,9 +46,9 @@ work, not a promise that unpublished changes are included in release binaries.
 
 No version of this development line has been released yet. The
 [v0.1 checklist](docs/v0.1-checklist.md) lists the remaining release blockers;
-in short: M1.3 control flow, M1.1 floats, M1.5 table resize, M1.6 const, M1.7 pow
-overflow, canonical package identity and dependency diagnostics, and release
-engineering. M1.2 exports, M1.4 string equality, and the default host Yenrun are
+in short: M1.1 floats, M1.5 table resize, M1.6 const, M1.7 pow overflow, canonical
+package identity and dependency diagnostics, and release engineering. M1.2
+exports, M1.3 control flow, M1.4 string equality, and the default host Yenrun are
 complete.
 
 ## M2 - after all of M1
@@ -84,7 +84,7 @@ weak references need separate design.
 
 - [ ] Floating-point values and explicit numeric conversions.
 - [ ] Named imports, generic package signatures and richer string operations.
-- [ ] Break/continue and optional for-header clauses, with tested scope semantics.
+- [ ] Optional for-header clauses for `for`, with tested scope semantics.
 - [x] Separate library export declarations for directly callable user functions (`export fn`).
 - [ ] Additional standard capabilities supplied by explicit host packages.
 - [ ] Additional platforms with native build and smoke-test coverage.

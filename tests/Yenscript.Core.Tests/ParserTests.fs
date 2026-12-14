@@ -29,6 +29,23 @@ module ParserTests =
         | _ -> failwith "Expected a syntax error"
 
     [<Theory>]
+    [<InlineData("fn main() { var i: int = 0; while (true) { i++; if (i > 2) { break; } continue; } }")>]
+    [<InlineData("fn main() { var i: int = 0; ++i; --i; i += 2; i -= 1; i *= 3; i /= 2; i %= 4; }")>]
+    [<InlineData("fn main() { var x: int = 1; if (x == 1) { x = 2; } else if (x == 2) { x = 3; } else { x = 4; } }")>]
+    [<InlineData("fn f() { return; } fn main() {}")>]
+    let ``M1.3 control flow syntax parses`` source =
+        Assert.True(Parser.parse source |> Result.isOk)
+
+    [<Theory>]
+    [<InlineData("fn main() { break }")>]
+    [<InlineData("fn main() { var break: int = 1; }")>]
+    [<InlineData("fn main() { var x: int = 1; x++ + 2; }")>]
+    let ``invalid M1.3 syntax reports a diagnostic`` source =
+        match Parser.parse source with
+        | Error [ d ] -> Assert.Equal("E020", d.Code)
+        | _ -> failwith "Expected a syntax error"
+
+    [<Theory>]
     [<InlineData("fn main() { var x = 1; }")>]
     [<InlineData("fn main() { var x: int = 1 }")>]
     [<InlineData("from system import console;")>]

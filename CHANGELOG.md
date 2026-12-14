@@ -75,6 +75,11 @@ compiler; see [roadmap.md](roadmap.md).
   Yenrun, executes the console-compatible fixtures, and packs and runs a module.
 - `docs/v0.1-checklist.md` lists the remaining release blockers; the roadmap links it
   from a "Towards v0.1" section.
+- M1.3 control flow: `break`/`continue` (a `for` loop runs its increment after a
+  `continue`), `else if`, `int` compound assignment (`+=`, `-=`, `*=`, `/=`, `%=`),
+  statement-level `++`/`--`, and bare `return;` in void functions. New `ForBlock`,
+  `LoopBreak`, and `LoopContinue` IR instructions; `E208` for loop control outside a
+  loop; `E113` for bare `return;` in a non-void function. New `control-flow` fixture.
 - String equality: `==` and `!=` compare UTF-8 bytes, and `strings.equals` exposes the
   same comparison from the system package. New `strings-eq` fixture covers operator and
   method paths under both Wasmtime and Node/V8; the pinned baseline was regenerated for

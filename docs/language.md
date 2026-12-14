@@ -116,7 +116,7 @@ UTF-8 length is measured in bytes, not Unicode codepoints.
 ```yenscript
 fn main() {
     var total: int = 0;
-    for (var i: int = 0; i < 5; i = i + 1) {
+    for (var i: int = 0; i < 5; i++) {
         var doubled: int = i * 2;
         total = total + doubled;
     }
@@ -129,10 +129,27 @@ fn main() {
 Conditions must be bool. Each block introduces a lexical scope: shadowing an outer
 variable is allowed, duplicate declarations in the same scope are rejected.
 A `for` initializer variable is visible in its condition/body/increment, not after
-the loop. Increment uses assignment syntax (`i = i + 1`), not `i++`.
-`else` requires a block; write nested `if` inside that block instead of `else if`.
-No break/continue or optional for-header clauses are implemented. Infinite loops
-are possible; the embedding host must set fuel/time limits.
+the loop.
+
+`if` and `else` accept a block or `else if`, which is equivalent to nesting the next
+`if` as the only statement of the `else` branch. Loop and branch bodies still use
+braces.
+
+`while` and `for` support `break;` and `continue;`. `break` leaves the innermost
+loop; `continue` starts the next iteration. In a `for` loop, `continue` still
+executes the increment before re-checking the condition. `break` and `continue`
+outside a loop are rejected (`E208`). Optional for-header clauses are not
+implemented. Infinite loops are possible; the embedding host must set fuel/time
+limits.
+
+## Assignment statements
+
+Assignment targets are variables or properties. Simple assignment uses `=`. For
+`int` variables and `int` properties, the compound forms `+=`, `-=`, `*=`, `/=`, and
+`%=` are supported; the right-hand side must be `int`. Statement-level `i++`/`++i`
+and `i--`/`--i` are shorthand for adding or subtracting `1`. `++` and `--` are
+statements, not expressions, and cannot appear inside an expression such as `f(i++)`.
+A property getter and setter are each called once for a compound assignment.
 
 ## Functions
 
@@ -145,7 +162,9 @@ fn factorial(n: int): int {
 
 Non-void functions must provably return on every path. The analysis recognizes
 return statements and both returning branches of an if/else, not general termination
-proofs for loops. Void functions finish at the end; bare `return;` is not supported.
+proofs for loops. Void functions finish at the end or at a bare `return;`; non-void
+functions accept only `return expr;`, and a bare `return;` there is rejected
+(`E113`).
 Arguments are passed by value. Strings/tables/native objects pass reference/handle
 values, not deep copies. Table mutation is visible to aliases.
 
@@ -213,6 +232,7 @@ link their imports and validate opaque handles. See [package reference](packages
 | E205 | Filesystem, WABT or binary metadata error |
 | E206 | Compilation resource limit (source size, nesting depth) |
 | E207 | Invalid or reserved export declaration |
+| E208 | `break`/`continue` outside a loop |
 | E210-E212 | Package syntax, duplicate declaration, dependency/conflict error |
 
 Positions are one-based. Metadata currently maps runtime instructions to statement

@@ -64,3 +64,26 @@ native function create(): Counter @host "host" "counter_create";
             + "; }"
 
         expectDiagnostic Map.empty source "E020" "Nesting depth exceeds the supported limit of 256"
+
+    [<Theory>]
+    [<InlineData("fn main() { break; }", "break is only valid inside a loop")>]
+    [<InlineData("fn main() { continue; }", "continue is only valid inside a loop")>]
+    let ``loop control diagnostics keep their exact text`` source message =
+        expectDiagnostic Map.empty source "E208" message
+
+    [<Fact>]
+    let ``bare return in a non-void function is rejected`` () =
+        expectDiagnostic
+            Map.empty
+            "fn f(): int { return; } fn main() {}"
+            "E113"
+            "A non-void function must return a value"
+
+    [<Fact>]
+    let ``compound assignment works on native properties`` () =
+        let source =
+            "using package \"objects.ysp\" as o; from o import *; fn main() { var c: Counter = create(); c.Value += 2; c.Value++; }"
+
+        match WasmCompiler.compileWithPackages packages source with
+        | Ok _ -> ()
+        | Error diagnostics -> failwithf "%A" diagnostics

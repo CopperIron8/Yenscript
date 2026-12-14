@@ -36,6 +36,15 @@ module WasmCompiler =
         { Parameters = parameters |> List.map storageType
           Results = if result = Ty.Void then [] else [ storageType result ] }
 
+    let private compoundNumericOp (operator: string) =
+        match operator with
+        | "+" -> Some NumericOp.Add
+        | "-" -> Some NumericOp.Subtract
+        | "*" -> Some NumericOp.Multiply
+        | "/" -> Some NumericOp.Divide
+        | "%" -> Some NumericOp.Remainder
+        | _ -> None
+
     let private typeBindings packages (syntax: CompilationUnit) =
         let aliases =
             syntax.Members
@@ -781,18 +790,27 @@ module WasmCompiler =
                         None)
                 |> abortAll
 
-            let rec statementCompile (locals, offset, data) (statement: Statement) =
+            let shiftLoops (loops: (int * int) option) =
+                loops
+                |> Option.map (fun (breakDepth, continueDepth) -> breakDepth + 1, continueDepth + 1)
+
+            let rec statementCompile (locals, offset, data) loops (statement: Statement) =
                 enter statement.Span.Start
 
                 let result =
-                    statementCore (locals, offset, [ SourcePoint statement.Span.Start ], data) statement
+                    statementCore (locals, offset, [ SourcePoint statement.Span.Start ], data) loops statement
 
                 leave ()
                 result
 
-            and statementCore (locals, offset, code, data) (statement: Statement) =
+            and statementCore (locals, offset, code, data) loops (statement: Statement) =
                 match statement.Kind with
-                | Return expr ->
+                | Return None ->
+                    if returnType <> Ty.Void then
+                        abort "E113" "A non-void function must return a value" statement.Span.Start
+
+                    locals, offset, code @ [ FunctionReturn None ], data
+                | Return(Some expr) ->
                     if returnType = Ty.Void then
                         abort "E113" "A void function cannot return a value" statement.Span.Start
 
@@ -820,12 +838,16 @@ module WasmCompiler =
                     if t <> Ty.Bool then
                         abort "E105" "if condition must be bool" condition.Span.Start
 
-                    let _, nextOffset, yesCode, yesData = block locals offset data yes
-                    let _, finalOffset, noCode, finalData = block locals nextOffset yesData no
+                    let nestedLoops = shiftLoops loops
+                    let _, nextOffset, yesCode, yesData = block locals offset data nestedLoops yes
+
+                    let _, finalOffset, noCode, finalData =
+                        block locals nextOffset yesData nestedLoops no
+
                     locals, finalOffset, code @ conditionCode @ [ IfBlock(yesCode, noCode) ], finalData
                 | For(initial, condition, increment, body) ->
                     let loopLocals, initialOffset, initialCode, initialData =
-                        statementCompile (locals, offset, data) initial
+                        statementCompile (locals, offset, data) loops initial
 
                     let t, conditionCode = expression loopLocals condition
 
@@ -833,14 +855,14 @@ module WasmCompiler =
                         abort "E105" "for condition must be bool" condition.Span.Start
 
                     let _, bodyOffset, bodyCode, bodyData =
-                        block loopLocals initialOffset initialData body
+                        block loopLocals initialOffset initialData (Some(2, 0)) body
 
                     let _, finalOffset, stepCode, finalData =
-                        statementCompile (loopLocals, bodyOffset, bodyData) increment
+                        statementCompile (loopLocals, bodyOffset, bodyData) loops increment
 
                     locals,
                     finalOffset,
-                    code @ initialCode @ [ WhileBlock(conditionCode, bodyCode @ stepCode) ],
+                    code @ initialCode @ [ ForBlock(conditionCode, bodyCode, stepCode) ],
                     finalData
                 | While(condition, body) ->
                     let t, conditionCode = expression locals condition
@@ -848,8 +870,17 @@ module WasmCompiler =
                     if t <> Ty.Bool then
                         abort "E105" "while condition must be bool" condition.Span.Start
 
-                    let _, nextOffset, bodyCode, nextData = block locals offset data body
+                    let _, nextOffset, bodyCode, nextData = block locals offset data (Some(1, 0)) body
+
                     locals, nextOffset, code @ [ WhileBlock(conditionCode, bodyCode) ], nextData
+                | Break ->
+                    match loops with
+                    | None -> abort "E208" "break is only valid inside a loop" statement.Span.Start
+                    | Some(breakDepth, _) -> locals, offset, code @ [ LoopBreak breakDepth ], data
+                | Continue ->
+                    match loops with
+                    | None -> abort "E208" "continue is only valid inside a loop" statement.Span.Start
+                    | Some(_, continueDepth) -> locals, offset, code @ [ LoopContinue continueDepth ], data
                 | Variable(n, typeRef, initial) ->
                     let t = primitive statement.Span.Start typeRef
 
@@ -867,6 +898,67 @@ module WasmCompiler =
 
                     let index = allocateLocal (storageType t)
                     Map.add n (index, t) locals, offset, code @ value @ [ LocalSet index ], data
+                | CompoundAssignment(target, operator, rhs) ->
+                    match compoundNumericOp operator with
+                    | None -> abort "E204" ("Unsupported compound assignment: " + operator) statement.Span.Start
+                    | Some numeric ->
+                        match target.Kind with
+                        | Name n ->
+                            match Map.tryFind n locals with
+                            | None -> abort "E100" ("Unknown variable '" + n + "'") statement.Span.Start
+                            | Some(index, t) ->
+                                if t <> Ty.Int then
+                                    abort "E105" "Compound assignment requires an int variable" target.Span.Start
+
+                                let actual, value = expression locals rhs
+
+                                if not (compatible Ty.Int actual) then
+                                    abort "E105" ("Expected int, got " + format actual) rhs.Span.Start
+
+                                locals,
+                                offset,
+                                code
+                                @ [ LocalGet index ]
+                                @ value
+                                @ [ Numeric(ValType.I32, numeric); LocalSet index ],
+                                data
+                        | Member(receiver, name) ->
+                            let typ, receiverCode = expression locals receiver
+                            let reference, native, _ = nativeInfo packages typ receiver.Span.Start
+
+                            match
+                                Map.tryFind (reference, native + ".get." + name) hostSignatures,
+                                Map.tryFind (reference, native + ".set." + name) hostSignatures
+                            with
+                            | Some(getterIndex, _, getterType), Some(setterIndex, setterParameters, _) ->
+                                if getterType <> Ty.Int then
+                                    abort "E105" "Compound assignment requires an int property" receiver.Span.Start
+
+                                if setterParameters.Length < 2 || not (compatible Ty.Int setterParameters.[1]) then
+                                    abort "E105" "Property must accept an int value" receiver.Span.Start
+
+                                let actual, value = expression locals rhs
+
+                                if not (compatible Ty.Int actual) then
+                                    abort "E105" ("Expected int, got " + format actual) rhs.Span.Start
+
+                                let selfLocal = allocateLocal ValType.I32
+                                let valueLocal = allocateLocal ValType.I32
+
+                                locals,
+                                offset,
+                                code
+                                @ receiverCode
+                                @ [ LocalSet selfLocal; LocalGet selfLocal; HostFunctionCall getterIndex ]
+                                @ value
+                                @ [ Numeric(ValType.I32, numeric)
+                                    LocalSet valueLocal
+                                    LocalGet selfLocal
+                                    LocalGet valueLocal
+                                    HostFunctionCall setterIndex ],
+                                data
+                            | _ -> abort "E111" ("Property is not writable: " + name) statement.Span.Start
+                        | _ -> abort "E204" "Compound assignment requires a variable or property" statement.Span.Start
                 | Assignment({ Kind = Member(receiver, name) }, rhs) ->
                     let typ, target = expression locals receiver
                     let reference, native, _ = nativeInfo packages typ receiver.Span.Start
@@ -904,7 +996,7 @@ module WasmCompiler =
                     data
                 | _ -> abort "E204" "Unsupported statement in the current WASM backend" statement.Span.Start
 
-            and block locals offset data statements =
+            and block locals offset data loops statements =
                 checkDuplicates statements
 
                 // Chunks are accumulated in reverse and concatenated once, so a
@@ -913,7 +1005,9 @@ module WasmCompiler =
                     statements
                     |> List.fold
                         (fun (locals, offset, chunks, data) statement ->
-                            let locals, offset, code, data = statementCompile (locals, offset, data) statement
+                            let locals, offset, code, data =
+                                statementCompile (locals, offset, data) loops statement
+
                             locals, offset, code :: chunks, data)
                         (locals, offset, [], data)
 
@@ -953,7 +1047,7 @@ module WasmCompiler =
                 if returnType <> Ty.Void && not (returns main.Body) then
                     abort "E114" "Not all function paths return a value" main.Span.Start
 
-                let _, offset, code, data = block parameters startOffset [] main.Body
+                let _, offset, code, data = block parameters startOffset [] None main.Body
 
                 let body =
                     if returnType = Ty.Void then

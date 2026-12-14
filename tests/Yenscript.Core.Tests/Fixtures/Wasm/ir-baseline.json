@@ -3,7 +3,8 @@
   "metaVersion": 1,
   "fixtures": [
     { "name": "control", "watSha256": "7deb7348f138aa102535188e54cb6bc475704326275588ca2afff49357fc1233", "wasmSha256": "518c06d8637b956641e3fe07866be604a8b7d0908987df9265770255c5dbd79f", "sourceMarkers": 10 },
-    { "name": "scopes", "watSha256": "7f40dd12e088aceb3049219cd6aaa1197bf6b4a2462efbc3636ac36ddb9bb90a", "wasmSha256": "62b1ee0b9e8c31cbeeee8332afec9e7f09523b25406335e0c91c6d609fdf99b3", "sourceMarkers": 13 },
+    { "name": "scopes", "watSha256": "4be05e087f727a7c70b6f5a5d26d697a9f3de7cd68a336d0a43f9a13116cb36f", "wasmSha256": "138859fe3522c2dec1d8b5bec576228d14586b4ebe3d8f54d168832b4e6e83e6", "sourceMarkers": 13 },
+    { "name": "control-flow", "watSha256": "84df8e73df8756863e8d78d8d09471f3ac92e195a552d4d705a9136ef0970baa", "wasmSha256": "68e9b2fcd5b1d2aefe1ea3cc3bcdf172cb9bc1b1e0b30e585f23a9a336be2f47", "sourceMarkers": 59 },
     { "name": "functions", "watSha256": "3970563695e72a5cdd890ecfe422a54b72436ca3e9037e2d665edd33c7bb48d1", "wasmSha256": "9e7c1918b0a06737b71ef89862ba010d95b89346b0a48671ac3a036cf7891715", "sourceMarkers": 8 },
     { "name": "strings", "watSha256": "906eb7a7c3b1da7bcd27738aa22f083e0a7d148647ccb986679c596e7df50291", "wasmSha256": "8fe36d2d2028b34f8feb908367f828b9bfe0e7ef1d6abfeba441e4325c382555", "sourceMarkers": 8 },
     { "name": "strings-eq", "watSha256": "ff4c47571c10b5082159e4986464f36af3d45caf2d361207d8f4d6620595b043", "wasmSha256": "7078df05051c1753ff8c86eb2c63c7a89b111234cf7f281ad049b4bf6cff95f3", "sourceMarkers": 10 },

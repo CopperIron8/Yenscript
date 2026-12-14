@@ -15,6 +15,7 @@ module WasmIrTests =
                 | IfBlock(yes, no)
                 | IfValue(_, yes, no) -> flatten yes @ flatten no
                 | WhileBlock(condition, body) -> flatten condition @ flatten body
+                | ForBlock(condition, body, step) -> flatten condition @ flatten body @ flatten step
                 | NewTable(_, _, elements) -> elements |> List.collect flatten
                 | _ -> []))
 
@@ -60,6 +61,9 @@ module WasmIrTests =
             | StringEqual
             | IfBlock _
             | WhileBlock _
+            | ForBlock _
+            | LoopBreak _
+            | LoopContinue _
             | Unreachable -> ()
 
     let rec private sourceMarkerCount (statement: Statement) =
@@ -76,6 +80,7 @@ module WasmIrTests =
     [<Theory>]
     [<InlineData("control")>]
     [<InlineData("scopes")>]
+    [<InlineData("control-flow")>]
     [<InlineData("functions")>]
     [<InlineData("strings")>]
     [<InlineData("tables")>]

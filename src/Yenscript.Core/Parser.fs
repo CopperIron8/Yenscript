@@ -30,6 +30,8 @@ module Parser =
               "else"
               "while"
               "for"
+              "break"
+              "continue"
               "class"
               "interface" ]
 
@@ -164,19 +166,73 @@ module Parser =
         keyword "var"
         >>. pipe3 (name .>> symbol ":") typeRef (opt (symbol "=" >>. expression)) (fun n t v -> Variable(n, t, v))
 
+    let private compoundOperator: Parser<string, ParserState> =
+        choice
+            [ symbol "+=" >>% "+"
+              symbol "-=" >>% "-"
+              symbol "*=" >>% "*"
+              symbol "/=" >>% "/"
+              symbol "%=" >>% "%" ]
+
+    let private incrementFromTarget (target: Expr) (operator: string) : Parser<StatementKind, ParserState> =
+        match target.Kind with
+        | Name _
+        | Member _ -> preturn (CompoundAssignment(target, operator, { Kind = Integer 1; Span = target.Span }))
+        | _ -> fail "increment target must be a variable or property"
+
+    let private positionedLvalue: Parser<Expr, ParserState> =
+        pipe3
+            getPosition
+            (name
+             .>>. many (symbol "." >>. pipe2 name getPosition (fun n finish -> n, finish)))
+            getPosition
+            (fun start (first, members) finish ->
+                let firstExpression: Expr =
+                    { Kind = Name first
+                      Span =
+                        { Start = position start
+                          End = position finish } }
+
+                members
+                |> List.fold
+                    (fun (receiver: Expr) (memberName, memberFinish) ->
+                        { Kind = Member(receiver, memberName)
+                          Span =
+                            { Start = position start
+                              End = position memberFinish } })
+                    firstExpression)
+
+    let private postfixIncrement =
+        positionedLvalue .>>. (symbol "++" >>% "+" <|> (symbol "--" >>% "-"))
+        >>= fun (target, operator) -> incrementFromTarget target operator
+
+    let private lvalueAssignment =
+        pipe3 positionedLvalue (choice [ compoundOperator; symbol "=" >>% "=" ]) expression (fun target operator rhs ->
+            match operator with
+            | "=" -> Assignment(target, rhs)
+            | _ -> CompoundAssignment(target, operator, rhs))
+
     let private expressionStatement =
-        expression
-        >>= fun value ->
-            (symbol "=" >>. expression
-             >>= fun rhs ->
-                 match value.Kind with
-                 | Name _
-                 | Member _ -> preturn (Assignment(value, rhs))
-                 | _ -> fail "assignment target must be a variable or property")
-            <|> (match value.Kind with
-                 | Call _
-                 | ColonCall _ -> preturn (ExpressionStatement value)
-                 | _ -> fail "expected assignment or function/method call")
+        attempt lvalueAssignment
+        <|> attempt postfixIncrement
+        <|> (expression
+             >>= fun value ->
+                 let validateTarget =
+                     match value.Kind with
+                     | Name _
+                     | Member _ -> preturn ()
+                     | _ -> fail "assignment target must be a variable or property"
+
+                 (symbol "=" >>. expression
+                  >>= fun rhs -> validateTarget >>% Assignment(value, rhs))
+                 <|> (match value.Kind with
+                      | Call _
+                      | ColonCall _ -> preturn (ExpressionStatement value)
+                      | _ -> fail "expected assignment or function/method call"))
+
+    let private prefixIncrement =
+        (symbol "++" >>% "+" <|> (symbol "--" >>% "-")) .>>. positionedLvalue
+        >>= fun (operator, target) -> incrementFromTarget target operator
 
     let private statement, private statementImpl =
         createParserForwardedToRef<Statement, ParserState> ()
@@ -190,9 +246,26 @@ module Parser =
             { Kind = kind
               Span = span start finish })
 
+    let private ifStatement, private ifStatementImpl =
+        createParserForwardedToRef<Statement, ParserState> ()
+
+    do
+        ifStatementImpl.Value <-
+            pipe3
+                getPosition
+                (keyword "if"
+                 >>. pipe3
+                     condition
+                     body
+                     (opt (keyword "else" >>. (body <|> (ifStatement |>> (fun nested -> [ nested ])))))
+                     (fun c t e -> If(c, t, defaultArg e [])))
+                getPosition
+                (fun start kind finish ->
+                    { Kind = kind
+                      Span = span start finish })
+
     let private control =
-        (keyword "if"
-         >>. pipe3 condition body (opt (keyword "else" >>. body)) (fun c t e -> If(c, t, defaultArg e [])))
+        (ifStatement |>> (fun statement -> statement.Kind))
         <|> (keyword "while" >>. pipe2 condition body (fun c b -> While(c, b)))
         <|> (keyword "for"
              >>. symbol "("
@@ -210,7 +283,10 @@ module Parser =
                   Span = span start finish })
             <|> locatedStatement (
                 variable
-                <|> (keyword "return" >>. expression |>> Return)
+                <|> (keyword "return" >>. opt expression |>> Return)
+                <|> (keyword "break" >>% Break)
+                <|> (keyword "continue" >>% Continue)
+                <|> prefixIncrement
                 <|> expressionStatement
             )
 

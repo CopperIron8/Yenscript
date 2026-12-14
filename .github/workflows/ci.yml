@@ -111,7 +111,7 @@ jobs:
         shell: bash
         run: |
           host=artifacts/yenrun-publish/yenrun
-          for name in control scopes functions strings strings-eq tables stdlib exports; do
+          for name in control scopes control-flow functions strings strings-eq tables stdlib exports; do
             "$host" run "artifacts/wasm-integration/$name.wasm"
           done
           for name in trap bounds null; do

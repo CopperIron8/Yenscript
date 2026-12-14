@@ -62,6 +62,11 @@ type WasmInstruction =
     | IfBlock of WasmInstruction list * WasmInstruction list
     | IfValue of resultType: ValType * thenBody: WasmInstruction list * elseBody: WasmInstruction list
     | WhileBlock of condition: WasmInstruction list * body: WasmInstruction list
+    /// Relative branch depth to the enclosing loop's break/continue target.
+    | LoopBreak of depth: int
+    | LoopContinue of depth: int
+    /// A `for` loop; the step runs after the body even when the body continues.
+    | ForBlock of condition: WasmInstruction list * body: WasmInstruction list * step: WasmInstruction list
 
 type WasmData = { Offset: int; Bytes: byte array }
 

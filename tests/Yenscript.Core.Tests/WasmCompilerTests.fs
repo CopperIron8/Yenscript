@@ -168,3 +168,44 @@ module WasmCompilerTests =
         match WasmCompiler.compile source with
         | Error [ d ] -> Assert.Equal(code, d.Code)
         | other -> failwithf "%A" other
+
+    [<Theory>]
+    [<InlineData("fn main() { var i: int = 0; while (i < 3) { i++; if (i == 1) { continue; } if (i == 2) { break; } } }")>]
+    [<InlineData("fn main() { for (var i: int = 0; i < 3; i++) { if (i == 1) { continue; } if (i == 2) { break; } } }")>]
+    [<InlineData("fn main() { var x: int = 1; if (x == 1) { x = 2; } else if (x == 2) { x = 3; } else { x = 4; } }")>]
+    [<InlineData("fn main() { var x: int = 1; x += 2; x -= 1; x *= 3; x /= 2; x %= 2; x++; ++x; x--; --x; }")>]
+    [<InlineData("fn f() { return; } fn main() { f(); }")>]
+    let ``M1.3 control flow lowers`` source =
+        match WasmCompiler.compile source with
+        | Ok _ -> ()
+        | Error errors -> failwithf "%A" errors
+
+    [<Fact>]
+    let ``break and continue use the enclosing loop depths`` () =
+        let source =
+            "fn main() { for (var i: int = 0; i < 3; i++) { if (i == 1) { continue; } if (i == 2) { break; } } }"
+
+        match WasmCompiler.compile source with
+        | Ok wat ->
+            Assert.Contains("    br 3", wat)
+            Assert.Contains("    br 1", wat)
+        | Error errors -> failwithf "%A" errors
+
+    [<Theory>]
+    [<InlineData("fn main() { break; }")>]
+    [<InlineData("fn main() { continue; }")>]
+    [<InlineData("fn main() { if (true) { break; } }")>]
+    let ``break and continue require an enclosing loop`` source =
+        match WasmCompiler.compile source with
+        | Error [ d ] -> Assert.Equal("E208", d.Code)
+        | other -> failwithf "%A" other
+
+    [<Theory>]
+    [<InlineData("fn f(): int { return; } fn main() {}", "E113")>]
+    [<InlineData("fn f() { return 1; } fn main() {}", "E113")>]
+    [<InlineData("fn main() { var s: string; s += \"x\"; }", "E105")>]
+    [<InlineData("fn main() { var b: bool = true; b++; }", "E105")>]
+    let ``return and compound assignment types are checked`` source code =
+        match WasmCompiler.compile source with
+        | Error [ d ] -> Assert.Equal(code, d.Code)
+        | other -> failwithf "%A" other

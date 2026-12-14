@@ -29,11 +29,15 @@ type Statement =
 and StatementKind =
     | Variable of name: string * variableType: TypeRef * initialValue: Expr option
     | Assignment of target: Expr * value: Expr
+    /// `target op= value`; arithmetic is int-only.
+    | CompoundAssignment of target: Expr * operator: string * value: Expr
     | ExpressionStatement of Expr
-    | Return of Expr
+    | Return of Expr option
     | If of condition: Expr * thenBody: Statement list * elseBody: Statement list
     | While of condition: Expr * body: Statement list
     | For of initializer: Statement * condition: Expr * increment: Statement * body: Statement list
+    | Break
+    | Continue
 
 type FunctionParameter =
     { Name: string

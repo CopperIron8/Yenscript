@@ -68,6 +68,8 @@ module WasmEmitter =
                 | IfValue(_, yes, no)
                 | IfBlock(yes, no) -> usesF32TableSet yes || usesF32TableSet no
                 | WhileBlock(condition, body) -> usesF32TableSet condition || usesF32TableSet body
+                | ForBlock(condition, body, step) ->
+                    usesF32TableSet condition || usesF32TableSet body || usesF32TableSet step
                 | NewTable(_, _, elements) -> elements |> List.exists usesF32TableSet
                 | _ -> false)
 
@@ -138,6 +140,16 @@ module WasmEmitter =
                     + render condition
                     + "\n    i32.eqz\n    br_if 1\n"
                     + render body
+                    + "\n    br 0\n    end\n    end"
+                | LoopBreak depth
+                | LoopContinue depth -> "    br " + string depth
+                | ForBlock(condition, body, step) ->
+                    "    block\n    loop\n"
+                    + render condition
+                    + "\n    i32.eqz\n    br_if 1\n    block\n"
+                    + render body
+                    + "\n    end\n"
+                    + render step
                     + "\n    br 0\n    end\n    end")
             |> String.concat "\n"
 
