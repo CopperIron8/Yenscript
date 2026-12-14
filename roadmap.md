@@ -23,6 +23,7 @@ Checkboxes describe development capabilities, not published release availability
 - [x] Binary instruction offsets and statement-level source metadata with checksums.
 - [x] Runtime fixtures for flow, recursion, strings, tables, packages, objects and traps.
 - [x] Language/package/embedding documentation and new CLI examples.
+- [x] Yenscript function bodies inside `.ysp` packages, compiled into the importing module.
 
 ## M1 - ordered milestones
 

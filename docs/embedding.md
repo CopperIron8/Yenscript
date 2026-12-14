@@ -21,7 +21,8 @@ The source `main` takes no arguments and returns void.
 
 Imports normally include `env.console_print`, `env.console_warning`,
 `env.console_error`, each `(i32 ptr, i32 byteLength) -> ()`.
-All declarations in resolved packages are linked as imports, not executable plugins.
+Native declarations in resolved packages are linked as imports, not executable plugins.
+Yenscript functions declared in packages are compiled into the module instead.
 Portable system math/string/conversion routines do not import host functions.
 
 ## Value layout

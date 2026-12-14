@@ -86,3 +86,54 @@ module WasmPackageTests =
         with
         | Error [ d ] -> Assert.Equal("E105", d.Code)
         | other -> failwithf "%A" other
+
+    [<Fact>]
+    let ``yenscript functions in packages compile and are callable`` () =
+        let package =
+            "package calc; version \"1.0.0\"; native function add(a: int, b: int): int @host \"host\" \"add\"; fn square(x: int): int { return x * x; } fn combine(a: int, b: int): int { return square(add(a, b)); }"
+
+        let source =
+            "using package calc as c; from c import *; fn main() { var x: int = c:combine(2, 3); var y: int = square(4); }"
+
+        match WasmCompiler.compileWithPackages (Map.ofList [ "calc", package ]) source with
+        | Ok wat ->
+            Assert.Contains("call $f", wat)
+            Assert.Contains("call $host", wat)
+        | Error errors -> failwithf "%A" errors
+
+    [<Fact>]
+    let ``package functions can use package objects types and enums`` () =
+        let package =
+            "package helpers; version \"1.0.0\"; native object acc { method add(value: int): int @host \"host\" \"acc_add\"; } native enum Mode { First; Second; } native type Box { property Value: int @get \"host\" \"box_get\" @set \"host\" \"box_set\"; } fn bump(b: Box, m: Mode): int { b.Value += 1; if (m == Mode.Second) { return b.Value + acc:add(2); } else { return b.Value; } }"
+
+        let source =
+            "using package helpers as h; from h import *; fn main() { var b: Box = null; var m: Mode = Mode.Second; var n: int = h:bump(b, m); }"
+
+        match WasmCompiler.compileWithPackages (Map.ofList [ "helpers", package ]) source with
+        | Ok _ -> ()
+        | Error errors -> failwithf "%A" errors
+
+    [<Fact>]
+    let ``package function errors are attributed to the package`` () =
+        let package = "package bad; version \"1.0.0\"; fn wrong(): int { return true; }"
+
+        match WasmCompiler.compileWithPackages (Map.ofList [ "bad", package ]) "fn main() {}" with
+        | Error [ d ] ->
+            Assert.Equal("E105", d.Code)
+            Assert.StartsWith("Package bad (", d.Message)
+        | other -> failwithf "%A" other
+
+    [<Theory>]
+    [<InlineData("package p; version \"1\"; native function f(): int @host \"h\" \"f\"; fn f(): int { return 1; }")>]
+    let ``package functions share the declaration namespace`` source =
+        match WasmPackages.parse source with
+        | Error [ d ] -> Assert.Equal("E211", d.Code)
+        | _ -> failwith "Expected a duplicate declaration"
+
+    [<Fact>]
+    let ``exported functions are rejected in packages`` () =
+        match WasmPackages.parse "package p; version \"1\"; export fn f() {}" with
+        | Error [ d ] ->
+            Assert.Equal("E210", d.Code)
+            Assert.Equal("export fn is not allowed in a package", d.Message)
+        | _ -> failwith "Expected an export diagnostic"

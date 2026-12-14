@@ -87,7 +87,9 @@ from tools import *;
 A named package is located beside the `.ys` file as `custom.ysp`. Relative paths are
 resolved against the source file; dependencies are resolved against the package file.
 Absolute paths are allowed. Restrict resolver access in the host when handling untrusted input.
-A package declares a host API but does not implement it: the host links its WASM imports.
+A package declares a host API through native declarations (the host links their WASM
+imports) and may also contain Yenscript functions, which are compiled into the module
+that imports the package.
 
 ## Execution and embedding
 

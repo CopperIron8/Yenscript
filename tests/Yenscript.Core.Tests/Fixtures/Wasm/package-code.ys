@@ -1,0 +1,11 @@
+using package system;
+from system import *;
+using package "packages/yslib.ysp" as y;
+from y import *;
+
+fn main() {
+    console:print(convert:intToString(square(4)));
+    console:print(convert:intToString(y:addThenSquare(2, 3)));
+    console:print(convert:intToString(sumTo(4)));
+    console:print(convert:intToString(y:factorial(5)));
+}

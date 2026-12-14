@@ -33,6 +33,8 @@ def run(filename):
         linker.define_func("host", "identity", wasmtime.FuncType([i32], [i32]), lambda a:a)
         linker.define_func("host", "record", wasmtime.FuncType([i32,i32], []),
                            lambda caller,p,n:messages.append(("record",read(caller,p,n))), access_caller=True)
+    if path.stem == "package-code":
+        linker.define_func("host", "add", wasmtime.FuncType([i32, i32], [i32]), lambda a,b:a+b)
     if path.stem == "objects":
         counters = {1:0}
         linker.define_func("host", "counter_create", wasmtime.FuncType([], [i32]), lambda:1)

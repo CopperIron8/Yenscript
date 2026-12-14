@@ -59,6 +59,9 @@ function runFixture(wasmPath) {
       messages.push(["record", readString(pointer, length)]);
     };
   }
+  if (stem === "package-code") {
+    host.add = (left, right) => left + right;
+  }
   if (stem === "objects") {
     const counters = new Map([[1, 0]]);
     host.counter_create = () => 1;

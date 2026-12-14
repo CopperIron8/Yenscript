@@ -22,17 +22,22 @@ type NativeTypeInfo =
       Statics: HostSignature list }
 
 type WasmPackage =
-    { Name: string
-      Version: string
-      Dependencies: (string * string) list
-      Functions: HostSignature list
-      Objects: Map<string, HostSignature list>
-      Types: Map<string, NativeTypeInfo>
-      Enums: Map<string, string list> }
+    {
+        Name: string
+        Version: string
+        Dependencies: (string * string) list
+        Functions: HostSignature list
+        /// Yenscript functions implemented in the package and compiled with the module.
+        UserFunctions: FunctionDeclaration list
+        Objects: Map<string, HostSignature list>
+        Types: Map<string, NativeTypeInfo>
+        Enums: Map<string, string list>
+    }
 
 module WasmPackages =
     type private Declaration =
         | Func of HostSignature
+        | Code of FunctionDeclaration
         | Object of string * HostSignature list
         | Native of string * NativeTypeInfo
         | Enum of string * string list
@@ -91,39 +96,43 @@ module WasmPackages =
         <|> (staticMember |>> Choice3Of3)
 
     let private declaration =
-        keyword "native"
-        >>. choice
-                [ keyword "function" >>. signature |>> Func
-                  keyword "object"
-                  >>. pipe2
-                      identifier
-                      (between (symbol "{") (symbol "}") (many (keyword "method" >>. signature)))
-                      (fun n m -> Object(n, m))
-                  keyword "type"
-                  >>. pipe2 identifier (between (symbol "{") (symbol "}") (many nativeMember)) (fun n members ->
-                      Native(
-                          n,
-                          { Methods =
-                              members
-                              |> List.choose (function
-                                  | Choice1Of3 m -> Some m
-                                  | _ -> None)
-                            Properties =
-                              members
-                              |> List.choose (function
-                                  | Choice2Of3 p -> Some p
-                                  | _ -> None)
-                            Statics =
-                              members
-                              |> List.choose (function
-                                  | Choice3Of3 s -> Some s
-                                  | _ -> None) }
-                      ))
-                  keyword "enum"
-                  >>. pipe2
-                      identifier
-                      (between (symbol "{") (symbol "}") (many1 (identifier .>> symbol ";")))
-                      (fun n c -> Enum(n, c)) ]
+        (keyword "native"
+         >>. choice
+                 [ keyword "function" >>. signature |>> Func
+                   keyword "object"
+                   >>. pipe2
+                       identifier
+                       (between (symbol "{") (symbol "}") (many (keyword "method" >>. signature)))
+                       (fun n m -> Object(n, m))
+                   keyword "type"
+                   >>. pipe2 identifier (between (symbol "{") (symbol "}") (many nativeMember)) (fun n members ->
+                       Native(
+                           n,
+                           { Methods =
+                               members
+                               |> List.choose (function
+                                   | Choice1Of3 m -> Some m
+                                   | _ -> None)
+                             Properties =
+                               members
+                               |> List.choose (function
+                                   | Choice2Of3 p -> Some p
+                                   | _ -> None)
+                             Statics =
+                               members
+                               |> List.choose (function
+                                   | Choice3Of3 s -> Some s
+                                   | _ -> None) }
+                       ))
+                   keyword "enum"
+                   >>. pipe2
+                       identifier
+                       (between (symbol "{") (symbol "}") (many1 (identifier .>> symbol ";")))
+                       (fun n c -> Enum(n, c)) ])
+        <|> (Parser.functionDeclaration
+             >>= function
+                 | Function f -> preturn (Code f)
+                 | _ -> fail "expected a function declaration")
 
     let private parser =
         whitespace
@@ -149,6 +158,7 @@ module WasmPackages =
                 decls
                 |> List.map (function
                     | Func f -> f.Name
+                    | Code f -> f.Name
                     | Object(n, _)
                     | Native(n, _)
                     | Enum(n, _) -> n)
@@ -167,15 +177,28 @@ module WasmPackages =
                                 )
                             )
                         | Enum(_, cases) -> not (unique cases)
-                        | Func f -> not (unique (f.Parameters |> List.map fst))))
+                        | Func f -> not (unique (f.Parameters |> List.map fst))
+                        | Code f -> not (unique (f.Parameters |> List.map (fun p -> p.Name)))))
 
-            if invalid then
+            match
+                decls
+                |> List.tryPick (function
+                    | Code f when f.IsExported -> Some f
+                    | _ -> None)
+            with
+            | Some f ->
+                Result.Error
+                    [ { Severity = Severity.Error
+                        Code = "E210"
+                        Message = "export fn is not allowed in a package"
+                        Position = f.Span.Start } ]
+            | None when invalid ->
                 Result.Error
                     [ { Severity = Severity.Error
                         Code = "E211"
                         Message = "Duplicate declaration or invalid package version"
                         Position = { Line = 1; Column = 1 } } ]
-            else
+            | None ->
                 Result.Ok
                     { Name = n
                       Version = v
@@ -184,6 +207,11 @@ module WasmPackages =
                         decls
                         |> List.choose (function
                             | Func f -> Some f
+                            | _ -> None)
+                      UserFunctions =
+                        decls
+                        |> List.choose (function
+                            | Code f -> Some f
                             | _ -> None)
                       Objects =
                         decls

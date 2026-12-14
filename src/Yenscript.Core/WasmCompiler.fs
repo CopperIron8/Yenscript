@@ -421,11 +421,80 @@ module WasmCompiler =
                         None)
             )
 
+    /// Resolves signatures of Yenscript functions declared inside packages.
+    /// Package functions are compiled into the module after the main functions.
+    let private resolvePackageSignatures
+        (packages: Map<string, WasmPackage>)
+        (syntax: CompilationUnit)
+        (startIndex: int)
+        =
+        let entries =
+            packages
+            |> Map.toList
+            |> List.collect (fun (reference, package) -> package.UserFunctions |> List.map (fun f -> reference, f))
+
+        let resolved =
+            entries
+            |> List.mapi (fun offset (reference, f) ->
+                try
+                    let parameters =
+                        f.Parameters
+                        |> List.map (fun p ->
+                            let t = resolveType packages syntax (Some reference) p.Span.Start p.Type
+
+                            if t = Ty.Void then
+                                abort "E104" "A parameter cannot be void" p.Span.Start
+
+                            t)
+
+                    let result = resolveType packages syntax (Some reference) f.Span.Start f.ReturnType
+
+                    let target: WasmCall =
+                        { Index = startIndex + offset
+                          Signature = machineSignature parameters result }
+
+                    Ok((reference, f.Name), (target, parameters, result))
+                with CompilationErrors diagnostics ->
+                    let diagnostics =
+                        diagnostics
+                        |> List.map (fun diagnostic ->
+                            { diagnostic with
+                                Message =
+                                    sprintf
+                                        "Package %s (%d:%d): %s"
+                                        reference
+                                        diagnostic.Position.Line
+                                        diagnostic.Position.Column
+                                        diagnostic.Message
+                                Position = { Line = 1; Column = 1 } })
+
+                    Error diagnostics)
+
+        let diagnostics =
+            resolved
+            |> List.collect (function
+                | Error errors -> errors
+                | Ok _ -> [])
+
+        if not diagnostics.IsEmpty then
+            Error diagnostics
+        else
+            Ok(
+                resolved
+                |> List.choose (function
+                    | Ok signature -> Some signature
+                    | _ -> None)
+                |> Map.ofList
+            )
+
     let private lowerFunction
         (packages: Map<string, WasmPackage>)
         hostSignatures
+        packageSignatures
         signatures
         bindings
+        owner
+        emitSourcePoints
         functionIndex
         startOffset
         (syntax: CompilationUnit)
@@ -434,15 +503,24 @@ module WasmCompiler =
         (Ok bindings)
         |> Result.bind (fun (aliases, imported) ->
             let primitive position typeRef =
-                resolveType packages syntax None position typeRef
+                resolveType packages syntax owner position typeRef
 
-            let importedHost name pos =
-                let matches =
+            let importedCallable name pos =
+                let hostMatches =
                     imported
                     |> Set.toList
-                    |> List.choose (fun reference -> Map.tryFind (reference, name) hostSignatures)
+                    |> List.choose (fun reference ->
+                        Map.tryFind (reference, name) hostSignatures
+                        |> Option.map (fun (call, parameters, result) -> HostFunctionCall call, parameters, result))
 
-                match matches with
+                let packageMatches =
+                    imported
+                    |> Set.toList
+                    |> List.choose (fun reference ->
+                        Map.tryFind (reference, name) packageSignatures
+                        |> Option.map (fun (call, parameters, result) -> FunctionCall call, parameters, result))
+
+                match hostMatches @ packageMatches with
                 | [ signature ] -> Some signature
                 | [] -> None
                 | _ -> abort "E103" ("Ambiguous imported function: " + name) pos
@@ -584,10 +662,8 @@ module WasmCompiler =
 
                     let target =
                         match Map.tryFind name signatures with
-                        | Some(index, p, r) -> Some(FunctionCall index, p, r)
-                        | None ->
-                            importedHost name expr.Span.Start
-                            |> Option.map (fun (index, p, r) -> HostFunctionCall index, p, r)
+                        | Some(call, parameters, result) -> Some(FunctionCall call, parameters, result)
+                        | None -> importedCallable name expr.Span.Start
 
                     match target with
                     | None -> abort "E100" ("Unknown function '" + name + "'") expr.Span.Start
@@ -618,9 +694,16 @@ module WasmCompiler =
                         |> Option.defaultWith (fun () ->
                             abort "E101" ("Unknown package alias: " + alias) expr.Span.Start)
 
-                    match Map.tryFind (reference, name) hostSignatures with
+                    let target =
+                        match Map.tryFind (reference, name) hostSignatures with
+                        | Some(call, parameters, result) -> Some(HostFunctionCall call, parameters, result)
+                        | None ->
+                            Map.tryFind (reference, name) packageSignatures
+                            |> Option.map (fun (call, parameters, result) -> FunctionCall call, parameters, result)
+
+                    match target with
                     | None -> abort "E108" ("Unknown package function: " + name) expr.Span.Start
-                    | Some(index, parameters, ret) ->
+                    | Some(instruction, parameters, ret) ->
                         if args.Length <> parameters.Length then
                             abort "E110" "Host argument count mismatch" expr.Span.Start
 
@@ -637,7 +720,7 @@ module WasmCompiler =
 
                                 code)
 
-                        ret, arguments @ [ HostFunctionCall index ]
+                        ret, arguments @ [ instruction ]
                 | ColonCall(receiver, name, args) ->
                     let objectTarget =
                         match receiver.Kind with
@@ -797,8 +880,13 @@ module WasmCompiler =
             let rec statementCompile (locals, offset, data) loops (statement: Statement) =
                 enter statement.Span.Start
 
-                let result =
-                    statementCore (locals, offset, [ SourcePoint statement.Span.Start ], data) loops statement
+                let marker =
+                    if emitSourcePoints then
+                        [ SourcePoint statement.Span.Start ]
+                    else
+                        []
+
+                let result = statementCore (locals, offset, marker, data) loops statement
 
                 leave ()
                 result
@@ -1068,6 +1156,22 @@ module WasmCompiler =
                     data @ List.ofSeq stringData
                 )
             with CompilationErrors diagnostics ->
+                let diagnostics =
+                    match owner with
+                    | Some reference ->
+                        diagnostics
+                        |> List.map (fun diagnostic ->
+                            { diagnostic with
+                                Message =
+                                    sprintf
+                                        "Package %s (%d:%d): %s"
+                                        reference
+                                        diagnostic.Position.Line
+                                        diagnostic.Position.Column
+                                        diagnostic.Message
+                                Position = { Line = 1; Column = 1 } })
+                    | None -> diagnostics
+
                 Error diagnostics)
 
     /// Stage 4: lower every function body. Functions are lowered independently,
@@ -1081,48 +1185,83 @@ module WasmCompiler =
                 |> Result.bind (fun bindings ->
                     resolveFunctionSignatures packages syntax functions
                     |> Result.bind (fun signatureMap ->
-                        resolveExports functions
-                        |> Result.bind (fun exports ->
-                            resolveHosts packages syntax main.Span.Start
-                            |> Result.bind (fun (hosts, hostMap) ->
-                                let entry, _, _ = signatureMap.["main"]
-                                let loweredFunctions = ResizeArray<WasmFunction>()
-                                let loweredData = ResizeArray<WasmData>()
-                                let diagnostics = ResizeArray<Diagnostic>()
-                                let mutable offset = 1024
+                        resolvePackageSignatures packages syntax functions.Length
+                        |> Result.bind (fun packageSignatures ->
+                            resolveExports functions
+                            |> Result.bind (fun exports ->
+                                resolveHosts packages syntax main.Span.Start
+                                |> Result.bind (fun (hosts, hostMap) ->
+                                    let entry, _, _ = signatureMap.["main"]
+                                    let loweredFunctions = ResizeArray<WasmFunction>()
+                                    let loweredData = ResizeArray<WasmData>()
+                                    let diagnostics = ResizeArray<Diagnostic>()
+                                    let mutable offset = 1024
 
-                                functions
-                                |> List.iteri (fun index f ->
-                                    try
-                                        match
-                                            lowerFunction
-                                                packages
-                                                hostMap
-                                                signatureMap
-                                                bindings
-                                                index
-                                                offset
-                                                syntax
-                                                f
-                                        with
-                                        | Ok(fn, nextOffset, nextData) ->
-                                            loweredFunctions.Add fn
-                                            loweredData.AddRange nextData
-                                            offset <- nextOffset
-                                        | Error errors -> diagnostics.AddRange errors
-                                    with CompilationErrors errors ->
-                                        diagnostics.AddRange errors)
+                                    functions
+                                    |> List.iteri (fun index f ->
+                                        try
+                                            match
+                                                lowerFunction
+                                                    packages
+                                                    hostMap
+                                                    packageSignatures
+                                                    signatureMap
+                                                    bindings
+                                                    None
+                                                    true
+                                                    index
+                                                    offset
+                                                    syntax
+                                                    f
+                                            with
+                                            | Ok(fn, nextOffset, nextData) ->
+                                                loweredFunctions.Add fn
+                                                loweredData.AddRange nextData
+                                                offset <- nextOffset
+                                            | Error errors -> diagnostics.AddRange errors
+                                        with CompilationErrors errors ->
+                                            diagnostics.AddRange errors)
 
-                                if diagnostics.Count > 0 then
-                                    Error(List.ofSeq diagnostics)
-                                else
-                                    Ok
-                                        { Hosts = hosts
-                                          Functions = List.ofSeq loweredFunctions
-                                          EntryPoint = entry.Index
-                                          Exports = exports
-                                          Data = List.ofSeq loweredData
-                                          MemoryPages = max 1 (int ((int64 offset + 65535L) / 65536L)) }))))))
+                                    packages
+                                    |> Map.toList
+                                    |> List.collect (fun (reference, package) ->
+                                        package.UserFunctions |> List.map (fun f -> reference, f))
+                                    |> List.iter (fun (reference, f) ->
+                                        let call, _, _ = packageSignatures.[(reference, f.Name)]
+
+                                        try
+                                            match
+                                                lowerFunction
+                                                    packages
+                                                    hostMap
+                                                    packageSignatures
+                                                    Map.empty
+                                                    (Map.empty, Set.singleton reference)
+                                                    (Some reference)
+                                                    false
+                                                    call.Index
+                                                    offset
+                                                    syntax
+                                                    f
+                                            with
+                                            | Ok(fn, nextOffset, nextData) ->
+                                                loweredFunctions.Add fn
+                                                loweredData.AddRange nextData
+                                                offset <- nextOffset
+                                            | Error errors -> diagnostics.AddRange errors
+                                        with CompilationErrors errors ->
+                                            diagnostics.AddRange errors)
+
+                                    if diagnostics.Count > 0 then
+                                        Error(List.ofSeq diagnostics)
+                                    else
+                                        Ok
+                                            { Hosts = hosts
+                                              Functions = List.ofSeq loweredFunctions
+                                              EntryPoint = entry.Index
+                                              Exports = exports
+                                              Data = List.ofSeq loweredData
+                                              MemoryPages = max 1 (int ((int64 offset + 65535L) / 65536L)) })))))))
 
     /// Package sources are keyed by the exact source import reference.
     /// The host resolves paths and dependencies; the compiler validates their manifests.

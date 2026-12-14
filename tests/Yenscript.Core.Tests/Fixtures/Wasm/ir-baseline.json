@@ -13,6 +13,7 @@
     { "name": "stdlib", "watSha256": "ae8fc76bccdaa41647cfe434198830133e292f3b7bfbab88d86b919b6d871c8b", "wasmSha256": "1f25fc2d6954a48c6c3daeb8b642be9f93c8dd42a0aa56be641540c34e10af33", "sourceMarkers": 8 },
     { "name": "external", "watSha256": "1737c7b53c266aa509b600007a1efb37dff80de473d24aa191dd4afb9a33516f", "wasmSha256": "6a8c55fe54a0f2c5a98548dd4c69007d14e1a1f3a73e5d15cb464503e9b887cd", "sourceMarkers": 4 },
     { "name": "objects", "watSha256": "271175729d54a3953182441d43fe7b066120c5d1936040e4e0b0fed526356f7a", "wasmSha256": "b6f7859d1525f43640fd4608b20ad3bf62ac9a03cf1a462f36d8bf877114a414", "sourceMarkers": 7 },
+    { "name": "package-code", "watSha256": "686f4e3463e77a9e5ca30101d3b385c0138429dfd030af0079ac65c681983d19", "wasmSha256": "9ae80273af32ddccddb7652d127fcefa0635a683f125d311f37279ff96a84e15", "sourceMarkers": 4 },
     { "name": "exports", "watSha256": "5b2c720a67d672abc96a9d553c19dbc3d85e2e9c3dde33db19db668b7cce6d37", "wasmSha256": "6cdb1a1cab7e5c9afd486544556ad5ecf488462256ec8b574a5ca30cbad58952", "sourceMarkers": 3 },
     { "name": "trap", "watSha256": "4865d41c23eca02f10b09c3c5ecafc8281199d045be8cf57c7c5d86ca6595935", "wasmSha256": "29b9dc3aa630505044819f0e2944030ae60203d23eaadb62704b612e9c09e141", "sourceMarkers": 2 },
     { "name": "bounds", "watSha256": "d5105656c6d952a130caf73d91a374f063d62746f5c86f85be00d1929e004895", "wasmSha256": "cc7b2f448906c36266654564e743b15bf31c9af34e69b670561fb0cb9728f475", "sourceMarkers": 2 },

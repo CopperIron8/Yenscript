@@ -354,7 +354,7 @@ module Parser =
             (between (symbol "{") (symbol "}") (many statement))
             (fun n p t body -> n, p, defaultArg t (NamedType [ "void" ]), body)
 
-    let private functionDeclaration =
+    let internal functionDeclaration =
         pipe3
             getPosition
             (pipe2 (opt (keyword "export" >>% true)) (keyword "fn" >>. functionSignature) (fun exported signature ->

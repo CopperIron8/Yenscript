@@ -1,7 +1,9 @@
 # Packages and standard library
 
-`.ysp` files are native declarations and manifests, not executable plugins.
-Only `system` is embedded. Other packages come from files or host-supplied text.
+`.ysp` files are manifests, native host declarations, and optionally Yenscript
+function implementations compiled into the importing module. They are not executable
+plugins: only `system` is embedded, and other packages come from files or host-supplied
+text.
 
 ## Resolution
 
@@ -58,7 +60,7 @@ native type Counter {
 native function create(): Counter @host "host" "counter_create";
 ```
 
-- Package header and version are required; dependencies precede native declarations.
+- Package header and version are required; dependencies precede declarations.
 - `@host "module" "name"` identifies a WASM import, not an F# implementation.
 - Functions and objects use the listed parameters.
 - Instance methods receive an implicit first i32 handle parameter.
@@ -75,6 +77,42 @@ native function create(): Counter @host "host" "counter_create";
 At instantiation the embedder must provide the declared host imports, including
 imports of resolved dependencies even when not called by the entry function.
 Do not declare operating-system capabilities unless the host intends to grant them.
+
+## Yenscript functions in packages
+
+A `.ysp` file may contain ordinary `fn` declarations alongside `native` declarations.
+Package functions are compiled into the importing module; they are not host imports.
+
+```text
+package helpers;
+version "1.0.0";
+
+native function add(a: int, b: int): int @host "host" "add";
+
+fn square(value: int): int {
+    return value * value;
+}
+
+fn addThenSquare(a: int, b: int): int {
+    return square(add(a, b));
+}
+```
+
+Main source imports package functions like native functions: `from alias import *;`
+makes them callable by name, and `alias:name(...)` calls them qualified. Native and
+Yenscript declarations share the package namespace, so duplicate names are rejected
+(`E211`). `export fn` is not allowed in packages (`E210`).
+
+Package functions may call each other and themselves recursively, call native functions
+and object methods declared in the same package, and use the package's native
+types/enums. Statement-level source markers are not emitted for package bodies, so
+`meta.json` describes the main source only. Errors inside package functions name the
+package and its line/column in the diagnostic message; the diagnostic position is
+reported at `1:1` of the main source.
+
+Cross-package calls from package functions are not implemented yet: a `requires`
+dependency is still resolved and validated and can supply qualified type names, but a
+package function cannot call another package's functions or objects.
 
 ## Machine signatures
 

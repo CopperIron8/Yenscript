@@ -1,0 +1,23 @@
+package yslib;
+version "1.0.0";
+
+native function add(left: int, right: int): int @host "host" "add";
+
+fn square(value: int): int {
+    return value * value;
+}
+
+fn addThenSquare(left: int, right: int): int {
+    return square(add(left, right));
+}
+
+fn sumTo(limit: int): int {
+    var total: int = 0;
+    for (var i: int = 0; i <= limit; i++) { total += i; }
+    return total;
+}
+
+fn factorial(n: int): int {
+    if (n <= 1) { return 1; }
+    else { return n * factorial(n - 1); }
+}

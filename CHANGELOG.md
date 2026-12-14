@@ -75,6 +75,13 @@ compiler; see [roadmap.md](roadmap.md).
   Yenrun, executes the console-compatible fixtures, and packs and runs a module.
 - `docs/v0.1-checklist.md` lists the remaining release blockers; the roadmap links it
   from a "Towards v0.1" section.
+- Yenscript `fn` implementations inside `.ysp` packages: package files may mix
+  `native` declarations with ordinary functions. Package functions compile into the
+  importing module, can call each other recursively and use the same package's native
+  functions, objects, types, and enums; main source calls them qualified or through
+  wildcard imports. `export fn` is rejected in packages, package functions share the
+  package namespace, and their diagnostics name the package and package position.
+  New `package-code` fixture.
 - M1.1 floats: source `float` (IEEE-754 f32) values, float literals, homogeneous
   `+`/`-`/`*`/`/`/comparisons and unary minus, infinity/NaN semantics, `table<float>`,
   and explicit `convert:intToFloat`/`convert:floatToInt` (trapping truncation).

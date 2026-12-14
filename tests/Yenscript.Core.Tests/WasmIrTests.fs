@@ -93,6 +93,7 @@ module WasmIrTests =
     [<InlineData("null")>]
     [<InlineData("external")>]
     [<InlineData("objects")>]
+    [<InlineData("package-code")>]
     [<InlineData("exports")>]
     let ``lowering produces typed signatures locals calls and stable marker counts`` name =
         let source =
@@ -108,6 +109,7 @@ module WasmIrTests =
                     [ "packages/math.ysp", readPackage "math.ysp"
                       "base.ysp", readPackage "base.ysp" ]
             | "objects" -> Map.ofList [ "packages/objects.ysp", readPackage "objects.ysp" ]
+            | "package-code" -> Map.ofList [ "packages/yslib.ysp", readPackage "yslib.ysp" ]
             | _ -> Map.empty
 
         let ir = WasmCompiler.lowerWithPackages packages source |> TestHelpers.unwrap
