@@ -58,9 +58,9 @@ compiler; see [roadmap.md](roadmap.md).
 - `DEPENDENCIES.md` with the FParsec decision: stay on the newest published
   `2.0.0-beta2` (no stable 2.x exists), pinned and covered by parser tests.
 - `export fn`: top-level functions can be exposed to the host as named WASM exports
-  with their raw i32 signatures. `main` remains the `_start` entry point, reserved
-  names are rejected with `E207`, and metadata records source exports read from the
-  assembled binary's export section.
+  with their machine signatures (i32 slots, f32 for float). `main` remains the `_start`
+  entry point, reserved names are rejected with `E207`, and metadata records source
+  exports read from the assembled binary's export section.
 - `exports` fixture that calls exported functions from Wasmtime, plus parser,
   compiler, and metadata tests for the export path.
 - Portability contract in `docs/embedding.md`: required WebAssembly features (MVP plus
@@ -88,6 +88,11 @@ compiler; see [roadmap.md](roadmap.md).
   `.ysp` resources loaded with `using package math;` / `using package json;`.
   JSON numbers round-trip as raw tokens, strings support escapes and surrogate
   pairs, and objects preserve member order. New `math-float` and `json` fixtures.
+- Documentation: expanded language reference covering program structure, literals,
+  types, operators, assignments, control flow, functions/exports, tables, strings,
+  imports, diagnostics, and limits; new `docs/libraries.md` for `system`, `math`,
+  `json`, and `table<T>`; package docs now focus on manifests, resolution, embedded
+  packages, and native API binding.
 - M1.1 floats: source `float` (IEEE-754 f32) values, float literals, homogeneous
   `+`/`-`/`*`/`/`/comparisons and unary minus, infinity/NaN semantics, `table<float>`,
   and explicit `convert:intToFloat`/`convert:floatToInt` (trapping truncation).

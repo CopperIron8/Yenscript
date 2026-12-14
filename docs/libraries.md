@@ -1,0 +1,316 @@
+# Yenscript libraries
+
+Yenscript ships three built-in library packages, embedded in the compiler and available
+without `.ysp` files:
+
+| Package | Contents |
+| --- | --- |
+| `system` | `console`, `strings`, `convert` |
+| `math` | integer and float arithmetic helpers |
+| `json` | opaque `Json` handles, parsing, serialization, accessors, and builders |
+
+`table<T>` is a built-in language type, documented at the end of this page. It is not a
+package. See [Language](language.md) for the syntax used below and
+[Packages](packages.md) for how `.ysp` packages and embedded packages work.
+
+## Importing
+
+```yenscript
+using package system;
+using package math;
+using package json;
+
+from system import *;
+from math import *;
+from json import *;
+```
+
+`from alias import *;` makes a package's declarations available unqualified. Without it,
+package functions can still be called through the alias (`math:sqrt(9.0)`,
+`json:parse(text)`), and package types can be referenced as `alias.Type`
+(`json.Json`). Objects such as `console` are used as `console:print(...)` after a
+wildcard import, or as `alias.object:method(...)` (`system.console:print(...)`) when the
+object is qualified.
+
+All built-in routines except the `console` methods are portable WASM runtime functions:
+they map to the internal `__yenscript` host module and add no imports for an embedder to
+provide. Only `console` methods are external `env` imports.
+
+```yenscript
+using package system;
+using package math;
+using package json;
+from system import *;
+from math import *;
+from json import *;
+
+fn main() {
+    var sum: int = pow(2, 5);
+    var root: float = math:sqrt(9.0);
+    var doc: Json = json:parse("{\"answer\":42,\"ok\":true}");
+    if (doc != null && doc:Get("ok"):AsBool()) {
+        var answer: int = doc:Get("answer"):AsInt();
+        console:print(strings:concat(
+            "answer=",
+            convert:intToString(answer + sum + convert:floatToInt(root))));
+    }
+}
+```
+
+## `system`
+
+### `console`
+
+`console` is an object in the `system` package. Its three methods are host imports; the
+embedding host decides how messages are rendered. Yenrun writes `print` to stdout and
+`warning`/`error` to stderr, one line per call, with `warning: `/`error: ` prefixes.
+
+| Method | Signature | Host import |
+| --- | --- | --- |
+| `print(message)` | `(message: string): void` | `env.console_print(ptr, len)` |
+| `warning(message)` | `(message: string): void` | `env.console_warning(ptr, len)` |
+| `error(message)` | `(message: string): void` | `env.console_error(ptr, len)` |
+
+The string argument is passed to the host as a pointer and UTF-8 byte length. Error
+logging does not abort the program; only a trap terminates execution. A host that does
+not implement these imports cannot instantiate a module that declares them.
+
+```yenscript
+console:print("message");
+console:warning("not fatal");
+console:error("still not a trap");
+```
+
+### `strings`
+
+| Function / property | Signature | Behavior |
+| --- | --- | --- |
+| `strings:byteLength(value)` | `(value: string): int` | UTF-8 byte length, not a codepoint count |
+| `strings:concat(left, right)` | `(left: string, right: string): string` | Allocates a new immutable string |
+| `strings:equals(left, right)` | `(left: string, right: string): bool` | Bytewise equality; same as `==`/`!=` |
+| `value.Length` | property `int` | UTF-8 byte length; same as `byteLength` |
+
+`strings:concat` is the only concatenation operation; there is no `+` for strings.
+Strings are immutable. Once imported with `from system import *;`, the object methods
+can be called as `console:print(...)`, `strings:concat(...)`, or `convert:intToString(...)`.
+The compiler also accepts `system.console:print(...)` without a wildcard import.
+
+### `convert`
+
+| Function | Signature | Behavior |
+| --- | --- | --- |
+| `convert:intToString(value)` | `(value: int): string` | Signed decimal, including `-2147483648` |
+| `convert:boolToString(value)` | `(value: bool): string` | `"true"` or `"false"` |
+| `convert:intToFloat(value)` | `(value: int): float` | `f32.convert_i32_s`; large ints may round to f32 |
+| `convert:floatToInt(value)` | `(value: float): int` | `i32.trunc_f32_s`; truncates toward zero, traps on NaN and out-of-range values |
+
+There are no string-to-int, string-to-float, or float-to-string functions yet. Numeric
+conversions never happen implicitly; use `convert` explicitly.
+
+## `math`
+
+`math` is a package of top-level functions. After `from math import *;` they can be called
+unqualified; `math:name(...)` works through the package alias. Integer and float functions
+do not overload one name: int versions keep the short names (`abs`, `min`, `max`, `clamp`,
+`pow`) and float versions use `fabs`, `fmin`, `fmax`, `fclamp`, plus `sqrt`/`floor`/etc.
+
+### Integer functions
+
+| Function | Signature | Behavior |
+| --- | --- | --- |
+| `abs(value)` | `(value: int): int` | Absolute value; `abs(-2147483648)` traps |
+| `min(a, b)` | `(a: int, b: int): int` | Signed minimum |
+| `max(a, b)` | `(a: int, b: int): int` | Signed maximum |
+| `clamp(value, low, high)` | `(value: int, low: int, high: int): int` | Limits to `[low, high]`; traps if `low > high` |
+| `pow(value, exponent)` | `(value: int, exponent: int): int` | Integer exponentiation; negative exponent traps; exponent zero returns `1`; overflow wraps as i32 |
+
+### Float functions
+
+| Function | Signature | Behavior |
+| --- | --- | --- |
+| `sqrt(value)` | `(value: float): float` | Square root (`f32.sqrt`) |
+| `floor(value)` | `(value: float): float` | Round down (`f32.floor`) |
+| `ceil(value)` | `(value: float): float` | Round up (`f32.ceil`) |
+| `trunc(value)` | `(value: float): float` | Truncate toward zero (`f32.trunc`) |
+| `round(value)` | `(value: float): float` | Nearest, ties to even (`f32.nearest`) |
+| `fabs(value)` | `(value: float): float` | Float absolute value |
+| `fmin(a, b)` | `(a: float, b: float): float` | f32 minimum; NaN propagates |
+| `fmax(a, b)` | `(a: float, b: float): float` | f32 maximum; NaN propagates |
+| `fclamp(value, low, high)` | `(value: float, low: float, high: float): float` | Limits to `[low, high]`; traps if `low > high` |
+| `copysign(magnitude, sign)` | `(magnitude: float, sign: float): float` | Magnitude with the sign bit of `sign` |
+| `pi()` | `(): float` | f32 approximation of π (`3.1415927`) |
+| `e()` | `(): float` | f32 approximation of e (`2.7182817`) |
+
+Float operations follow IEEE-754 f32. Float division by zero produces infinity or NaN
+instead of trapping; see [Language](language.md) for NaN comparison rules.
+
+Transcendental functions (`sin`, `cos`, `tan`, `log`, `exp`, and float `pow`) are not
+provided. WASM has no core opcode for them; adding them would require an explicit host or
+software implementation. `math` functions have no side effects and no host imports.
+
+```yenscript
+using package math;
+from math import *;
+
+fn main() {
+    var a: int = pow(2, 5);          // 32
+    var b: float = sqrt(9.0);        // 3.0
+    var c: float = round(2.5);       // 2.0 (ties to even)
+    var d: int = clamp(99, 0, 10);   // 10
+}
+```
+
+## `json`
+
+The `json` package declares an opaque `Json` handle type and top-level functions. JSON
+values live in linear memory and are accessed only through `Json` methods. The package
+has no external host imports.
+
+```yenscript
+using package system;
+using package json;
+from system import *;
+from json import *;
+
+fn main() {
+    var doc: Json = json:parse("{\"name\":\"Yen\",\"values\":[1,2.5,true,null]}");
+    if (doc == null) {
+        console:print("invalid json");
+        return;
+    }
+
+    console:print(doc:Get("name"):AsString());
+    var values: Json = doc:Get("values");
+    console:print(convert:intToString(values.Length));
+    console:print(convert:intToString(values:At(0):AsInt()));
+    if (values:At(1):IsNumber()) {
+        console:print(convert:intToString(convert:floatToInt(values:At(1):AsFloat())));
+    }
+    console:print(json:stringify(doc));
+}
+```
+
+### Functions
+
+| Function | Signature | Behavior |
+| --- | --- | --- |
+| `parse(text)` | `(text: string): Json` | Parses JSON text; returns the null handle on failure |
+| `stringify(value)` | `(value: Json): string` | Compact JSON text; a null handle produces `null` |
+| `newNull()` | `(): Json` | JSON `null` node |
+| `newBool(value)` | `(value: bool): Json` | JSON boolean |
+| `newInt(value)` | `(value: int): Json` | JSON number with a decimal token |
+| `newString(value)` | `(value: string): Json` | JSON string from an immutable Yenscript string |
+| `newNumber(text)` | `(text: string): Json` | JSON number from a valid JSON number token; returns the null handle otherwise |
+| `newArray()` | `(): Json` | Empty JSON array |
+| `newObject()` | `(): Json` | Empty JSON object |
+| `set(object, key, value)` | `(object: Json, key: string, value: Json): void` | Replaces an existing member or appends a new one |
+| `push(array, value)` | `(array: Json, value: Json): void` | Appends an element |
+
+As package functions they are also available as `json:parse(...)`,
+`json:stringify(...)`, and so on. `Json` is also available qualified as `json.Json` if
+the package was registered with `using package json;` but not wildcard-imported.
+
+### `Json` methods and properties
+
+| Member | Result | Behavior |
+| --- | --- | --- |
+| `Kind()` | `int` | `0` null, `1` bool, `2` number, `3` string, `4` array, `5` object; `-1` for a null handle |
+| `IsNull()`, `IsBool()`, `IsNumber()`, `IsString()`, `IsArray()`, `IsObject()` | `bool` | Type tests; false for a null handle |
+| `Length` | `int` | Element count for arrays or member count for objects; `0` for other kinds and null handles |
+| `Get(key)` | `Json` | Object member; null handle when missing or not an object |
+| `At(index)` | `Json` | Array element; null handle when out of range or not an array |
+| `Key(index)` | `string` | Object key by ordinal; empty string when out of range or not an object |
+| `AsString()` | `string` | String value; empty string for other kinds |
+| `AsBool()` | `bool` | Boolean value; `false` for other kinds |
+| `AsInt()` | `int` | Leading integer digits of a number token, ignoring any fraction or exponent; `0` for other kinds |
+| `AsFloat()` | `float` | Number token parsed as f32; `0.0` for other kinds |
+
+### Values, errors, and limits
+
+- `json:parse` returns a nonzero node for valid JSON, including the JSON value `null`.
+  Malformed text or nesting deeper than 128 containers returns the **null handle** `0`.
+  Test for parse failure with `doc == null`; test for the JSON `null` value with
+  `doc:IsNull()`. Accessors on handle `0` return their defaults (`Kind()` returns `-1`,
+  `IsNull()` is false, other values are zero/empty/false) and do not trap.
+- `newNumber` validates the entire string as a JSON number token; on failure it returns
+  handle `0`. `newInt` creates the decimal token of its argument.
+- `AsInt` reads only the leading integer digits of a number token and ignores any fraction\n  or exponent (for example `1e3` gives `1`). For decimal or exponent numbers, use\n  `AsFloat` and `convert:floatToInt`; `AsFloat` converts tokens to f32 for arithmetic and\n  caps enormous exponents.\n- Numbers are stored as their original token text. A value parsed from JSON keeps its
+  exact numeric text and `stringify` writes that text back, so parsing and serializing
+  preserves numbers without float formatting. `AsFloat` converts a token to f32 for
+  arithmetic, with f32 precision and a capped exponent range; it is not an exact decimal
+  parser.
+- JSON strings are parsed as UTF-8. The parser accepts `\"`, `\\`, `\/`, `\b`, `\f`,
+  `\n`, `\r`, `\t`, and `\uXXXX`, including surrogate pairs; it rejects malformed
+  escapes, lone surrogates, unescaped control bytes below `0x20`, and malformed number
+  tokens. The stringifier escapes `"`, `\`, and control bytes (using `\u00XX` for other
+  control characters) and passes non-ASCII UTF-8 bytes through unchanged. The output is
+  compact, with no insignificant whitespace.
+- Objects preserve member order. A duplicate key keeps its first position and takes the
+  last value.
+- `set` and `push` silently do nothing when the receiver has the wrong kind (not an
+  object/array) or the value is a null handle. Create JSON null explicitly with
+  `newNull()`. There is no `delete`, no pretty-printer, and no arbitrary-precision number
+  type.
+- `Json` handles are opaque and owned by the runtime. `null` is permitted for a `Json`
+  variable and compares equal to the null handle. Passing a null handle to an accessor
+  follows the defaults above.
+- Allocations made by the JSON runtime are never freed automatically. The program's
+  memory limit bounds total DOM, string, and builder allocation; see
+  [Embedding](embedding.md).
+
+```yenscript
+using package system;
+using package json;
+from system import *;
+from json import *;
+
+fn main() {
+    var object: Json = json:newObject();
+    json:set(object, "name", json:newString("Yen"));
+    json:set(object, "active", json:newBool(true));
+
+    var items: Json = json:newArray();
+    json:push(items, json:newInt(1));
+    json:push(items, json:newNumber("2.5"));
+    json:push(items, json:newNull());
+    json:set(object, "items", items);
+
+    console:print(json:stringify(object));
+    // {"name":"Yen","active":true,"items":[1,2.5,null]}
+}
+```
+
+## `table<T>`
+
+`table<T>` is a built-in type constructor in the language, not a package or a generic
+package declaration.
+
+- `var values: table<int> = {1, 2, 3};` creates a table; an uninitialized table variable
+  is `null`.
+- `values.Length` is the element count (`int`).
+- `values:Get(index)` returns an element; `values:Set(index, value)` replaces one.
+- Indices are zero-based. Negative/out-of-range indices trap; accessing a null table
+  traps.
+- Tables are mutable and shared by reference. Strings and nested tables are stored as
+  references/handles. There is no structural equality for tables.
+- There is no `Append`, `Resize`, delete, keyed-table API, or table iteration syntax yet.
+  Tables are not garbage-collected.
+- Empty literal `{}` needs an expected `table<T>` type; a literal mixing incompatible
+  element types is rejected (`E107`).
+
+```yenscript
+fn main() {
+    var values: table<int> = {1, 2, 3};
+    values:Set(1, 42);
+    var second: int = values:Get(1);
+    var count: int = values.Length;
+}
+```
+
+## Library limits
+
+The built-in libraries intentionally provide no filesystem, network, process, clock,
+thread, or random capability. Programs that need such APIs must declare native functions
+in an external `.ysp` and have the host link them. There is no garbage collector, no
+string-to-number or float-to-string conversion, no string indexing/iteration, and no
+transcendental math function.

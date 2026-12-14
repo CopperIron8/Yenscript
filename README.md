@@ -97,7 +97,8 @@ that imports the package.
 ## Execution and embedding
 
 Modules export `memory`, `alloc(i32)->i32`, `free(i32,i32)`, and `_start()`.
-Each source `export fn` adds one named export with the function's raw i32 signature.
+Each source `export fn` adds one named export with the function's machine signature
+(i32 slots, or f32 for `float`).
 Three `env` functions are required: `console_print`, `console_warning`, and `console_error`.
 Each accepts UTF-8 `(ptr, len)`. `console:error` does not terminate the program.
 Additional imports are determined by the connected packages.
@@ -148,7 +149,8 @@ The public API returns WAT text, not binary WASM disguised as a string.
 ## Documentation
 
 - [Language reference](docs/language.md)
-- [Packages and system](docs/packages.md)
+- [Libraries](docs/libraries.md)
+- [Packages](docs/packages.md)
 - [ABI, source maps, and embedding](docs/embedding.md)
 - [Roadmap](roadmap.md)
 - [v0.1 checklist](docs/v0.1-checklist.md)

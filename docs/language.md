@@ -1,66 +1,85 @@
 # Yenscript language reference
 
-Yenscript compiles typed source to core WebAssembly through WAT and WABT.
-[Packages](packages.md) describes native APIs; [Embedding](embedding.md) describes the ABI.
+Yenscript is a statically typed language that compiles to core WebAssembly through WAT
+and WABT. This document describes the source language. See also:
 
-## Program structure
+- [Libraries](libraries.md) for `system`, `math`, `json`, and `table<T>`;
+- [Packages](packages.md) for `.ysp` manifests, package resolution, and package code;
+- [Embedding](embedding.md) for the WebAssembly ABI, metadata, and hosts.
+
+## A first program
 
 ```yenscript
 using package system;
 from system import *;
 
-fn twice(value: int): int { return value * 2; }
+fn twice(value: int): int {
+    return value * 2;
+}
+
 fn main() {
     var value: int = twice(21);
     console:print(convert:intToString(value));
 }
 ```
 
-Exactly one `fn main()` is required. It takes no arguments and returns void;
-`: void` may be explicit or omitted. Executable top-level statements are rejected.
-Imports and other function declarations remain at module scope. Functions execute
-at runtime, support forward calls and recursion, and have fresh locals per call.
-By default only `_start`, `memory`, `alloc`, and `free` are exported; `export fn`
-adds named host-visible exports (see below) and other functions stay internal.
-A host must invoke `_start` once. There is no implicit WASM start section.
+## Program structure
+
+A source file is a compilation unit containing package imports and top-level function
+declarations. Top-level items may appear in any order, except that a package must be
+registered with `using package` before a `from ... import *;` for it.
+
+- Exactly one `fn main()` is required. It takes no arguments and returns `void`;
+  `: void` may be written explicitly or omitted.
+- Executable statements are not allowed at top level (`E200`).
+- Functions may call functions declared later in the file; mutual recursion and direct
+  recursion are supported.
+- Each call has fresh local variables. There are no nested functions, closures,
+  lambdas, function values, or overloads.
+- By default the module exports `_start`, `memory`, `alloc`, and `free`. `_start` invokes
+  `main`; the host invokes it once. There is no WebAssembly start section.
+- `export fn` additionally exposes a function to the host under its own name.
+- A file with package imports is self-contained; imports do not leak into other files.
 
 ## Lexical rules
 
-Names are case-sensitive. Identifiers start with a letter or `_`, then letters,
-digits or `_`. Keywords cannot be variable/function names.
-`//` line comments and `/* ... */` block comments are supported.
-Statements end with `;`. Function/control-flow blocks end with `}` without `;`.
+- Names are case-sensitive. An identifier starts with a letter or `_`, then letters,
+  digits, or `_`.
+- Reserved words cannot be used as names: `using`, `package`, `as`, `from`, `import`,
+  `var`, `fn`, `export`, `return`, `true`, `false`, `null`, `if`, `else`, `while`, `for`,
+  `break`, `continue`, `class`, and `interface`.
+- `//` starts a line comment. `/* ... */` is a block comment.
+- Statements end with `;`. Blocks and function bodies use `{ ... }` and need no trailing
+  semicolon after the closing brace.
+- Whitespace (spaces, tabs, newlines, and Unicode whitespace accepted by the lexer) is
+  insignificant outside literals.
 
-## Packages and imports
+### Literals
 
-```yenscript
-using package system;
-using package tools as t;
-using package "../packages/host.ysp" as host;
-using package "C:/Users/Me/Documents/other.ysp" as other;
-from system import *;
-from host import *;
-```
+| Literal | Syntax | Notes |
+| --- | --- | --- |
+| int | `0`, `42`, `-17`, `-2147483648` | Signed 32-bit decimal; must fit in i32. No hex, binary, separators, or suffix. |
+| float | `1.5`, `2e-3`, `-2.5`, `1E3` | IEEE-754 f32. A decimal point and/or exponent is required to make it a float; `1` is an int. |
+| string | `"text"` | UTF-8. Escapes: `\"`, `\\`, `\n`, `\r`, `\t`. Raw newlines and carriage returns are rejected. |
+| bool | `true`, `false` | |
+| null | `null` | Valid only for tables and opaque native package types. |
 
-`using package` adds a package under its declared alias or manifest name.
-`from alias import *;` imports unqualified declarations from an already added package.
-Use the alias if one is set. Named imports and empty `import ;` are rejected.
-Each file is its own compilation unit; imports do not leak between files.
-Use quoted paths; parenthesized quoted paths are also accepted.
-Paths are resolved by the CLI or embedding host, never by the pure compiler core.
+Float literals are rounded to f32. `-` immediately before digits is parsed as part of a
+numeric literal; prefix `-` in front of a variable or parenthesized expression is unary
+negation.
 
 ## Types and values
 
-| Type | Representation | Default |
+| Type | Representation | Default when uninitialized |
 | --- | --- | --- |
-| int | signed i32 | 0 |
-| float | IEEE-754 f32 | 0.0 |
-| bool | i32, canonical 0/1 inside generated code | false |
-| string | immutable UTF-8 descriptor reference | empty string |
-| void | no value | invalid for locals/parameters/table elements |
-| table<T> | mutable descriptor/reference collection | null |
-| Native package type | opaque i32 host handle | null (handle 0) |
-| Package enum | distinct i32 type; case ordinals from declaration order | first case |
+| `int` | signed i32 | `0` |
+| `float` | IEEE-754 f32 | `0.0` |
+| `bool` | i32, canonical `0`/`1` | `false` |
+| `string` | immutable UTF-8 descriptor reference | empty string |
+| `void` | no value | not valid for variables, parameters, or table elements |
+| `table<T>` | mutable reference to a table descriptor | `null` |
+| native package type | opaque i32 handle | `null` (handle `0`) |
+| package enum | distinct nominal i32 type; ordinals follow declaration order | first case |
 
 ```yenscript
 fn main() {
@@ -71,112 +90,176 @@ fn main() {
 }
 ```
 
-Type annotations are mandatory; `var n = 2;` is invalid. `null` is accepted only
-for tables and opaque native types, not int/bool/string/enums. There are no implicit
-numeric/string conversions. `1` is an int literal; a decimal point or exponent makes
-a float literal (`1.5`, `2e-3`, `-2.5`). Package types must be qualified or
-wildcard-imported. Handles of different native types and distinct enum types are not
-interchangeable.
+Type annotations are mandatory: `var n = 2;` is invalid. Types are nominal for package
+types and enums: two native types or two enums from different packages are not
+interchangeable, even when both are represented as i32.
 
-## Floats (M1.1)
+There are no implicit conversions between `int`, `float`, `bool`, and `string`. `null`
+is accepted only for tables and opaque native types, not for `int`, `float`, `bool`,
+`string`, or enums. An empty table literal gets its element type from its expected type.
 
-Source `float` is IEEE-754 f32. `+`, `-`, `*`, `/`, `==`, `!=`, `<`, `>`, `<=`, `>=`
-and unary `-` operate homogeneously on floats; `%` is int-only. Float division by
-zero yields infinity or NaN instead of trapping, and NaN compares unequal to
-everything including itself. Explicit conversions come from the `system` package:
-`convert:intToFloat(int)` and `convert:floatToInt(float)`; the latter truncates toward
-zero and traps on NaN or values outside the i32 range. There are no implicit numeric
-conversions.
+`void` is valid only as a function result (explicitly or by omitting the result type) and
+is rejected for variables, parameters, table elements, and host parameters (`E104`).
 
-## Operators
+## Variables and assignment
 
-Precedence, from low to high:
+```yenscript
+fn main() {
+    var count: int = 0;
+    var label: string;
+    count = 3;
+    count += 2;
+    count++;
+    ++count;
+    var total: int = count + 1;
+}
+```
 
-1. `||`
-2. `&&`
-3. `==`, `!=`
-4. `<`, `>`, `<=`, `>=`
-5. `+`, `-`
-6. `*`, `/`, `%`
-7. Unary `!`, `-`
-8. Calls and member access
+- Declarations use `var name: Type;` or `var name: Type = expression;`. The initializer
+  must be compatible with the declared type.
+- An omitted initializer uses the default in the table above.
+- Blocks introduce lexical scopes. An inner block may shadow an outer variable;
+  duplicate declarations in the same block, duplicate parameters, and a body-level
+  variable reusing a parameter name are rejected (`E112`).
+- Assignment has the form `target = expression;`. The target is a variable or a chain
+  of property accesses (`object.Property`). The value must be compatible with the
+  target type.
+- For `int` variables and `int` properties, `+=`, `-=`, `*=`, `/=`, and `%=` are
+  supported. Compound assignment is int-only; the right-hand side must be an `int`.
+  A property getter and setter are each invoked once for a compound assignment.
+- `++` and `--` are statement-level shorthand for adding or subtracting `1` from an
+  `int` variable or property. Prefix and postfix forms have the same effect. They are not
+  expressions and cannot be nested inside another expression.
+- The only expression statements are calls (`fn(...)`, `package:fn(...)`, and
+  `receiver:method(...)`). An arbitrary value expression cannot stand alone as a
+  statement. A non-void call result used as a statement is dropped.
+- Assignment and `++`/`--` are statements, not expressions; there is no chained
+  assignment.
 
-Parentheses group expressions. `&&` and `||` require bool and short-circuit:
-`false && (1 / 0 == 0)` does not divide at runtime.
-Arithmetic and ordering comparisons operate on int or float with both operands of the
-same type; mixing int and float is a type error. Int addition/subtraction/multiplication
-wrap as i32; int division by zero and signed division overflow trap. Float operations
-are IEEE-754: division by zero yields infinity or NaN, and NaN is unequal to itself.
-`%` is int-only. `math:abs(-2147483648)` traps rather than silently lying.
-String equality (`==`, `!=`) compares UTF-8 bytes and is implemented (same semantics
-as `strings:equals`). String ordering and arithmetic are not implemented, and tables
-have no structural equality. Use `strings:concat` for concatenation. Enum/handle
-equality compares i32 values with static type checking. Host-produced bool values
-must be 0 or 1.
+Properties are resolved against native package types. Assigning to a read-only property
+is rejected (`E111`).
 
-String escapes: `\"`, `\\`, `\n`, `\r`, `\t`. Literal raw newlines are rejected.
-UTF-8 length is measured in bytes, not Unicode codepoints.
+## Expressions and operators
+
+Precedence from low to high:
+
+| Level | Operators | Associativity |
+| --- | --- | --- |
+| 1 | `\|\|` | left |
+| 2 | `&&` | left |
+| 3 | `==`, `!=` | left |
+| 4 | `<`, `>`, `<=`, `>=` | left |
+| 5 | `+`, `-` | left |
+| 6 | `*`, `/`, `%` | left |
+| 7 | unary `!`, `-` | prefix |
+| 8 | calls, `:` method calls, `.` member access | postfix |
+
+Parentheses group expressions. `&&` and `||` require `bool` operands and short-circuit:
+the right operand is not evaluated when the result is already known (`false && ...`,
+`true || ...`).
+
+- `+`, `-`, `*`, `/` require both operands to have the same numeric type (`int` or
+  `float`). Mixing `int` and `float` is a type error (`E105`).
+- `%` requires two `int` operands. `%` on floats is rejected.
+- Unary `-` accepts `int` or `float`. Unary `!` accepts `bool`.
+- Int `+`, `-`, `*` wrap modulo 2^32 as i32. Int `/` truncates toward zero and traps
+  on division by zero or signed overflow (`-2147483648 / -1`). Int `%` traps when the
+  divisor is zero. Negating the minimum int follows two's-complement wrapping.
+- Float arithmetic is IEEE-754 f32: division by zero yields infinity or NaN and NaN
+  compares unequal to everything, including itself. There is no `%` operator for float.
+- Ordering comparisons (`<`, `>`, `<=`, `>=`) accept two `int` or two `float` operands.
+  They do not accept strings, enums, native handles, or tables.
+- Equality (`==`, `!=`) accepts matching numeric types, two bools, two strings, two
+  values of the same enum type, or two values of the same native type. Strings compare
+  UTF-8 bytes (same semantics as `strings:equals`). Tables have no equality operator.
+  A table or native handle may be compared with `null`; `null` is not comparable with
+  non-nullable types.
+- Enum and native equality compares i32 values after static type checking. Host-produced
+  bool values must be canonical `0` or `1`.
+- There are no bitwise operators, no string ordering or concatenation operators, no
+  casts, and no `?:` operator. Use the libraries for string concatenation and numeric
+  conversions.
+- Calls, method calls, and member access bind tighter than unary operators; `f(x).Name`
+  and `object:Method()` are valid expression forms.
 
 ## Control flow and scopes
 
 ```yenscript
 fn main() {
     var total: int = 0;
+
     for (var i: int = 0; i < 5; i++) {
         var doubled: int = i * 2;
         total = total + doubled;
     }
-    while (total > 0) { total = total - 1; }
-    if (total == 0) { var ready: bool = true; }
-    else { var ready: bool = false; }
+
+    while (total > 0) {
+        total = total - 1;
+    }
+
+    if (total == 0) {
+        var ready: bool = true;
+    } else if (total < 0) {
+        var negative: bool = true;
+    } else {
+        var fallback: bool = false;
+    }
 }
 ```
 
-Conditions must be bool. Each block introduces a lexical scope: shadowing an outer
-variable is allowed, duplicate declarations in the same scope are rejected.
-A `for` initializer variable is visible in its condition/body/increment, not after
-the loop.
-
-`if` and `else` accept a block or `else if`, which is equivalent to nesting the next
-`if` as the only statement of the `else` branch. Loop and branch bodies still use
-braces.
-
-`while` and `for` support `break;` and `continue;`. `break` leaves the innermost
-loop; `continue` starts the next iteration. In a `for` loop, `continue` still
-executes the increment before re-checking the condition. `break` and `continue`
-outside a loop are rejected (`E208`). Optional for-header clauses are not
-implemented. Infinite loops are possible; the embedding host must set fuel/time
-limits.
-
-## Assignment statements
-
-Assignment targets are variables or properties. Simple assignment uses `=`. For
-`int` variables and `int` properties, the compound forms `+=`, `-=`, `*=`, `/=`, and
-`%=` are supported; the right-hand side must be `int`. Statement-level `i++`/`++i`
-and `i--`/`--i` are shorthand for adding or subtracting `1`. `++` and `--` are
-statements, not expressions, and cannot appear inside an expression such as `f(i++)`.
-A property getter and setter are each called once for a compound assignment.
+- Conditions are parenthesized expressions of type `bool`. Conditions of other types
+  are rejected (`E105`).
+- Bodies of `if`, `else`, `while`, and `for` are braced statement blocks. An `else if`
+  is accepted as shorthand for an `else` containing one nested `if`.
+- `while (condition) { ... }` re-evaluates the condition before each iteration.
+- `for (initializer; condition; increment) { ... }` requires all three header parts:
+  an initializer (`var ...` or an assignment/compound-assignment/`++`/`--`/call
+  statement), a `bool` condition expression, and an increment statement of the same
+  statement forms. Optional/omitted clauses are not implemented.
+- A variable declared in the `for` initializer is visible in the condition, body, and
+  increment, and is not visible after the loop.
+- `break;` exits the innermost enclosing `while` or `for`. `continue;` starts the next
+  iteration; in a `for` loop it still runs the increment before the condition is checked.
+  Both are rejected outside a loop (`E208`). There are no labels or `goto`.
+- `if`/`else` may contain `var` declarations; those variables are scoped to the branch
+  block. An `if`/`else` that declares a variable in both branches does not leak either
+  variable afterwards.
+- Loops can be infinite at runtime; the embedding host is responsible for fuel or time
+  limits.
 
 ## Functions
 
 ```yenscript
 fn factorial(n: int): int {
-    if (n <= 1) { return 1; }
-    else { return n * factorial(n - 1); }
+    if (n <= 1) {
+        return 1;
+    } else {
+        return n * factorial(n - 1);
+    }
 }
 ```
 
-Non-void functions must provably return on every path. The analysis recognizes
-return statements and both returning branches of an if/else, not general termination
-proofs for loops. Void functions finish at the end or at a bare `return;`; non-void
-functions accept only `return expr;`, and a bare `return;` there is rejected
-(`E113`).
-Arguments are passed by value. Strings/tables/native objects pass reference/handle
-values, not deep copies. Table mutation is visible to aliases.
+- A function declaration has the form `fn name(param: Type, ...): ResultType { ... }`.
+  The result type may be omitted, in which case it is `void`.
+- Parameters are passed by position; there are no defaults, named arguments, varargs,
+  or overloads. Parameter names must be unique and cannot be declared again directly in
+  the function body's top-level block (`E112`).
+- Arguments are passed by value. `int`, `float`, `bool`, and enum values are copied;
+  strings are immutable references; tables and native handles are references/handles, so
+  mutations through one alias are visible through another.
+- A `void` function may finish at the closing brace or use `return;` (a bare return).
+  A non-void function must return a value using `return expr;`; a bare return in a
+  non-void function and a value return in a void function are rejected (`E113`).
+- The return-expression type must match the declared result type (`E105`).
+- Every path of a non-void function must return. The analysis recognizes a top-level
+  `return` and an `if`/`else` whose branches themselves satisfy the rule; it does not
+  prove termination of loops or treat loop bodies as guaranteed returns (`E114`).
+- Function names must be unique in a compilation unit (`E112`). Duplicate parameter
+  names and duplicate function names are rejected.
 
 ### Exported functions
 
-A top-level function may be declared with `export`:
+A top-level function may be prefixed with `export`:
 
 ```yenscript
 export fn add(left: int, right: int): int {
@@ -184,17 +267,19 @@ export fn add(left: int, right: int): int {
 }
 ```
 
-`export fn` is an ordinary function for Yenscript code; it is additionally visible to
-the host as a WASM export named after the function. `main` stays required and is still
-invoked through `_start`; exporting `main` only adds a second, direct export. Export
-names share the module namespace with the generated ABI entries, so `_start`, `memory`,
-`alloc`, and `free` are rejected (`E207`).
+An exported function is still an ordinary function for Yenscript calls and is also
+visible to the host as a WebAssembly export with the same name. `main` remains required
+and is still reached through `_start`; exporting `main` adds a second, direct export.
+Export names share the module export namespace with the generated ABI entries, so
+`_start`, `memory`, `alloc`, and `free` are rejected as source export names (`E207`).
+A package file cannot declare `export fn` (`E210`).
 
-Exported signatures use the same representation as internal calls: every parameter and
-result is a single i32. Strings are descriptor pointers, tables/native values are
-references/handles, enums are ordinals, and bool must be 0 or 1. A host calling an
-exported function must supply valid values. `void` parameters are rejected at compile
-time; a `void` result is allowed.
+Exported functions use machine signatures: `int`, `bool`, enum values, table
+references, and native handles are single i32 values; `float` parameters and results are
+f32. A `string` parameter or result is one i32 descriptor pointer, not a `(ptr, len)`
+pair. A host calling an exported function must supply valid values and respect the
+handle/descriptor ownership rules in the [ABI documentation](embedding.md). `void`
+parameters are rejected; a `void` result is allowed.
 
 ## Tables
 
@@ -207,61 +292,166 @@ fn main() {
 }
 ```
 
-Table literals use braces. Entries must be compatible with the element type.
-Empty literals need an expected type. Trailing commas, keyed tables and `[]`
-index syntax are not supported. `Get`/`Set` use zero-based indices; negative or
-out-of-range indices trap. Reading Length/Get/Set on null traps.
-Nested tables store references and may be passed/returned from functions.
-Memory is not garbage-collected; see allocation ownership in [ABI](embedding.md).
+- `table<T>` is a built-in generic type constructor, not a package type. `T` may be any
+  non-void type, including `float`, `string`, native handles, enums, and nested tables.
+- A table literal uses braces: `{1, 2, 3}`. Elements are comma-separated; trailing commas
+  and keyed entries are not supported. Empty literals need an expected element type.
+- A literal's elements must all be compatible with its element type; empty literals are
+  compatible with any expected `table<T>` (`E107` covers incompatible mixed elements).
+- The declared type of a table variable is required, and an uninitialized table defaults
+  to `null`. `null` is the only value outside a table for a table-typed variable.
+- `values.Length` is the element count. `values:Get(index)` and
+  `values:Set(index, value)` use zero-based indices. Negative or out-of-range indices
+  trap; reading `Length`/`Get`/`Set` on a null table traps.
+- Tables are mutable and shared by reference: assigning a table or passing it to a
+  function copies the reference, not the elements. Strings inside tables are immutable.
+- There is currently no `Append`, `Resize`, delete, iteration syntax, or keyed-table
+  API. The storage is not garbage-collected; see allocation ownership in the
+  [ABI documentation](embedding.md).
 
-## Native APIs
+## Strings
 
-- `host:Function(args)`: package function.
-- `console:print(text)`: imported package object method.
-- `object:Method(args)`: method on an opaque host handle.
-- `object.Property`: property getter; assignment calls a declared setter.
-- `host.Type.Static` / `Type.Static`: static host getter.
-- `host.Enum.Case` / `Enum.Case`: enum constant.
+- Strings are immutable UTF-8 byte sequences, represented as descriptor references.
+  They are not null-terminated and their length is counted in bytes.
+- String literals support `\"`, `\\`, `\n`, `\r`, and `\t`. Other characters are stored as
+  their UTF-8 bytes. Raw line breaks are rejected by the lexer.
+- An uninitialized string is the empty string. `null` is not a string value.
+- `value.Length` is the UTF-8 byte length; `strings:byteLength(value)` returns the same
+  count. Equality is bytewise (`==`/`!=`/`strings:equals`).
+- There is no indexing, slicing, iteration, or comparison ordering on strings yet.
+- `strings:concat(left, right)` builds a new string. `convert:intToString` and
+  `convert:boolToString` produce strings; there is no string-to-number or float-to-string
+  conversion in the current standard library.
 
-Native functions/methods are declarations, not dynamic code loading. The host must
-link their imports and validate opaque handles. See [package reference](packages.md).
+## Packages and imports
+
+```yenscript
+using package system;
+using package math;
+using package json;
+using package tools as t;
+using package "../packages/host.ysp" as host;
+
+from system import *;
+from math import *;
+from json import *;
+from host import *;
+```
+
+- `using package <name-or-path> [as alias];` registers a package. A bare name resolves to
+  `<name>.ysp` beside the source; quoted relative paths resolve against the source
+  directory (dependencies against the declaring package's directory); absolute paths are
+  allowed. Named imports and empty imports are rejected.
+- `from alias import *;` imports unqualified declarations from an already registered
+  package. Only wildcard imports exist. Bindings are per source file and do not leak.
+- Without a wildcard import, package functions can still be called through the alias:
+  `math:sqrt(9.0)`, `json:parse(text)`. After `from math import *;`, `sqrt(9.0)` is also
+  valid. Unqualified names that resolve in more than one imported package are ambiguous
+  (`E103`).
+- The built-in packages are `system`, `math`, and `json`. They are embedded in the
+  compiler and require no files (see [Libraries](libraries.md) and
+  [Packages](packages.md)).
+- A `.ysp` package may declare native host APIs and may also contain ordinary `fn`
+  implementations compiled into the importing module. Native and Yenscript declarations
+  share the package namespace. Detailed package syntax and resolution rules are in the
+  [package documentation](packages.md).
+
+### Calling package APIs
+
+```yenscript
+using package system;
+using package math;
+using package json;
+from system import *;
+from math import *;
+from json import *;
+
+fn main() {
+    console:print(strings:concat("answer=", convert:intToString(42))); // object method
+    var root: float = math:sqrt(9.0);                                  // package function
+    var value: Json = json:parse("{\"ok\":true}");                     // package function + type
+    if (value:Get("ok"):AsBool()) {
+        console:print(json:stringify(value));                          // chained calls/methods
+    }
+}
+```
+
+The expression forms are:
+
+- `alias:function(args)` and, with a wildcard import, `function(args)`;
+- `object:method(args)` after importing the package object, or `alias.object:method(args)`;
+- `receiver:method(args)` on a native handle or table;
+- `receiver.Property` for a string/table length or a native handle property;
+- `Type.Static`, `alias.Type.Static`, `Enum.Case`, and `alias.Enum.Case` for package
+  types and enums.
+
+Native declarations describe host imports; they are not dynamically loaded code. The
+host must link the declared imports and validate opaque handles. See
+[Packages](packages.md) and [Embedding](embedding.md).
 
 ## Diagnostics
 
+Compiler diagnostics are errors with a stable code and a one-based source position.
+The compiler accumulates independent errors: errors in different function bodies,
+signatures, host declarations, duplicate declarations at a scope level, and package
+manifests are reported together. Lowering stops at the first error inside a single
+function body, and code generation does not start while any diagnostic is present.
+
 | Code | Meaning |
 | --- | --- |
-| E020 | Source syntax |
-| E100-E114 | Unknown/ambiguous names, type mismatches, call/assignment/return errors |
-| E200 | Executable code outside a function |
-| E201-E203 | Missing/duplicate main or invalid entry signature |
-| E204 | Unsupported expression/statement |
-| E205 | Filesystem, WABT or binary metadata error |
-| E206 | Compilation resource limit (source size, nesting depth) |
-| E207 | Invalid or reserved export declaration |
-| E208 | `break`/`continue` outside a loop |
-| E210-E212 | Package syntax, duplicate declaration, dependency/conflict error |
+| `E020` | Source syntax error |
+| `E100` | Unknown variable or function |
+| `E101` | Unknown package alias or package source not supplied |
+| `E102` | Unknown or invalid type |
+| `E103` | Ambiguous imported name, static type, function, or native object |
+| `E104` | `void` used where a value is required (variable, parameter, table element, host parameter) |
+| `E105` | Type mismatch, invalid operand types, invalid condition, return type mismatch, or argument/assignment type error |
+| `E106` | Unknown member, property, static member, enum case, or invalid native receiver |
+| `E107` | Table literal elements have incompatible types |
+| `E108` | Value is not callable, invalid receiver, or unknown package/native function |
+| `E110` | Function or method argument count mismatch |
+| `E111` | Assignment to a property without a setter |
+| `E112` | Duplicate function, parameter, variable, or package binding |
+| `E113` | Invalid return (bare return in a non-void function or a value return in a void function) |
+| `E114` | Not all function paths return a value |
+| `E200` | Executable statement outside a function |
+| `E201` | Missing `fn main()` |
+| `E202` | More than one `main` function |
+| `E203` | `main` has parameters or a non-void result |
+| `E204` | Unsupported operator or statement in the current backend |
+| `E205` | CLI assembler/filesystem/metadata error |
+| `E206` | Source, package, or nesting resource limit exceeded |
+| `E207` | Reserved or invalid export name |
+| `E208` | `break` or `continue` outside a loop |
+| `E210` | Package syntax error, including `export fn` in a package |
+| `E211` | Duplicate package declaration or invalid package version |
+| `E212` | Package dependency/manifest conflict, reserved built-in name, or reserved runtime module |
 
-Positions are one-based. Metadata currently maps runtime instructions to statement
-starts; it is not an expression-level debugger. A trap in an internal runtime helper
-may have no direct map; use the closest mapped caller frame.
+Source positions are one-based. Metadata maps runtime instructions to statement starts,
+not individual expressions; native/runtime helper traps may have no direct mapping, in
+which case use the closest mapped caller frame. Errors inside package functions name the
+package and its line/column in the message; the diagnostic position is reported at
+`1:1` of the main source.
 
-Independent errors are reported together: body errors from different functions,
-invalid signatures, invalid host declarations, duplicate variables within a block,
-and package manifest errors are all accumulated. Lowering stops at the first error
-inside a single function body, and code generation does not start while any
-diagnostic is present.
+## Limits and unsupported features
 
-## Deliberate limits
+Nesting is limited to 256 levels in both the parser and lowering. Deeply nested
+parentheses, blocks, call arguments, table literals, and `table<...>` types produce
+`E020`; an expression tree that is deep without syntactically nested delimiters (for
+example a chain of hundreds of `+` operators) produces `E206`. A source file may not
+exceed 4 MiB, and host-supplied package text may not exceed 16 MiB in total (`E206`).
 
-No classes, user-defined generics, named imports, string interpolation,
-exception syntax, WASI, direct pointer operations, or async functions.
-No filesystem/network access is provided by the built-in system package.
+Not implemented in the language or current standard library:
 
-Nesting is limited to 256 levels in the parser and in lowering. Deeply nested
-parentheses, blocks, call arguments, table literals, and `table<...>` types are
-rejected with `E020`; an expression tree that is deep without being syntactically
-nested (for example a chain of hundreds of `+` operators) is rejected with `E206`.
-A source file may not exceed 4 MiB, and package text may not exceed 16 MiB in
-total (`E206`). These bounds exist because unbounded recursion exhausts the
-process stack instead of producing a diagnostic, and a stack overflow cannot be
-caught by the embedding host.
+- compile-time `const` declarations (use `var`);
+- records, classes, maps, user-defined generics, `result`/`option`, closures, and
+  exceptions;
+- named imports, string interpolation, and `?:`;
+- string indexing/slicing/iteration and string-to-number parsing;
+- filesystem, network, process, clock, or random APIs;
+- WASI, direct pointer operations, threads, async functions;
+- garbage collection (allocations live until the host releases the instance);
+- automatic table resizing and JSON deletion/pretty-printing.
+
+The roadmap records planned language and library work. The embedding host controls
+memory, fuel, and execution time; Yenscript itself cannot interrupt a running function.

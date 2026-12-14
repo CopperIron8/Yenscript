@@ -12,9 +12,9 @@ Exports:
 - `memory`: linear memory, initially large enough for static literals.
 - `alloc(size: i32) -> i32`: returns an eight-byte-aligned allocation.
 - `free(ptr: i32, size: i32)`: releases exactly that allocation.
-- One export per source `export fn`, named after the function and carrying its raw
-  i32 signature. These are ordinary module functions that may also be called from
-  Yenscript code; parameters and results follow the value layout below.
+- One export per source `export fn`, named after the function and carrying its machine
+  signature (i32 slots, or f32 for `float`). These are ordinary module functions that may
+  also be called from Yenscript code; parameters and results follow the value layout below.
 
 There is no WASM start section. Instantiation does not execute source code.
 The source `main` takes no arguments and returns void.
@@ -23,7 +23,8 @@ Imports normally include `env.console_print`, `env.console_warning`,
 `env.console_error`, each `(i32 ptr, i32 byteLength) -> ()`.
 Native declarations in resolved packages are linked as imports, not executable plugins.
 Yenscript functions declared in packages are compiled into the module instead.
-Portable system math/string/conversion routines do not import host functions.
+Portable built-in math, JSON, string, and conversion routines do not import host
+functions.
 
 ## Value layout
 
@@ -49,8 +50,8 @@ the descriptor pointer. Never free a returned string while generated code can us
 Strings are immutable by language convention, not protected memory regions.
 
 Table layout: `[elementCount: u32, stride: u32=4, elements...]`.
-Each element occupies four bytes: an integer, boolean, enum ordinal, native handle,
-or reference to a string/nested table. Tables are mutable; aliases share contents.
+Each element occupies four bytes: an integer, boolean, enum ordinal, native handle, f32
+float, or reference to a string/nested table. Tables are mutable; aliases share contents.
 `Get`/`Set` trap for null or invalid indices. Length of a string is its byte length.
 
 ## Portability and required features
