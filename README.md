@@ -149,7 +149,7 @@ The public API returns WAT text, not binary WASM disguised as a string.
 ## Documentation
 
 - [Language reference](docs/language.md)
-- [Libraries](docs/libraries.md)
+- [Built-in packages](docs/builtin-packages.md)
 - [Packages](docs/packages.md)
 - [ABI, source maps, and embedding](docs/embedding.md)
 - [Roadmap](roadmap.md)
@@ -162,7 +162,7 @@ The public API returns WAT text, not binary WASM disguised as a string.
 Unit tests cover parsing, type checking, IR/emission, manifests, resolution, and metadata.
 End-to-end fixtures are assembled by real WABT and executed by Wasmtime with bounded fuel:
 conditions/loops, short-circuiting, recursion, strings, tables, floats, built-in math and
-JSON, native objects, external packages, the standard library, source-mapped traps, and
+JSON, native objects, external packages, the built-in packages, source-mapped traps, and
 host-callable exports. The same modules are executed under Node/V8 (no fuel accounting) as a second-engine check. CI
 also builds the default host Yenrun and runs the console-compatible fixtures and a
 packed executable with it.

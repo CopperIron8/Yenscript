@@ -1,6 +1,6 @@
-# Yenscript libraries
+# Built-in packages
 
-Yenscript ships three built-in library packages, embedded in the compiler and available
+Yenscript ships three built-in packages, embedded in the compiler and available
 without `.ysp` files:
 
 | Package | Contents |
@@ -307,9 +307,9 @@ fn main() {
 }
 ```
 
-## Library limits
+## Built-in package limits
 
-The built-in libraries intentionally provide no filesystem, network, process, clock,
+The built-in packages intentionally provide no filesystem, network, process, clock,
 thread, or random capability. Programs that need such APIs must declare native functions
 in an external `.ysp` and have the host link them. There is no garbage collector, no
 string-to-number or float-to-string conversion, no string indexing/iteration, and no

@@ -82,7 +82,7 @@ compiler; see [roadmap.md](roadmap.md).
   wildcard imports. `export fn` is rejected in packages, package functions share the
   package namespace, and their diagnostics name the package and package position.
   New `package-code` fixture.
-- Built-in libraries are separate embedded packages: `system` keeps `console`,
+- Built-in functionality is split across separate embedded packages: `system` keeps `console`,
   `strings`, and `convert`, while `math` (integer and float helpers on core f32 ops)
   and `json` (`Json` handle plus parse/stringify/accessors/builders) are their own
   `.ysp` resources loaded with `using package math;` / `using package json;`.
@@ -90,7 +90,7 @@ compiler; see [roadmap.md](roadmap.md).
   pairs, and objects preserve member order. New `math-float` and `json` fixtures.
 - Documentation: expanded language reference covering program structure, literals,
   types, operators, assignments, control flow, functions/exports, tables, strings,
-  imports, diagnostics, and limits; new `docs/libraries.md` for `system`, `math`,
+  imports, diagnostics, and limits; new `docs/builtin-packages.md` for `system`, `math`,
   `json`, and `table<T>`; package docs now focus on manifests, resolution, embedded
   packages, and native API binding.
 - M1.1 floats: source `float` (IEEE-754 f32) values, float literals, homogeneous

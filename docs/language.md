@@ -3,7 +3,7 @@
 Yenscript is a statically typed language that compiles to core WebAssembly through WAT
 and WABT. This document describes the source language. See also:
 
-- [Libraries](libraries.md) for `system`, `math`, `json`, and `table<T>`;
+- [Built-in packages](builtin-packages.md) for `system`, `math`, `json`, and `table<T>`;
 - [Packages](packages.md) for `.ysp` manifests, package resolution, and package code;
 - [Embedding](embedding.md) for the WebAssembly ABI, metadata, and hosts.
 
@@ -177,8 +177,8 @@ the right operand is not evaluated when the result is already known (`false && .
 - Enum and native equality compares i32 values after static type checking. Host-produced
   bool values must be canonical `0` or `1`.
 - There are no bitwise operators, no string ordering or concatenation operators, no
-  casts, and no `?:` operator. Use the libraries for string concatenation and numeric
-  conversions.
+  casts, and no `?:` operator. Use the built-in packages for string concatenation and
+  numeric conversions.
 - Calls, method calls, and member access bind tighter than unary operators; `f(x).Name`
   and `object:Method()` are valid expression forms.
 
@@ -321,7 +321,7 @@ fn main() {
 - There is no indexing, slicing, iteration, or comparison ordering on strings yet.
 - `strings:concat(left, right)` builds a new string. `convert:intToString` and
   `convert:boolToString` produce strings; there is no string-to-number or float-to-string
-  conversion in the current standard library.
+  conversion in the current built-in packages.
 
 ## Packages and imports
 
@@ -349,7 +349,7 @@ from host import *;
   valid. Unqualified names that resolve in more than one imported package are ambiguous
   (`E103`).
 - The built-in packages are `system`, `math`, and `json`. They are embedded in the
-  compiler and require no files (see [Libraries](libraries.md) and
+  compiler and require no files (see [Built-in packages](builtin-packages.md) and
   [Packages](packages.md)).
 - A `.ysp` package may declare native host APIs and may also contain ordinary `fn`
   implementations compiled into the importing module. Native and Yenscript declarations
@@ -441,7 +441,7 @@ parentheses, blocks, call arguments, table literals, and `table<...>` types prod
 example a chain of hundreds of `+` operators) produces `E206`. A source file may not
 exceed 4 MiB, and host-supplied package text may not exceed 16 MiB in total (`E206`).
 
-Not implemented in the language or current standard library:
+Not implemented in the language or current built-in packages:
 
 - compile-time `const` declarations (use `var`);
 - records, classes, maps, user-defined generics, `result`/`option`, closures, and
@@ -453,5 +453,5 @@ Not implemented in the language or current standard library:
 - garbage collection (allocations live until the host releases the instance);
 - automatic table resizing and JSON deletion/pretty-printing.
 
-The roadmap records planned language and library work. The embedding host controls
+The roadmap records planned language and package work. The embedding host controls
 memory, fuel, and execution time; Yenscript itself cannot interrupt a running function.

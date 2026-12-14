@@ -3,8 +3,8 @@
 `.ysp` files are manifests, native host declarations, and optionally Yenscript
 function implementations compiled into the importing module. They are not executable
 plugins: `system`, `math`, and `json` are embedded, and other packages come from files
-or host-supplied text. Built-in library APIs are documented in
-[Libraries](libraries.md).
+or host-supplied text. Built-in package APIs are documented in
+[Built-in packages](builtin-packages.md).
 
 ## Resolution
 
@@ -149,16 +149,16 @@ storing source-type strings in WASM IR.
 signatures. Package versions still match exactly, and there are no implicit numeric
 conversions.
 
-## Built-in libraries
+## Built-in packages
 
-The embedded packages expose the standard library documented in [Libraries](libraries.md):
+The built-in package APIs are documented in [Built-in packages](builtin-packages.md):
 
 - `system` - `console`, `strings`, and `convert`;
 - `math` - integer and float math functions;
 - `json` - `Json` handles, parsing, serialization, accessors, and builders.
 
 `table<T>` is a built-in type constructor, not a package; it is also documented in
-[Libraries](libraries.md).
+[Built-in packages](builtin-packages.md).
 
 ## Extending the host
 

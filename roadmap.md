@@ -89,7 +89,7 @@ weak references need separate design.
 - [x] Floating-point values and explicit numeric conversions (M1.1).
 - [ ] Named imports, generic package signatures and richer string operations.
 - [ ] Optional for-header clauses for `for`, with tested scope semantics.
-- [x] Separate library export declarations for directly callable user functions (`export fn`).
+- [x] Separate export declarations for directly callable user functions (`export fn`).
 - [ ] Additional standard capabilities supplied by explicit host packages.
 - [ ] Additional platforms with native build and smoke-test coverage.
 
