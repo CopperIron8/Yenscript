@@ -1,6 +1,0 @@
-using package system;
-from system import *;
-
-fn main() {
-    console:print("Алах гитлер!");
-}
