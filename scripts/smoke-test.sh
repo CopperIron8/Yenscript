@@ -5,11 +5,15 @@ if [[ $# != 1 ]]; then printf 'Usage: bash scripts/smoke-test.sh <binary>\n' >&2
 binary="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-assembler="${WAT2WASM:-wat2wasm}"
+assembler="${WAT2WASM:-}"
 "$binary" --help
 for name in hello arithmetic tables; do
   "$binary" check "$root/examples/$name.ys"
-  "$binary" build "$root/examples/$name.ys" -o "$work/$name.wasm" --wat2wasm "$assembler"
+  if [[ -n "$assembler" ]]; then
+    "$binary" build "$root/examples/$name.ys" -o "$work/$name.wasm" --wat2wasm "$assembler"
+  else
+    "$binary" build "$root/examples/$name.ys" -o "$work/$name.wasm"
+  fi
   test -s "$work/$name.wasm"
   test -s "$work/$name.wat"
   test -s "$work/$name.meta.json"

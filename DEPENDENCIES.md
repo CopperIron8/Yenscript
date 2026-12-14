@@ -9,7 +9,9 @@ line has been released yet.
 - Dependencies are pinned to exact versions in project files.
 - Upgrades are deliberate changes with a test run, not automatic updates.
 - Build-time-only tools (WABT, Wasmtime, the Rust toolchain) never appear in the
-  published binary's runtime requirements.
+  generated module's runtime requirements. The CLI embeds the pinned WABT
+  `wat2wasm` binary for Windows/Linux x64; see
+  `src/Yenscript.Cli/Tools/README.md`.
 - The compiler core must stay Native AOT compatible; a dependency that breaks
   AOT trimming is not acceptable.
 
@@ -35,7 +37,7 @@ diagnostic codes and positions unchanged.
 | .NET SDK | 9.0.100+ (`global.json`, `latestMajor`) | build | Newer SDKs are allowed |
 | .NET runtime | 9.0.x, pinned `9.0.23` in `Directory.Build.props` | managed execution and tests | Published AOT binaries are self-contained |
 | `System.CommandLine` | 2.0.0 | CLI | MIT |
-| WABT (`wat2wasm`) | 1.0.42 | compiler toolchain, not linked | Required to assemble WAT |
+| WABT (`wat2wasm`) | 1.0.42 | embedded in the CLI; test tooling | Assembles WAT; Windows/Linux x64 binaries are unmodified official releases, Apache-2.0 |
 | Wasmtime | 38.0.0 | tests and examples only | Python package; Rust host pins 38 with `Cargo.lock` |
 | xUnit, FsCheck | 2.9.2 / 3.2.0 | tests | Not shipped |
 

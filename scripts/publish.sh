@@ -24,4 +24,5 @@ dotnet publish src/Yenscript.Cli/Yenscript.Cli.csproj -c Release -r "$rid" \
   -p:StripSymbols=true -p:TrimmerSingleWarn=false -warnaserror -o "$out"
 binary="$out/yenscriptc"
 if [[ "$rid" == win-x64 ]]; then binary="$binary.exe"; fi
+cp "$root/src/Yenscript.Cli/Tools/WABT-LICENSE.txt" "$out/WABT-LICENSE.txt"
 bash scripts/smoke-test.sh "$binary"

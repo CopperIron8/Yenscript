@@ -88,6 +88,11 @@ compiler; see [roadmap.md](roadmap.md).
   `.ysp` resources loaded with `using package math;` / `using package json;`.
   JSON numbers round-trip as raw tokens, strings support escapes and surrogate
   pairs, and objects preserve member order. New `math-float` and `json` fixtures.
+- The CLI now embeds WABT `wat2wasm` 1.0.42 for Windows and Linux x64, so
+  `yenscriptc build` works without an external assembler; `--wat2wasm` remains an
+  optional override. The matching binary is extracted to a unique temporary directory
+  per build and removed afterwards. The WABT Apache-2.0 notice is included under
+  `src/Yenscript.Cli/Tools/`.
 - Documentation: expanded language reference covering program structure, literals,
   types, operators, assignments, control flow, functions/exports, tables, strings,
   imports, diagnostics, and limits; new `docs/builtin-packages.md` for `system`, `math`,

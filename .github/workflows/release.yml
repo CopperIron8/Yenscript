@@ -64,10 +64,12 @@ jobs:
           mkdir -p artifacts/release
           if [[ '${{ matrix.rid }}' == win-x64 ]]; then
             cp LICENSE artifacts/publish/win-x64/LICENSE
-            (cd artifacts/publish/win-x64 && 7z a ../../release/yenscript-win-x64.zip yenscriptc.exe LICENSE)
+            cp src/Yenscript.Cli/Tools/WABT-LICENSE.txt artifacts/publish/win-x64/WABT-LICENSE.txt
+            (cd artifacts/publish/win-x64 && 7z a ../../release/yenscript-win-x64.zip yenscriptc.exe LICENSE WABT-LICENSE.txt)
           else
             cp LICENSE 'artifacts/publish/${{ matrix.rid }}/LICENSE'
-            tar -czf 'artifacts/release/yenscript-${{ matrix.rid }}.tar.gz' -C 'artifacts/publish/${{ matrix.rid }}' yenscriptc LICENSE
+            cp src/Yenscript.Cli/Tools/WABT-LICENSE.txt 'artifacts/publish/${{ matrix.rid }}/WABT-LICENSE.txt'
+            tar -czf 'artifacts/release/yenscript-${{ matrix.rid }}.tar.gz' -C 'artifacts/publish/${{ matrix.rid }}' yenscriptc LICENSE WABT-LICENSE.txt
           fi
       - uses: actions/upload-artifact@v4
         with:

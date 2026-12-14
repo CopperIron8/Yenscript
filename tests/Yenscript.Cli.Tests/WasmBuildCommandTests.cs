@@ -21,6 +21,36 @@ public sealed class WasmBuildCommandTests
     }
 
     [Fact]
+    public async Task BuildUsesEmbeddedWat2WasmByDefault()
+    {
+        using var dir = new TestDirectory();
+        var source = dir.Write("main.ys", "fn main() { var x: int = 2 * 3; }");
+        var output = Path.Combine(dir.Root, "main.wasm");
+        var errors = new StringWriter();
+        Assert.Equal(0, await WasmBuildCommand.RunAsync(source, output, null, errors, CancellationToken.None));
+        Assert.Empty(errors.ToString());
+        Assert.True(File.Exists(output));
+        Assert.True(File.Exists(Path.ChangeExtension(output, ".wat")));
+        Assert.True(File.Exists(Path.ChangeExtension(output, ".meta.json")));
+        Assert.Empty(Directory.GetFiles(dir.Root, ".yenscript-*"));
+    }
+
+    [Fact]
+    public void EmbeddedWat2WasmResourceIsAvailable()
+    {
+        var executable = EmbeddedTools.ExtractWat2Wasm(out var directory);
+        try
+        {
+            Assert.True(File.Exists(executable));
+            Assert.True(new FileInfo(executable).Length > 0);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
     public async Task MissingAssemblerPreservesPreviousOutput()
     {
         using var dir = new TestDirectory();

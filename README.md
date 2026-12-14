@@ -3,8 +3,9 @@
 An embeddable, statically typed language that compiles `.ys` programs to **core WebAssembly**.
 The compiler core uses F# / .NET 9; the CLI uses C# / .NET 9.
 
-Pipeline: `.ys → Parser → type checking and lowering → WASM IR → WAT → wat2wasm → .wasm + .meta.json`.
-The core never reads the filesystem or starts processes; the CLI invokes WABT.
+Pipeline: `.ys > Parser > type checking and lowering > WASM IR > WAT > wat2wasm > .wasm + .meta.json`.
+The core never reads the filesystem or starts processes; the CLI assembles WAT with the
+WABT `wat2wasm` binary embedded in it.
 
 ## Example
 
@@ -50,9 +51,10 @@ dotnet fantomas tests/Yenscript.Core.Tests --check
 
 ## Compile a program
 
-Install [WABT](https://github.com/WebAssembly/wabt) with `wat2wasm` on PATH.
-The tested toolchain version is WABT 1.0.42. This is an external **compilation**
-dependency; generated WASM modules do not require WABT or .NET at runtime.
+The CLI embeds WABT `wat2wasm` 1.0.42 for Windows and Linux x64, so `build` works
+without installing WABT or passing `--wat2wasm`. Generated WASM modules do not require
+WABT or .NET at runtime. The optional `--wat2wasm <path>` flag overrides the embedded
+tool with an external executable.
 
 ```sh
 dotnet run --project src/Yenscript.Cli -- build examples/hello.ys -o artifacts/hello.wasm
@@ -63,14 +65,18 @@ After Native AOT publishing:
 
 ```sh
 yenscriptc build examples/hello.ys -o hello.wasm
-yenscriptc build examples/hello.ys -o hello.wasm --wat2wasm /path/to/wat2wasm
+yenscriptc build examples/hello.ys -o hello.wasm --wat2wasm /path/to/wat2wasm # optional override
 yenscriptc check examples/hello.ys
 ```
 
 Outputs: `hello.wasm`, `hello.wat`, and `hello.meta.json`.
-`check` writes no files and does not require WABT. Diagnostics include a code and source position.
+`check` writes no files and does not invoke `wat2wasm`. Diagnostics include a code and source position.
 Exit codes: 0 for success, 1 for failure. Previous outputs are not replaced until assembly
 and metadata generation succeed. The three output files are not a single atomic transaction.
+The embedded binary is extracted to a unique temporary directory for the build and removed
+afterwards. `yenscriptc` invokes no other external tools; `wasm-tools` and additional WABT
+utilities are used only by repository tests and CI. See `scripts/install-wabt.py` and the
+[WABT license](src/Yenscript.Cli/Tools/WABT-LICENSE.txt).
 
 ## Packages
 
@@ -175,12 +181,15 @@ bash scripts/publish.sh win-x64   # Windows with C++ Build Tools
 bash scripts/publish.sh linux-x64 # Linux with clang and zlib1g-dev
 ```
 
-The compiler is published with Native AOT for Windows/Linux x64. WABT is not embedded
-in that executable. The WASM backend uses i32, f32, UTF-8, and linear memory; automatic
-garbage collection of unreachable strings/tables is not implemented. Detailed limitations
-are documented in the ABI reference. This backend is incompatible with earlier versions.
+The compiler is published with Native AOT for Windows/Linux x64. WABT `wat2wasm` 1.0.42
+(Windows/Linux x64) is embedded in the CLI, so no external assembler is required. The
+WASM backend uses i32, f32, UTF-8, and linear memory; automatic garbage collection of
+unreachable strings/tables is not implemented. Detailed limitations are documented in
+the ABI reference. This backend is incompatible with earlier versions.
 
 ## License
 
 [MIT License](LICENSE). Copyright (c) 2026 CopperIron8.
-WABT, Wasmtime, and NuGet dependencies retain their respective licenses.
+WABT, Wasmtime, and NuGet dependencies retain their respective licenses. The embedded
+WABT `wat2wasm` binaries are Apache-2.0; see
+[src/Yenscript.Cli/Tools/WABT-LICENSE.txt](src/Yenscript.Cli/Tools/WABT-LICENSE.txt).

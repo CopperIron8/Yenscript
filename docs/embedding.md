@@ -2,7 +2,8 @@
 
 The output is core WebAssembly v1, not a component and not a WASI executable.
 The compiler runs as a .NET library or CLI; it is not itself shipped as WASM.
-WAT is assembled by external WABT `wat2wasm`. The emitter never writes binary opcodes.
+WAT is assembled by WABT `wat2wasm`. The CLI embeds that tool; the pure compiler core
+returns WAT and leaves assembly to its host. The emitter never writes binary opcodes.
 
 ## Module contract
 
@@ -83,7 +84,7 @@ Consequences:
   a runtime stack frame depends on the engine's frame API (the examples use Wasmtime).
 - The generated code is identical across build hosts: CI compares WAT/WASM hashes on
   Ubuntu and Windows. The compiler binary itself is platform-specific (Native AOT per
-  RID), and WABT is a build-time tool.
+  RID) and embeds WABT `wat2wasm` for Windows/Linux x64.
 
 Verified engines in CI: Wasmtime 38 (Python and Rust hosts) and Node 20/V8 for output,
 trap, export, and allocator behavior. The Node harness has no fuel accounting or memory
@@ -237,7 +238,8 @@ console-compatible fixtures, and packs and runs a module with it.
 Reference `Yenscript.Core` and call `Core.compile` or `Core.compileWithPackages`.
 Both return `Result<string, Diagnostic list>` containing WAT, not a pretend binary.
 The host resolves dependency files, supplies package text keyed by exact reference,
-invokes WABT, and instantiates WASM with a runtime of its choice.
+assembles the WAT (for example with the WABT `wat2wasm` binary embedded in the CLI or
+with its own copy), and instantiates WASM with a runtime of its choice.
 `WasmPackages.parse` exposes the manifest parser without file I/O.
 `WasmPackages.loadBuiltin`/`loadBuiltins` read the embedded `system`, `math`, and
 `json` package texts from `Yenscript.Core` resources; the compiler core adds those

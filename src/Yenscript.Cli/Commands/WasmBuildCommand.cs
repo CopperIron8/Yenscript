@@ -29,10 +29,11 @@ public static class WasmBuildCommand
         return ExitCodes.Failure;
     }
 
-    public static async Task<int> RunAsync(string source, string output, string assembler,
+    public static async Task<int> RunAsync(string source, string output, string? assembler,
         TextWriter stderr, CancellationToken cancellationToken)
     {
         string? temporary = null;
+        string? embeddedTools = null;
         try
         {
             if (!string.Equals(Path.GetExtension(source), ".ys", StringComparison.OrdinalIgnoreCase))
@@ -52,7 +53,10 @@ public static class WasmBuildCommand
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             temporary = Path.Combine(Path.GetDirectoryName(destination)!, ".yenscript-" + Guid.NewGuid().ToString("N"));
             await File.WriteAllTextAsync(temporary + ".wat", compiled.ResultValue, cancellationToken);
-            var start = new ProcessStartInfo(assembler)
+            var executable = assembler;
+            if (string.IsNullOrWhiteSpace(executable))
+                executable = Io.EmbeddedTools.ExtractWat2Wasm(out embeddedTools);
+            var start = new ProcessStartInfo(executable)
             {
                 UseShellExecute = false,
                 RedirectStandardError = true,
@@ -108,6 +112,9 @@ public static class WasmBuildCommand
             if (temporary is not null)
                 foreach (var extension in new[] { ".wat", ".wasm", ".meta.json" })
                     if (File.Exists(temporary + extension)) File.Delete(temporary + extension);
+            if (embeddedTools is not null)
+                try { Directory.Delete(embeddedTools, true); }
+                catch { }
         }
     }
 }
