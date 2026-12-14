@@ -82,6 +82,9 @@ compiler; see [roadmap.md](roadmap.md).
   wildcard imports. `export fn` is rejected in packages, package functions share the
   package namespace, and their diagnostics name the package and package position.
   New `package-code` fixture.
+- `math.factorial` is implemented as an ordinary Yenscript package function in the
+  embedded `math.ysp` (iterative loop, negative input traps, i32 overflow wraps), not
+  as a native runtime import.
 - Built-in functionality is split across separate embedded packages: `system` keeps `console`,
   `strings`, and `convert`, while `math` (integer and float helpers on core f32 ops)
   and `json` (`Json` handle plus parse/stringify/accessors/builders) are their own

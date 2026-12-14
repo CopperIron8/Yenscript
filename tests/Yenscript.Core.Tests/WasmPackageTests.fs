@@ -34,6 +34,18 @@ module WasmPackageTests =
         | other -> failwithf "%A" other
 
     [<Fact>]
+    let ``math factorial is a Yenscript package function`` () =
+        let math = WasmPackages.loadBuiltin "math" |> TestHelpers.unwrap
+        Assert.True(math.UserFunctions |> List.exists (fun f -> f.Name = "factorial"))
+        Assert.False(math.Functions |> List.exists (fun f -> f.Name = "factorial"))
+
+        let wat =
+            WasmCompiler.compile "using package math; from math import *; fn main() { var n: int = factorial(5); }"
+            |> TestHelpers.unwrap
+
+        Assert.Contains("call $f", wat)
+
+    [<Fact>]
     let ``math and json are separate embedded packages`` () =
         let math = WasmPackages.loadBuiltin "math" |> TestHelpers.unwrap
         let json = WasmPackages.loadBuiltin "json" |> TestHelpers.unwrap

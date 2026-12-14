@@ -19,3 +19,17 @@ native function fclamp(value: float, low: float, high: float): float @host "__ye
 native function copysign(magnitude: float, sign: float): float @host "__yenscript" "copysign";
 native function pi(): float @host "__yenscript" "pi";
 native function e(): float @host "__yenscript" "e";
+
+// Implemented in Yenscript and compiled with the importing module.
+// Negative input traps; positive overflow wraps as i32.
+fn factorial(value: int): int {
+    if (value < 0) {
+        var zero: int = 0;
+        return value / zero;
+    }
+    var result: int = 1;
+    for (var i: int = 2; i <= value; i++) {
+        result *= i;
+    }
+    return result;
+}

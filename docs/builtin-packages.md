@@ -123,6 +123,12 @@ do not overload one name: int versions keep the short names (`abs`, `min`, `max`
 | `max(a, b)` | `(a: int, b: int): int` | Signed maximum |
 | `clamp(value, low, high)` | `(value: int, low: int, high: int): int` | Limits to `[low, high]`; traps if `low > high` |
 | `pow(value, exponent)` | `(value: int, exponent: int): int` | Integer exponentiation; negative exponent traps; exponent zero returns `1`; overflow wraps as i32 |
+| `factorial(value)` | `(value: int): int` | Iterative product `1 * 2 * ... * value`; `0` and `1` return `1`; negative input traps; overflow wraps as i32 |
+
+`factorial` is not a native host import: it is an ordinary Yenscript `fn` in the
+embedded `math.ysp` and is compiled into the importing module. The remaining math
+functions are native bindings to core WASM/float operations (or traps that the current
+language cannot express directly, such as `abs(-2147483648)`).
 
 ### Float functions
 
