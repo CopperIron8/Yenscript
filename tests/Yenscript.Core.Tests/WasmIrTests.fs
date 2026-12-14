@@ -108,7 +108,7 @@ module WasmIrTests =
             match name with
             | "external" ->
                 Map.ofList
-                    [ "packages/math.ysp", readPackage "math.ysp"
+                    [ "packages/extmath.ysp", readPackage "extmath.ysp"
                       "base.ysp", readPackage "base.ysp" ]
             | "objects" -> Map.ofList [ "packages/objects.ysp", readPackage "objects.ysp" ]
             | "package-code" -> Map.ofList [ "packages/yslib.ysp", readPackage "yslib.ysp" ]

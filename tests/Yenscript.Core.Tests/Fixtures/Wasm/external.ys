@@ -1,6 +1,6 @@
 using package system;
 from system import *;
-using package "packages/math.ysp" as math;
+using package "packages/extmath.ysp" as math;
 from math import *;
 fn main() {
     var result: int = math:add(20, 22);

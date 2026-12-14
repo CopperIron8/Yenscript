@@ -1,0 +1,21 @@
+package math;
+version "0.1.0";
+
+// __yenscript bindings are implemented by the compiler's portable WASM runtime.
+native function abs(value: int): int @host "__yenscript" "abs";
+native function min(a: int, b: int): int @host "__yenscript" "min";
+native function max(a: int, b: int): int @host "__yenscript" "max";
+native function clamp(value: int, low: int, high: int): int @host "__yenscript" "clamp";
+native function pow(value: int, exponent: int): int @host "__yenscript" "pow";
+native function sqrt(value: float): float @host "__yenscript" "sqrt";
+native function floor(value: float): float @host "__yenscript" "floor";
+native function ceil(value: float): float @host "__yenscript" "ceil";
+native function trunc(value: float): float @host "__yenscript" "trunc";
+native function round(value: float): float @host "__yenscript" "round";
+native function fabs(value: float): float @host "__yenscript" "fabs";
+native function fmin(a: float, b: float): float @host "__yenscript" "fmin";
+native function fmax(a: float, b: float): float @host "__yenscript" "fmax";
+native function fclamp(value: float, low: float, high: float): float @host "__yenscript" "fclamp";
+native function copysign(magnitude: float, sign: float): float @host "__yenscript" "copysign";
+native function pi(): float @host "__yenscript" "pi";
+native function e(): float @host "__yenscript" "e";

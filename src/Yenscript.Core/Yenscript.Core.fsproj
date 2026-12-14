@@ -7,6 +7,8 @@
   <ItemGroup>
     <PackageReference Include="FParsec" Version="2.0.0-beta2" />
     <EmbeddedResource Include="Wasm/system.ysp" LogicalName="Yenscript.Core.Wasm.system.ysp" />
+    <EmbeddedResource Include="Wasm/math.ysp" LogicalName="Yenscript.Core.Wasm.math.ysp" />
+    <EmbeddedResource Include="Wasm/json.ysp" LogicalName="Yenscript.Core.Wasm.json.ysp" />
     <Compile Include="Diagnostic.fs" />
     <Compile Include="Lexer.fs" />
     <Compile Include="Ast.fs" />

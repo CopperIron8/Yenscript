@@ -34,7 +34,7 @@ public static class WasmPackageLoader
         var baseDirectory = Path.GetDirectoryName(Path.GetFullPath(sourcePath))!;
         void Visit(string reference, string directory)
         {
-            if (reference == "system") return;
+            if (WasmPackages.isBuiltin(reference)) return;
             var filename = Path.HasExtension(reference) ? reference : reference + ".ysp";
             if (!string.Equals(Path.GetExtension(filename), ".ysp", StringComparison.OrdinalIgnoreCase))
                 throw new IOException("External packages must use the .ysp extension");

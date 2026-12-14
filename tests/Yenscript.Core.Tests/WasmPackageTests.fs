@@ -34,8 +34,24 @@ module WasmPackageTests =
         | other -> failwithf "%A" other
 
     [<Fact>]
-    let ``system cannot be replaced`` () =
-        match WasmCompiler.compileWithPackages (Map.ofList [ "system", host ]) "fn main() {}" with
+    let ``math and json are separate embedded packages`` () =
+        let math = WasmPackages.loadBuiltin "math" |> TestHelpers.unwrap
+        let json = WasmPackages.loadBuiltin "json" |> TestHelpers.unwrap
+        let system = WasmPackages.loadSystem () |> TestHelpers.unwrap
+        Assert.Equal("math", math.Name)
+        Assert.True(math.Functions |> List.exists (fun f -> f.Name = "sqrt"))
+        Assert.Equal("json", json.Name)
+        Assert.True(json.Functions |> List.exists (fun f -> f.Name = "parse"))
+        Assert.True(json.Types.ContainsKey "Json")
+        Assert.False(system.Objects.ContainsKey "math")
+        Assert.False(system.Types.ContainsKey "Json")
+
+    [<Theory>]
+    [<InlineData("system")>]
+    [<InlineData("math")>]
+    [<InlineData("json")>]
+    let ``built-in packages cannot be replaced`` reference =
+        match WasmCompiler.compileWithPackages (Map.ofList [ reference, host ]) "fn main() {}" with
         | Error [ d ] -> Assert.Equal("E212", d.Code)
         | other -> failwithf "%A" other
 
@@ -72,15 +88,15 @@ module WasmPackageTests =
     [<Fact>]
     let ``portable system library functions compile`` () =
         let source =
-            "using package system; from system import *; fn main() { var x: int = math:pow(2,3); console:print(strings:concat(\"x=\", convert:intToString(x))); }"
+            "using package system; from system import *; using package math; from math import *; fn main() { var x: int = math:pow(2,3); console:print(strings:concat(\"x=\", convert:intToString(x))); }"
 
         let wat = WasmCompiler.compile source |> TestHelpers.unwrap
         Assert.Contains("call $builtin_pow", wat)
 
     [<Fact>]
-    let ``system exposes float math and the json runtime`` () =
+    let ``built-in math and json packages compile`` () =
         let source =
-            "using package system; from system import *; fn main() { var x: float = math:sqrt(9.0); var doc: Json = json:newObject(); var s: string = json:stringify(doc); }"
+            "using package system; from system import *; using package math; from math import *; using package json; from json import *; fn main() { var x: float = math:sqrt(9.0); var doc: Json = json:newObject(); var s: string = json:stringify(doc); }"
 
         let wat = WasmCompiler.compile source |> TestHelpers.unwrap
         Assert.Contains("call $builtin_sqrt", wat)

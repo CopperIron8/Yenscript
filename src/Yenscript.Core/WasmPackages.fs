@@ -232,11 +232,43 @@ module WasmPackages =
                             | _ -> None)
                         |> Map.ofList })
 
-    let loadSystem () =
+    /// Packages embedded in the compiler assembly. Their references never touch
+    /// the filesystem and cannot be replaced by host-supplied sources.
+    let builtinReferences = [ "system"; "math"; "json" ]
+
+    let isBuiltin reference =
+        List.contains reference builtinReferences
+
+    let loadBuiltin name =
+        if not (isBuiltin name) then
+            invalidArg "name" ("Unknown built-in package: " + name)
+
         use stream =
-            typeof<WasmPackage>.Assembly.GetManifestResourceStream("Yenscript.Core.Wasm.system.ysp")
+            typeof<WasmPackage>.Assembly.GetManifestResourceStream("Yenscript.Core.Wasm." + name + ".ysp")
             |> nonNull
 
         let bytes = Array.zeroCreate<byte> (int stream.Length)
         stream.ReadExactly bytes
         System.Text.Encoding.UTF8.GetString bytes |> parse
+
+    let loadSystem () = loadBuiltin "system"
+
+    let loadBuiltins () : Result<Map<string, WasmPackage>, Diagnostic list> =
+        let loaded = builtinReferences |> List.map (fun name -> name, loadBuiltin name)
+
+        let errors =
+            loaded
+            |> List.collect (function
+                | _, Result.Error e -> e
+                | _ -> [])
+
+        if not errors.IsEmpty then
+            Result.Error errors
+        else
+            Result.Ok(
+                loaded
+                |> List.choose (function
+                    | name, Result.Ok package -> Some(name, package)
+                    | _ -> None)
+                |> Map.ofList
+            )

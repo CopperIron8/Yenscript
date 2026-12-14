@@ -317,7 +317,8 @@ module WasmCompiler =
 
         if
             hostEntries
-            |> List.exists (fun (reference, signature) -> reference <> "system" && signature.Module = "__yenscript")
+            |> List.exists (fun (reference, signature) ->
+                not (WasmPackages.isBuiltin reference) && signature.Module = "__yenscript")
         then
             failure "E212" "Reserved runtime host module" position
         else
@@ -1278,20 +1279,27 @@ module WasmCompiler =
                 | Error e -> e
                 | _ -> [])
 
+        let overridden =
+            WasmPackages.builtinReferences
+            |> List.tryFind (fun name -> Map.containsKey name sources)
+
         if not errors.IsEmpty then
             Error errors
-        elif Map.containsKey "system" sources then
-            failure "E212" "The built-in system package cannot be replaced" { Line = 1; Column = 1 }
+        elif overridden.IsSome then
+            let name = overridden.Value
+            failure "E212" ("The built-in " + name + " package cannot be replaced") { Line = 1; Column = 1 }
         else
-            WasmPackages.loadSystem ()
-            |> Result.bind (fun system ->
+            WasmPackages.loadBuiltins ()
+            |> Result.bind (fun builtins ->
                 let packages =
-                    parsed
-                    |> List.choose (function
-                        | Ok p -> Some p
-                        | _ -> None)
-                    |> Map.ofList
-                    |> Map.add "system" system
+                    builtins
+                    |> Map.fold
+                        (fun acc reference package -> Map.add reference package acc)
+                        (parsed
+                         |> List.choose (function
+                             | Ok p -> Some p
+                             | _ -> None)
+                         |> Map.ofList)
 
                 let missing =
                     packages
@@ -1313,8 +1321,8 @@ module WasmCompiler =
                             @ (p.Objects |> Map.toList |> List.collect snd)
                             @ (p.Types |> Map.toList |> List.collect (fun (_, t) -> t.Methods @ t.Statics))
 
-                        reference <> "system"
-                        && (p.Name = "system"
+                        not (WasmPackages.isBuiltin reference)
+                        && (List.contains p.Name WasmPackages.builtinReferences
                             || (declarations |> List.exists (fun f -> f.Module = "__yenscript"))))
 
                 let rec cycle active reference =
@@ -1335,7 +1343,7 @@ module WasmCompiler =
                 match missing with
                 | Some message -> failure "E212" message { Line = 1; Column = 1 }
                 | None when reserved ->
-                    failure "E212" "Reserved system namespace cannot be overridden" { Line = 1; Column = 1 }
+                    failure "E212" "Reserved built-in namespace cannot be overridden" { Line = 1; Column = 1 }
                 | None when cyclic -> failure "E212" "Cyclic package dependencies" { Line = 1; Column = 1 }
                 | None when conflicts ->
                     failure "E212" "Conflicting package manifests with the same name" { Line = 1; Column = 1 }

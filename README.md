@@ -74,8 +74,11 @@ and metadata generation succeed. The three output files are not a single atomic 
 
 ## Packages
 
-`system` is embedded; `console` is an object in that package, not a separate package.
-Other `.ysp` files are loaded by the CLI or embedding application:
+`system`, `math`, and `json` are embedded packages. For example, `console` is an
+object in `system`, while `math` and `json` are separate packages
+(`using package math; from math import *;` and
+`using package json; from json import *;`). Other `.ysp` files are loaded by the CLI
+or embedding application:
 
 ```yenscript
 using package custom as c;

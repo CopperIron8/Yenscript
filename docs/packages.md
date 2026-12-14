@@ -2,8 +2,8 @@
 
 `.ysp` files are manifests, native host declarations, and optionally Yenscript
 function implementations compiled into the importing module. They are not executable
-plugins: only `system` is embedded, and other packages come from files or host-supplied
-text.
+plugins: `system`, `math`, and `json` are embedded, and other packages come from files
+or host-supplied text.
 
 ## Resolution
 
@@ -40,6 +40,28 @@ ranges or a package manager. A dependency is loaded for type checking/linking, n
 automatically wildcard-imported into source scope. Files sharing a manifest name
 must have identical declarations/version; conflicting definitions are rejected.
 
+## Embedded packages
+
+`system`, `math`, and `json` are built in. Their `.ysp` texts are embedded resources
+of the `Yenscript.Core` assembly (`Wasm/system.ysp`, `Wasm/math.ysp`,
+`Wasm/json.ysp`, with logical names `Yenscript.Core.Wasm.<name>.ysp`).
+`WasmPackages.loadBuiltin` reads one through `GetManifestResourceStream`,
+`WasmPackages.loadSystem` is the `system` shortcut, and `WasmPackages.loadBuiltins`
+returns all three. The published compiler embeds `Yenscript.Core` (and therefore
+these resources) inside `yenscriptc.exe` through Native AOT.
+
+The CLI resolver skips built-in references instead of looking for files, and the
+compiler core adds all three packages to its package map before validation. A
+host-supplied source map containing a `system`, `math`, or `json` key is rejected
+with `E212` ("The built-in ... package cannot be replaced"). User packages cannot
+declare one of those package names or use the reserved `__yenscript` host module.
+
+Built-in native declarations target either the host-facing `env` module (`console`)
+or the internal `__yenscript` module. The latter resolves to portable runtime
+functions emitted by the compiler (`WasmBuiltins.fs` and `WasmJson.fs`) and adds no
+external imports. Built-in packages are always present in the compiler's package
+map; other packages still require explicit `using package` declarations.
+
 ## Manifest and host declarations
 
 ```text
@@ -72,7 +94,7 @@ native function create(): Counter @host "host" "counter_create";
   reference. Table/native values are i32 references/handles. See [ABI](embedding.md).
 - Opaque type declarations may have empty bodies. User-defined classes or generic
   package types are not implemented. `table<T>` is a built-in type constructor.
-- `system` and module namespace `__yenscript` are reserved.
+- `system`, `math`, `json`, and module namespace `__yenscript` are reserved.
 
 At instantiation the embedder must provide the declared host imports, including
 imports of resolved dependencies even when not called by the entry function.
@@ -132,7 +154,7 @@ conversions.
 using package system;
 from system import *;
 fn main() {
-    console:print(strings:concat("answer=", convert:intToString(math:pow(2, 5))));
+    console:print(strings:concat("answer=", convert:intToString(42)));
     console:warning("warning");
     console:error("error message, not a trap");
 }
@@ -149,30 +171,6 @@ fn main() {
 These three functions are supplied by the host. Error logging does not abort the program.
 `console` is an object in `system`, not a standalone package.
 
-### math
-
-Integer methods execute in generated WASM:
-
-- `abs(value)` - absolute value; minimum signed i32 traps.
-- `min(a,b)`, `max(a,b)` - signed comparison.
-- `clamp(value,low,high)` - traps if low > high.
-- `pow(value,exponent)` - integer exponentiation; negative exponent traps;
-  overflow wraps as i32, and exponent zero returns 1.
-
-Float methods use core f32 instructions and keep their arguments/result as `float`:
-
-- `sqrt(value)`, `floor(value)`, `ceil(value)`, `trunc(value)`.
-- `round(value)` - nearest, ties to even (`f32.nearest`).
-- `fabs(value)` - float absolute value.
-- `fmin(a,b)`, `fmax(a,b)` - f32 min/max; NaN propagates.
-- `fclamp(value,low,high)` - traps if low > high.
-- `copysign(magnitude,sign)` - magnitude with the sign bit of `sign`.
-- `pi()`, `e()` - f32 approximations.
-
-Transcendental functions (`sin`, `cos`, `log`, `exp`, and float `pow`) are not
-provided: WASM has no core opcodes for them and they would require an explicit host
-or software implementation.
-
 ### strings
 
 - `byteLength(value: string): int` - UTF-8 byte length, not codepoint count.
@@ -188,15 +186,56 @@ or software implementation.
 - `floatToInt(value: float): int` - `i32.trunc_f32_s`; truncates toward zero and traps
   on NaN or values outside the int32 range.
 
-### json
+## Built-in math
 
-The system package declares an opaque `Json` handle type and a `json` object. Both
-are portable builtins implemented in the generated WASM runtime; they do not add host
-imports.
+```yenscript
+using package math;
+from math import *;
+
+fn main() {
+    var x: float = sqrt(9.0);
+    var n: int = clamp(99, 0, 10);
+    var p: int = math:pow(2, 5);
+}
+```
+
+Functions are top-level declarations in the `math` package. `from math import *;`
+makes them callable unqualified; `math:name(...)` calls them through the package alias.
+Integer functions execute in generated WASM:
+
+- `abs(value)` - absolute value; minimum signed i32 traps.
+- `min(a,b)`, `max(a,b)` - signed comparison.
+- `clamp(value,low,high)` - traps if low > high.
+- `pow(value,exponent)` - integer exponentiation; negative exponent traps;
+  overflow wraps as i32, and exponent zero returns 1.
+
+Float functions use core f32 instructions and keep their arguments/result as `float`:
+
+- `sqrt(value)`, `floor(value)`, `ceil(value)`, `trunc(value)`.
+- `round(value)` - nearest, ties to even (`f32.nearest`).
+- `fabs(value)` - float absolute value.
+- `fmin(a,b)`, `fmax(a,b)` - f32 min/max; NaN propagates.
+- `fclamp(value,low,high)` - traps if low > high.
+- `copysign(magnitude,sign)` - magnitude with the sign bit of `sign`.
+- `pi()`, `e()` - f32 approximations.
+
+Transcendental functions (`sin`, `cos`, `log`, `exp`, and float `pow`) are not
+provided: WASM has no core opcodes for them and they would require an explicit host
+or software implementation.
+
+## Built-in json
+
+The `json` package declares an opaque `Json` handle type and top-level functions for
+parsing, serializing, accessors, and construction. `from json import *;` imports the
+`Json` type and functions unqualified; `json:parse`, `json:stringify`, and the other
+qualified names remain available through the package alias. The implementation is a
+portable WASM runtime and adds no host imports.
 
 ```yenscript
 using package system;
+using package json;
 from system import *;
+from json import *;
 
 fn main() {
     var doc: Json = json:parse("{\"name\":\"Yen\",\"values\":[1,2.5,true,null]}");
@@ -249,7 +288,7 @@ exponents). `set` and `push` ignore a null value handle; create JSON null explic
 with `json:newNull()`. There is no delete operation, pretty-printer, or arbitrary
 precision number support.
 
-### table<T>
+## table<T>
 
 A built-in constructor, not an external generic package declaration.
 
@@ -262,6 +301,6 @@ or keyed-table API is claimed.
 
 ## Extending the host
 
-The standard package intentionally has no filesystem, network, process, clock,
+The built-in packages intentionally provide no filesystem, network, process, clock,
 or random capability. Declare such APIs in an external `.ysp` and link them in
 an embedding application. A package file alone does not implement its functions.

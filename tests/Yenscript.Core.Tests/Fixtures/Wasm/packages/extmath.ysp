@@ -1,4 +1,4 @@
-package math;
+package extmath;
 version "1.0.0";
 requires "base.ysp" version "1.0.0";
 

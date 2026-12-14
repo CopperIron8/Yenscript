@@ -238,6 +238,11 @@ Both return `Result<string, Diagnostic list>` containing WAT, not a pretend bina
 The host resolves dependency files, supplies package text keyed by exact reference,
 invokes WABT, and instantiates WASM with a runtime of its choice.
 `WasmPackages.parse` exposes the manifest parser without file I/O.
+`WasmPackages.loadBuiltin`/`loadBuiltins` read the embedded `system`, `math`, and
+`json` package texts from `Yenscript.Core` resources; the compiler core adds those
+packages automatically and rejects host-supplied sources using the same references
+with `E212`. A Native AOT publication carries the resources inside the compiler
+executable.
 No new runtime NuGet dependency is forced on embedding applications.
 
 ## Rust / Wasmtime example

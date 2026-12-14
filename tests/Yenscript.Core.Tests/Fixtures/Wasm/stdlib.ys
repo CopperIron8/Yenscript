@@ -1,5 +1,7 @@
 using package system;
 from system import *;
+using package math;
+from math import *;
 fn main() {
     var value: int = math:pow(2, 5);
     if (value == 32 && math:abs(-3) == 3 && math:min(4, 8) == 4 && math:max(4, 8) == 8 && math:clamp(99, 0, 10) == 10) {

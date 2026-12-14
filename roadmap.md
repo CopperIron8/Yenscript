@@ -25,7 +25,8 @@ Checkboxes describe development capabilities, not published release availability
 - [x] Language/package/embedding documentation and new CLI examples.
 - [x] Yenscript function bodies inside `.ysp` packages, compiled into the importing module.
 - [x] Built-in `math` float helpers on core f32 ops and a portable `json` runtime
-      (parse/stringify/accessors/builders) in the generated WASM runtime.
+      (parse/stringify/accessors/builders), shipped as separate embedded `.ysp`
+      packages (`using package math;` and `using package json;`).
 
 ## M1 - ordered milestones
 

@@ -1,5 +1,7 @@
 using package system;
 from system import *;
+using package json;
+from json import *;
 
 fn main() {
     var doc: Json = json:parse("{\"name\":\"Yen\",\"values\":[1,2.5,true,null],\"nested\":{\"ok\":false}}");

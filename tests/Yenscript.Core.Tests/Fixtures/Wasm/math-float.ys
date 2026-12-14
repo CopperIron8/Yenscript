@@ -1,5 +1,7 @@
 using package system;
 from system import *;
+using package math;
+from math import *;
 
 fn main() {
     if (math:sqrt(9.0) == 3.0) { console:print("sqrt"); }
