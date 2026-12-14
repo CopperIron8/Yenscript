@@ -30,7 +30,7 @@ native function create(): Counter @host "host" "counter_create";
     [<Theory>]
     [<InlineData("fn main() { var x: int = true; }", "E105", "Expected int, got bool")>]
     [<InlineData("fn main() { var s: string = null; }", "E105", "Expected string, got null")>]
-    [<InlineData("fn main() { var x: int = -(true); }", "E105", "Expected int, got bool")>]
+    [<InlineData("fn main() { var x: int = -(true); }", "E105", "Expected int or float, got bool")>]
     [<InlineData("fn f(x: int) {} fn main() { f(true); }", "E105", "Expected int, got bool")>]
     [<InlineData("fn main() { var a: table<int> = {1,true}; }", "E107", "Table elements must have compatible types")>]
     [<InlineData("fn main() { var a: table<void>; }", "E104", "table<void> is invalid")>]
@@ -87,3 +87,11 @@ native function create(): Counter @host "host" "counter_create";
         match WasmCompiler.compileWithPackages packages source with
         | Ok _ -> ()
         | Error diagnostics -> failwithf "%A" diagnostics
+
+    [<Theory>]
+    [<InlineData("fn main() { var x: float = 1; }", "E105", "Expected float, got int")>]
+    [<InlineData("fn main() { var x: int = 1.5; }", "E105", "Expected int, got float")>]
+    [<InlineData("fn main() { var x: float = 1.0 % 2.0; }", "E105", "Remainder requires int operands")>]
+    [<InlineData("fn main() { var x: float = -true; }", "E105", "Expected int or float, got bool")>]
+    let ``float diagnostics keep their exact text`` source code message =
+        expectDiagnostic Map.empty source code message

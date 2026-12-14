@@ -26,4 +26,6 @@ native object strings {
 native object convert {
     method intToString(value: int): string @host "__yenscript" "int_to_string";
     method boolToString(value: bool): string @host "__yenscript" "bool_to_string";
+    method intToFloat(value: int): float @host "__yenscript" "int_to_float";
+    method floatToInt(value: float): int @host "__yenscript" "float_to_int";
 }

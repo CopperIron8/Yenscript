@@ -54,6 +54,7 @@ Paths are resolved by the CLI or embedding host, never by the pure compiler core
 | Type | Representation | Default |
 | --- | --- | --- |
 | int | signed i32 | 0 |
+| float | IEEE-754 f32 | 0.0 |
 | bool | i32, canonical 0/1 inside generated code | false |
 | string | immutable UTF-8 descriptor reference | empty string |
 | void | no value | invalid for locals/parameters/table elements |
@@ -72,17 +73,20 @@ fn main() {
 
 Type annotations are mandatory; `var n = 2;` is invalid. `null` is accepted only
 for tables and opaque native types, not int/bool/string/enums. There are no implicit
-numeric/string conversions. Package types must be qualified or wildcard-imported.
-Handles of different native types and distinct enum types are not interchangeable.
+numeric/string conversions. `1` is an int literal; a decimal point or exponent makes
+a float literal (`1.5`, `2e-3`, `-2.5`). Package types must be qualified or
+wildcard-imported. Handles of different native types and distinct enum types are not
+interchangeable.
 
-## M1.0 implementation boundary
+## Floats (M1.1)
 
-The backend now uses typed machine IR (`ValType.I32` / `ValType.F32`) instead of
-string opcodes and untyped local/function indices. This is an internal refactor:
-all currently accepted source values still lower to i32 slots or references.
-`float`, floating-point literals, and numeric conversions remain unsupported until
-M1.1. No new source syntax, implicit conversion, runtime behavior, or layout is
-introduced by the presence of F32 in IR.
+Source `float` is IEEE-754 f32. `+`, `-`, `*`, `/`, `==`, `!=`, `<`, `>`, `<=`, `>=`
+and unary `-` operate homogeneously on floats; `%` is int-only. Float division by
+zero yields infinity or NaN instead of trapping, and NaN compares unequal to
+everything including itself. Explicit conversions come from the `system` package:
+`convert:intToFloat(int)` and `convert:floatToInt(float)`; the latter truncates toward
+zero and traps on NaN or values outside the i32 range. There are no implicit numeric
+conversions.
 
 ## Operators
 
@@ -99,9 +103,11 @@ Precedence, from low to high:
 
 Parentheses group expressions. `&&` and `||` require bool and short-circuit:
 `false && (1 / 0 == 0)` does not divide at runtime.
-Arithmetic operates on int; ordering comparisons require int.
-Int addition/subtraction/multiplication wrap as i32. Division by zero and signed
-division overflow trap. `math:abs(-2147483648)` traps rather than silently lying.
+Arithmetic and ordering comparisons operate on int or float with both operands of the
+same type; mixing int and float is a type error. Int addition/subtraction/multiplication
+wrap as i32; int division by zero and signed division overflow trap. Float operations
+are IEEE-754: division by zero yields infinity or NaN, and NaN is unequal to itself.
+`%` is int-only. `math:abs(-2147483648)` traps rather than silently lying.
 String equality (`==`, `!=`) compares UTF-8 bytes and is implemented (same semantics
 as `strings:equals`). String ordering and arithmetic are not implemented, and tables
 have no structural equality. Use `strings:concat` for concatenation. Enum/handle
@@ -247,7 +253,7 @@ diagnostic is present.
 
 ## Deliberate limits
 
-No floats, classes, user-defined generics, named imports, string interpolation,
+No classes, user-defined generics, named imports, string interpolation,
 exception syntax, WASI, direct pointer operations, or async functions.
 No filesystem/network access is provided by the built-in system package.
 

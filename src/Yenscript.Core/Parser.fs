@@ -63,6 +63,51 @@ module Parser =
     let private arguments =
         nested (between (symbol "(") (symbol ")") (sepBy expression (symbol ",")))
 
+    let private floatLiteral: Parser<single, ParserState> =
+        let sign = opt (pchar '-')
+        let digits = many1Satisfy System.Char.IsDigit
+        let fraction = opt (pchar '.' >>. digits)
+        let exponent = opt ((anyOf "eE") >>. opt (anyOf "+-") .>>. digits)
+
+        lexeme (
+            attempt (
+                pipe4 sign digits fraction exponent (fun signPrefix whole frac expo ->
+                    let signText =
+                        match signPrefix with
+                        | Some _ -> "-"
+                        | None -> ""
+
+                    let fractionText =
+                        match frac with
+                        | Some value -> "." + value
+                        | None -> ""
+
+                    let exponentText =
+                        match expo with
+                        | Some(sign, value) ->
+                            "e"
+                            + (match sign with
+                               | Some character -> string character
+                               | None -> "")
+                            + value
+                        | None -> ""
+
+                    (signText + whole + fractionText + exponentText), (frac.IsSome || expo.IsSome))
+                >>= fun (text, isFloat) ->
+                    if isFloat then
+                        preturn (
+                            System.Single.Parse(
+                                text,
+                                System.Globalization.NumberStyles.Float,
+                                System.Globalization.CultureInfo.InvariantCulture
+                            )
+                        )
+                    else
+                        fail "not a float literal"
+            )
+            .>> notFollowedBy (satisfy (fun c -> System.Char.IsLetterOrDigit c || c = '_'))
+        )
+
     let private atom =
         choice
             [ nested (between (symbol "(") (symbol ")") expression)
@@ -70,6 +115,7 @@ module Parser =
               locatedExpr (keyword "true" >>% Boolean true)
               locatedExpr (keyword "false" >>% Boolean false)
               locatedExpr (keyword "null" >>% Null)
+              locatedExpr (floatLiteral |>> ExprKind.Float)
               locatedExpr (lexeme pint32 |>> Integer)
               locatedExpr (
                   nested (between (symbol "{") (symbol "}") (sepBy expression (symbol ",")))

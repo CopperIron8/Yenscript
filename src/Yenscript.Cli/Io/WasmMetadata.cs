@@ -132,15 +132,24 @@ public static class WasmMetadata
                             case 0x22:
                             case 0x23:
                             case 0x24: Uleb(); break;
-                            case 0x28: case 0x2d: case 0x36: case 0x3a: Uleb(); Uleb(); break;
+                            case >= 0x28 and <= 0x3e: Uleb(); Uleb(); break;
                             case 0xfc:
                                 if (Uleb() != 10) throw new IOException("Unsupported bulk-memory instruction");
                                 Uleb(); Uleb(); break;
                             case 0x3f: case 0x40: Uleb(); break;
                             case 0x41: SkipLeb(); break;
-                            case 0x00: case 0x01: case 0x05: case 0x0b: case 0x0f: case 0x1a: break;
+                            case 0x42: SkipLeb(); break;
+                            case 0x43:
+                                cursor = checked(cursor + 4);
+                                if (cursor > bodyEnd) throw new IOException("Truncated f32 constant");
+                                break;
+                            case 0x44:
+                                cursor = checked(cursor + 8);
+                                if (cursor > bodyEnd) throw new IOException("Truncated f64 constant");
+                                break;
+                            case 0x00: case 0x01: case 0x05: case 0x0b: case 0x0f: case 0x1a: case 0x1b: break;
                             default:
-                                if (opcode is < 0x45 or > 0x78)
+                                if (opcode is < 0x45 or > 0xc4)
                                     throw new IOException($"Unsupported instruction 0x{opcode:x2} in metadata reader");
                                 break;
                         }

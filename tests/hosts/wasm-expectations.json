@@ -1,5 +1,5 @@
 {
-  "traps": ["bounds", "null", "trap"],
+  "traps": ["bounds", "null", "trap", "float-trap"],
   "outputs": {
     "control": [
       ["print", "precedence-ok"],
@@ -22,6 +22,7 @@
     "tables": [["print", "tables-ok"]],
     "strings-eq": [["print", "equal"], ["print", "different"], ["print", "method"], ["print", "length"]],
     "control-flow": [["print", "8"], ["print", "7"], ["print", "23"], ["print", "2"], ["print", "1"], ["print", "-1"], ["print", "unreachable"]],
+    "floats": [["print", "add"], ["print", "mul"], ["print", "div"], ["print", "nan-ne"], ["print", "nan-eq-false"], ["print", "inf"], ["print", "table"], ["print", "trunc"], ["print", "conv"], ["print", "neg"], ["print", "cmp"]],
     "external": [
       ["print", "external-ok"],
       ["record", "host UTF-8: 世界"]

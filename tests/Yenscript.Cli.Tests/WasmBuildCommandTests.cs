@@ -87,6 +87,21 @@ public sealed class WasmBuildCommandTests
     }
 
     [Fact]
+    public void MetadataReadsF32Instructions()
+    {
+        // Minimal module whose only function body contains f32.const and drop.
+        byte[] binary =
+        [
+            0, 97, 115, 109, 1, 0, 0, 0,
+            1, 4, 1, 0x60, 0, 0,
+            3, 2, 1, 0,
+            10, 10, 1, 8, 0, 0x43, 0, 0, 0, 0, 0x1a, 0x0b
+        ];
+        using var metadata = JsonDocument.Parse(WasmMetadata.Create(binary, "", "main.ys", ""));
+        Assert.Equal(1, metadata.RootElement.GetProperty("version").GetInt32());
+    }
+
+    [Fact]
     public async Task BuildDoesNotOverwriteSourceWithWrongOutputExtension()
     {
         using var dir = new TestDirectory();

@@ -32,7 +32,7 @@ work, not a promise that unpublished changes are included in release binaries.
 - [x] M1.0: typed WASM IR (I32/F32 machine types, locals, function/host signatures,
       typed operations and emission). Pure refactor: existing WAT/WASM and source
       metadata are unchanged; source float support is not enabled.
-- [ ] M1.1: source float (f32), explicit conversions, homogeneous numeric operations,
+- [x] M1.1: source float (f32), explicit conversions, homogeneous numeric operations,
       IEEE division/NaN behavior, trapping truncation, and table<float> tests.
 - [x] M1.2: export fn, ABI-checked exported signatures and metadata export records.
 - [x] M1.3: break/continue with correct for-increment semantics, else-if desugaring,
@@ -46,10 +46,10 @@ work, not a promise that unpublished changes are included in release binaries.
 
 No version of this development line has been released yet. The
 [v0.1 checklist](docs/v0.1-checklist.md) lists the remaining release blockers;
-in short: M1.1 floats, M1.5 table resize, M1.6 const, M1.7 pow overflow, canonical
-package identity and dependency diagnostics, and release engineering. M1.2
-exports, M1.3 control flow, M1.4 string equality, and the default host Yenrun are
-complete.
+in short: M1.5 table resize, M1.6 const, M1.7 pow overflow, canonical
+package identity and dependency diagnostics, and release engineering. M1.1 floats,
+M1.2 exports, M1.3 control flow, M1.4 string equality, and the default host Yenrun
+are complete.
 
 ## M2 - after all of M1
 
@@ -82,7 +82,7 @@ weak references need separate design.
 
 ## Optional future language work
 
-- [ ] Floating-point values and explicit numeric conversions.
+- [x] Floating-point values and explicit numeric conversions (M1.1).
 - [ ] Named imports, generic package signatures and richer string operations.
 - [ ] Optional for-header clauses for `for`, with tested scope semantics.
 - [x] Separate library export declarations for directly callable user functions (`export fn`).

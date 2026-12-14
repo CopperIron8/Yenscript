@@ -6,6 +6,7 @@ namespace Yenscript.Core
 type Ty =
     | Int
     | Bool
+    | Float
     | String
     | Void
     | Table of element: Ty
@@ -22,6 +23,7 @@ module Ty =
         match ty with
         | Ty.Int -> "int"
         | Ty.Bool -> "bool"
+        | Ty.Float -> "float"
         | Ty.String -> "string"
         | Ty.Void -> "void"
         | Ty.Table element -> "table<" + format element + ">"

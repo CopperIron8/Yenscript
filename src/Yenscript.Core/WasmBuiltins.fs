@@ -91,4 +91,8 @@ module WasmBuiltins =
       (i32.store8 offset=12 (local.get $s) (i32.const 101))
       (i32.store offset=4 (local.get $s) (i32.const 5))))
     (local.get $s))
+  (func $builtin_int_to_float (param $value i32) (result f32)
+    (f32.convert_i32_s (local.get $value)))
+  (func $builtin_float_to_int (param $value f32) (result i32)
+    (i32.trunc_f32_s (local.get $value)))
 """

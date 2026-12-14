@@ -209,3 +209,50 @@ module WasmCompilerTests =
         match WasmCompiler.compile source with
         | Error [ d ] -> Assert.Equal(code, d.Code)
         | other -> failwithf "%A" other
+
+    [<Fact>]
+    let ``float arithmetic lowers to f32 instructions`` () =
+        let source =
+            "fn main() { var x: float = 1.5; var y: float = x * 2.0 + 1.0; var less: bool = y < 4.0; var neg: float = -y; }"
+
+        match WasmCompiler.compile source with
+        | Ok wat ->
+            Assert.Contains("f32.mul", wat)
+            Assert.Contains("f32.add", wat)
+            Assert.Contains("f32.lt", wat)
+            Assert.Contains("f32.neg", wat)
+        | Error errors -> failwithf "%A" errors
+
+    [<Fact>]
+    let ``float functions and table<float> use f32 machine types`` () =
+        let source =
+            "fn twice(value: float): float { return value * 2.0; } fn main() { var x: float = twice(1.25); var values: table<float> = {x, 2.0}; values:Set(1, 3.5); }"
+
+        match WasmCompiler.compile source with
+        | Ok wat ->
+            Assert.Contains("(param f32)", wat)
+            Assert.Contains("(result f32)", wat)
+            Assert.Contains("f32.store offset=8", wat)
+        | Error errors -> failwithf "%A" errors
+
+    [<Fact>]
+    let ``float conversions compile through the system package`` () =
+        let source =
+            "using package system; from system import *; fn main() { var i: int = convert:floatToInt(1.75); var f: float = convert:intToFloat(i); }"
+
+        match WasmCompiler.compile source with
+        | Ok wat ->
+            Assert.Contains("f32.convert_i32_s", wat)
+            Assert.Contains("i32.trunc_f32_s", wat)
+        | Error errors -> failwithf "%A" errors
+
+    [<Theory>]
+    [<InlineData("fn main() { var x: float = 1 + 2.0; }", "E105")>]
+    [<InlineData("fn main() { var x: int = 1.5; }", "E105")>]
+    [<InlineData("fn main() { var x: float = 1.0 % 2.0; }", "E105")>]
+    [<InlineData("fn main() { var x: float = -true; }", "E105")>]
+    [<InlineData("fn main() { var x: float = null; }", "E105")>]
+    let ``float type errors are diagnosed`` source code =
+        match WasmCompiler.compile source with
+        | Error [ d ] -> Assert.Equal(code, d.Code)
+        | other -> failwithf "%A" other

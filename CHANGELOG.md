@@ -75,6 +75,11 @@ compiler; see [roadmap.md](roadmap.md).
   Yenrun, executes the console-compatible fixtures, and packs and runs a module.
 - `docs/v0.1-checklist.md` lists the remaining release blockers; the roadmap links it
   from a "Towards v0.1" section.
+- M1.1 floats: source `float` (IEEE-754 f32) values, float literals, homogeneous
+  `+`/`-`/`*`/`/`/comparisons and unary minus, infinity/NaN semantics, `table<float>`,
+  and explicit `convert:intToFloat`/`convert:floatToInt` (trapping truncation).
+  The metadata reader accepts f32 constants, loads/stores, arithmetic, and numeric
+  conversions. New `floats` and `float-trap` fixtures.
 - M1.3 control flow: `break`/`continue` (a `for` loop runs its increment after a
   `continue`), `else if`, `int` compound assignment (`+=`, `-=`, `*=`, `/=`, `%=`),
   statement-level `++`/`--`, and bare `return;` in void functions. New `ForBlock`,

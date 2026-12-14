@@ -41,7 +41,7 @@ module WasmIrTests =
             | NewTable(temp, elementType, _) ->
                 Assert.Equal(ValType.I32, temp.Type)
                 Assert.Equal(locals.[temp.Index], temp.Type)
-                Assert.Equal(ValType.I32, elementType)
+                Assert.True(elementType = ValType.I32 || elementType = ValType.F32)
             | FunctionCall target ->
                 let called = ir.Functions |> List.find (fun f -> f.Index = target.Index)
                 Assert.Equal(called.Signature, target.Signature)
@@ -55,8 +55,8 @@ module WasmIrTests =
             | Drop typ
             | TableGet typ
             | TableSet typ
-            | IfValue(typ, _, _) -> Assert.Equal(ValType.I32, typ)
-            | Constant value -> Assert.Equal(ValType.I32, value.Type)
+            | IfValue(typ, _, _) -> Assert.True(typ = ValType.I32 || typ = ValType.F32)
+            | Constant value -> Assert.True(value.Type = ValType.I32 || value.Type = ValType.F32)
             | SourcePoint _
             | StringEqual
             | IfBlock _
@@ -83,15 +83,17 @@ module WasmIrTests =
     [<InlineData("control-flow")>]
     [<InlineData("functions")>]
     [<InlineData("strings")>]
+    [<InlineData("strings-eq")>]
+    [<InlineData("floats")>]
     [<InlineData("tables")>]
     [<InlineData("stdlib")>]
     [<InlineData("trap")>]
     [<InlineData("bounds")>]
+    [<InlineData("float-trap")>]
     [<InlineData("null")>]
     [<InlineData("external")>]
     [<InlineData("objects")>]
     [<InlineData("exports")>]
-    [<InlineData("strings-eq")>]
     let ``lowering produces typed signatures locals calls and stable marker counts`` name =
         let source =
             File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Wasm", name + ".ys"))
@@ -215,7 +217,7 @@ module WasmIrTests =
             Assert.Contains("(param " + (if typ = ValType.I32 then "i32" else "f32") + ")", wat)
 
     [<Fact>]
-    let ``f32 exists in IR without exposing a source float type`` () =
+    let ``f32 exists in IR and source float lowers to it`` () =
         let local = { Index = 0; Type = ValType.F32 }
 
         let wat =
@@ -235,8 +237,8 @@ module WasmIrTests =
         Assert.Contains("f32.neg", wat)
 
         match WasmCompiler.compile "fn main() { var x: float; }" with
-        | Error [ d ] -> Assert.Equal("E102", d.Code)
-        | _ -> failwith "M1.0 must not add source float support"
+        | Ok wat -> Assert.Contains("(local f32)", wat)
+        | Error diagnostics -> failwithf "%A" diagnostics
 
     [<Theory>]
     [<InlineData("i32")>]

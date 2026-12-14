@@ -64,3 +64,17 @@ module ParserTests =
         match Parser.parse (sprintf "var x: int = %d;" n) with
         | Ok { Members = [ Statement { Kind = Variable(_, _, Some { Kind = Integer actual }) } ] } -> actual = n
         | _ -> false
+
+    [<Theory>]
+    [<InlineData("fn main() { var x: float = 1.5; var y: float = 2e-3; var z: float = -2.5; }")>]
+    [<InlineData("export fn twice(value: float): float { return value * 2.0; } fn main() {}")>]
+    let ``float literals and types parse`` source =
+        Assert.True(Parser.parse source |> Result.isOk)
+
+    [<Theory>]
+    [<InlineData("fn main() { var x: float = 1.; }")>]
+    [<InlineData("fn main() { var x: float = 1.5f; }")>]
+    let ``invalid float literals are rejected`` source =
+        match Parser.parse source with
+        | Error [ d ] -> Assert.Equal("E020", d.Code)
+        | _ -> failwith "Expected a syntax error"

@@ -76,17 +76,17 @@ At instantiation the embedder must provide the declared host imports, including
 imports of resolved dependencies even when not called by the entry function.
 Do not declare operating-system capabilities unless the host intends to grant them.
 
-## Machine signatures (M1.0)
+## Machine signatures
 
-Native declarations are resolved to typed internal and external `FuncSig` values.
-An internal string argument is still one i32 descriptor reference; its external
-host import still receives two i32 values (ptr/len). Native handles, enums, tables,
-int and bool keep their existing i32 representation. Explicit string-parameter
-metadata preserves this adaptation without storing source-type strings in WASM IR.
+Native declarations are resolved to typed internal and external `FuncSig` values:
+`float` is f32; int/bool/enums/handles/tables are i32. An internal string argument is
+still one i32 descriptor reference; its external host import still receives two i32
+values (ptr/len). Explicit string-parameter metadata preserves this adaptation without
+storing source-type strings in WASM IR.
 
-This refactor changes neither package grammar nor ABI. `float` is not yet a valid
-`.ysp` type, package versions still match exactly, and system API signatures are
-unchanged. F32 machine IR is preparation for M1.1, not an implicit conversion.
+`float` is a valid `.ysp` type and maps to `f32` in both internal and external host
+signatures. Package versions still match exactly, and there are no implicit numeric
+conversions.
 
 ## Built-in system
 
@@ -132,6 +132,9 @@ All methods take and return int and execute in generated WASM.
 
 - `intToString(value: int): string` - signed decimal, including -2147483648.
 - `boolToString(value: bool): string` - `"true"` or `"false"`.
+- `intToFloat(value: int): float` - `f32.convert_i32_s`; may round for large ints.
+- `floatToInt(value: float): int` - `i32.trunc_f32_s`; truncates toward zero and traps
+  on NaN or values outside the int32 range.
 
 ### table<T>
 

@@ -26,8 +26,11 @@ module WasmCompiler =
 
     let private i32 value = Constant(WasmConstant.I32 value)
 
-    // Source reference/handle values remain i32. float is not a source type in M1.0.
-    let private storageType (_: Ty) = ValType.I32
+    // Source reference/handle values are i32; float values are IEEE f32.
+    let private storageType (ty: Ty) =
+        match ty with
+        | Ty.Float -> ValType.F32
+        | _ -> ValType.I32
 
     let private format = Ty.format
     let private compatible = Ty.compatible
@@ -82,10 +85,11 @@ module WasmCompiler =
                 abort "E104" "table<void> is invalid" pos
 
             Ty.Table t
-        | NamedType [ t ] when List.contains t [ "int"; "bool"; "string"; "void" ] ->
+        | NamedType [ t ] when List.contains t [ "int"; "bool"; "float"; "string"; "void" ] ->
             match t with
             | "int" -> Ty.Int
             | "bool" -> Ty.Bool
+            | "float" -> Ty.Float
             | "string" -> Ty.String
             | _ -> Ty.Void
         | NamedType [ name ] ->
@@ -572,6 +576,7 @@ module WasmCompiler =
                     | Some(index, _, ret) -> ret, value @ [ HostFunctionCall index ]
                     | _ -> abort "E106" ("Unknown property: " + name) expr.Span.Start
                 | Integer n -> Ty.Int, [ i32 n ]
+                | Float value -> Ty.Float, [ Constant(WasmConstant.F32 value) ]
                 | Boolean b -> Ty.Bool, [ i32 (if b then 1 else 0) ]
                 | Call({ Kind = Name name }, args) ->
                     if Map.containsKey name locals then
@@ -698,8 +703,11 @@ module WasmCompiler =
                     | None -> abort "E100" ("Unknown variable '" + n + "'") expr.Span.Start
                 | Unary("-", operand) ->
                     let t, code = expression locals operand
-                    require Ty.Int t
-                    Ty.Int, i32 0 :: code @ [ Numeric(ValType.I32, NumericOp.Subtract) ]
+
+                    match t with
+                    | Ty.Int -> Ty.Int, i32 0 :: code @ [ Numeric(ValType.I32, NumericOp.Subtract) ]
+                    | Ty.Float -> Ty.Float, code @ [ Numeric(ValType.F32, NumericOp.Negate) ]
+                    | _ -> abort "E105" ("Expected int or float, got " + format t) expr.Span.Start
                 | Unary("!", operand) ->
                     let t, code = expression locals operand
                     require Ty.Bool t
@@ -734,37 +742,29 @@ module WasmCompiler =
                             abort "E105" "This operator requires numeric or boolean operands" expr.Span.Start
                         | _ -> ()
 
+                        let requireNumeric (result: Ty) (instruction: NumericOp) =
+                            match lt with
+                            | Ty.Int
+                            | Ty.Float -> result, instruction
+                            | _ -> abort "E105" "Operator requires int or float operands" expr.Span.Start
+
                         let resultType, instruction =
                             match op with
-                            | "+" ->
-                                require Ty.Int lt
-                                Ty.Int, NumericOp.Add
-                            | "-" ->
-                                require Ty.Int lt
-                                Ty.Int, NumericOp.Subtract
-                            | "*" ->
-                                require Ty.Int lt
-                                Ty.Int, NumericOp.Multiply
-                            | "/" ->
-                                require Ty.Int lt
-                                Ty.Int, NumericOp.Divide
+                            | "+" -> requireNumeric lt NumericOp.Add
+                            | "-" -> requireNumeric lt NumericOp.Subtract
+                            | "*" -> requireNumeric lt NumericOp.Multiply
+                            | "/" -> requireNumeric lt NumericOp.Divide
                             | "%" ->
-                                require Ty.Int lt
-                                Ty.Int, NumericOp.Remainder
+                                if lt = Ty.Int then
+                                    Ty.Int, NumericOp.Remainder
+                                else
+                                    abort "E105" "Remainder requires int operands" expr.Span.Start
                             | "==" -> Ty.Bool, NumericOp.Equal
                             | "!=" -> Ty.Bool, NumericOp.NotEqual
-                            | "<" ->
-                                require Ty.Int lt
-                                Ty.Bool, NumericOp.LessThan
-                            | ">" ->
-                                require Ty.Int lt
-                                Ty.Bool, NumericOp.GreaterThan
-                            | "<=" ->
-                                require Ty.Int lt
-                                Ty.Bool, NumericOp.LessOrEqual
-                            | ">=" ->
-                                require Ty.Int lt
-                                Ty.Bool, NumericOp.GreaterOrEqual
+                            | "<" -> requireNumeric Ty.Bool NumericOp.LessThan
+                            | ">" -> requireNumeric Ty.Bool NumericOp.GreaterThan
+                            | "<=" -> requireNumeric Ty.Bool NumericOp.LessOrEqual
+                            | ">=" -> requireNumeric Ty.Bool NumericOp.GreaterOrEqual
                             | _ ->
                                 abort "E204" "This operator is not implemented by the WASM backend yet" expr.Span.Start
 
@@ -891,6 +891,7 @@ module WasmCompiler =
                         match initial with
                         | Some e -> expression locals e
                         | None when t = Ty.String -> t, [ i32 (stringLiteral "") ]
+                        | None when t = Ty.Float -> t, [ Constant(WasmConstant.F32 0.0f) ]
                         | None -> t, [ i32 0 ]
 
                     if not (compatible t actual) then

@@ -11,6 +11,7 @@ type Expr = { Kind: ExprKind; Span: SourceSpan }
 
 and ExprKind =
     | Integer of int
+    | Float of single
     | Text of string
     | Boolean of bool
     | Null

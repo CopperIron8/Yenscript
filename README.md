@@ -154,9 +154,9 @@ The public API returns WAT text, not binary WASM disguised as a string.
 
 Unit tests cover parsing, type checking, IR/emission, manifests, resolution, and metadata.
 End-to-end fixtures are assembled by real WABT and executed by Wasmtime with bounded fuel:
-conditions/loops, short-circuiting, recursion, strings, tables, native objects, external
-packages, the standard library, source-mapped traps, and host-callable exports. The same
-modules are executed under Node/V8 (no fuel accounting) as a second-engine check. CI
+conditions/loops, short-circuiting, recursion, strings, tables, floats, native objects,
+external packages, the standard library, source-mapped traps, and host-callable exports.
+The same modules are executed under Node/V8 (no fuel accounting) as a second-engine check. CI
 also builds the default host Yenrun and runs the console-compatible fixtures and a
 packed executable with it.
 
@@ -169,7 +169,7 @@ bash scripts/publish.sh linux-x64 # Linux with clang and zlib1g-dev
 ```
 
 The compiler is published with Native AOT for Windows/Linux x64. WABT is not embedded
-in that executable. The WASM backend uses i32, UTF-8, and linear memory; automatic
+in that executable. The WASM backend uses i32, f32, UTF-8, and linear memory; automatic
 garbage collection of unreachable strings/tables is not implemented. Detailed limitations
 are documented in the ABI reference. This backend is incompatible with earlier versions.
 

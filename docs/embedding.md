@@ -26,11 +26,13 @@ Portable system math/string/conversion routines do not import host functions.
 
 ## Value layout
 
-All scalar slots and references are i32, stored little-endian.
+All scalar slots and references are i32 except float, which is IEEE-754 f32; stored
+little-endian.
 
 | Value | ABI |
 | --- | --- |
 | int | signed i32 |
+| float | IEEE-754 f32 |
 | bool | i32 0/1; the host must return canonical values |
 | string inside generated code | pointer to an eight-byte descriptor |
 | string argument to external host | two arguments: payload ptr, byte length |
@@ -185,7 +187,7 @@ expression-level. Internal helper frames have no source location: walk caller fr
 until a mapped instruction is found. Source paths are local paths; do not publish
 metadata containing private paths without considering disclosure.
 
-## Typed compiler IR (M1.0)
+## Typed compiler IR
 
 `ValType` distinguishes I32 and F32 machine values. `WasmLocal` stores index and
 type; `FuncSig` stores parameter/result types; function and host calls carry their
@@ -195,8 +197,10 @@ The emitter selects opcodes from those types rather than accepting raw opcode te
 
 `WasmCompiler.lower` and `lowerWithPackages` return typed `WasmModule` values
 without invoking WABT or accessing files. Existing compile APIs still return WAT.
-The source frontend currently produces only I32 storage; source float support is
-not part of M1.0. Helper/runtime WAT remains unchanged.
+Source `float` values lower to F32 storage; strings, tables, native handles, enums,
+and bools remain i32 references/values. The metadata reader recognizes the f32
+instructions the emitter can produce (`f32.const`, loads/stores, comparisons,
+arithmetic, and numeric conversions).
 
 ABI and metadata **remain version 1**: no string/table/allocation layout changes,
 no new exports, imports, WASI or start-section behavior. The refactor's fixture
