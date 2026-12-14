@@ -1,5 +1,7 @@
 using package system;
 from system import *;
+using package math;
+from math import *;
 
 fn factorial(n: int): int {
     if (n <= 1) { return 1; }

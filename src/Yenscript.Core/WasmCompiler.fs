@@ -461,12 +461,14 @@ module WasmCompiler =
                         |> List.map (fun diagnostic ->
                             { diagnostic with
                                 Message =
-                                    sprintf
-                                        "Package %s (%d:%d): %s"
-                                        reference
-                                        diagnostic.Position.Line
-                                        diagnostic.Position.Column
-                                        diagnostic.Message
+                                    "Package "
+                                    + reference
+                                    + " ("
+                                    + string diagnostic.Position.Line
+                                    + ":"
+                                    + string diagnostic.Position.Column
+                                    + "): "
+                                    + diagnostic.Message
                                 Position = { Line = 1; Column = 1 } })
 
                     Error diagnostics)
@@ -1164,12 +1166,14 @@ module WasmCompiler =
                         |> List.map (fun diagnostic ->
                             { diagnostic with
                                 Message =
-                                    sprintf
-                                        "Package %s (%d:%d): %s"
-                                        reference
-                                        diagnostic.Position.Line
-                                        diagnostic.Position.Column
-                                        diagnostic.Message
+                                    "Package "
+                                    + reference
+                                    + " ("
+                                    + string diagnostic.Position.Line
+                                    + ":"
+                                    + string diagnostic.Position.Column
+                                    + "): "
+                                    + diagnostic.Message
                                 Position = { Line = 1; Column = 1 } })
                     | None -> diagnostics
 
