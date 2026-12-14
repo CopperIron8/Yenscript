@@ -93,6 +93,8 @@ module WasmIrTests =
     [<InlineData("null")>]
     [<InlineData("external")>]
     [<InlineData("objects")>]
+    [<InlineData("math-float")>]
+    [<InlineData("json")>]
     [<InlineData("package-code")>]
     [<InlineData("exports")>]
     let ``lowering produces typed signatures locals calls and stable marker counts`` name =

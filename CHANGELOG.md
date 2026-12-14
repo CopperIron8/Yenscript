@@ -82,6 +82,12 @@ compiler; see [roadmap.md](roadmap.md).
   wildcard imports. `export fn` is rejected in packages, package functions share the
   package namespace, and their diagnostics name the package and package position.
   New `package-code` fixture.
+- Built-in libraries: `math` gained float helpers on core f32 ops (`sqrt`, `floor`,
+  `ceil`, `trunc`, `round` ties-to-even, `fabs`, `fmin`, `fmax`, `fclamp`,
+  `copysign`, `pi`, `e`). The system package now declares `Json` and `json`: portable
+  WASM JSON parser/stringifier with ordered objects, raw number-token round-tripping,
+  UTF-8 escapes including surrogate pairs, accessors/type tests, and builders.
+  New `math-float` and `json` fixtures.
 - M1.1 floats: source `float` (IEEE-754 f32) values, float literals, homogeneous
   `+`/`-`/`*`/`/`/comparisons and unary minus, infinity/NaN semantics, `table<float>`,
   and explicit `convert:intToFloat`/`convert:floatToInt` (trapping truncation).

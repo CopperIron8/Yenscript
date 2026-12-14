@@ -15,6 +15,18 @@ native object math {
     method max(a: int, b: int): int @host "__yenscript" "max";
     method clamp(value: int, low: int, high: int): int @host "__yenscript" "clamp";
     method pow(value: int, exponent: int): int @host "__yenscript" "pow";
+    method sqrt(value: float): float @host "__yenscript" "sqrt";
+    method floor(value: float): float @host "__yenscript" "floor";
+    method ceil(value: float): float @host "__yenscript" "ceil";
+    method trunc(value: float): float @host "__yenscript" "trunc";
+    method round(value: float): float @host "__yenscript" "round";
+    method fabs(value: float): float @host "__yenscript" "fabs";
+    method fmin(a: float, b: float): float @host "__yenscript" "fmin";
+    method fmax(a: float, b: float): float @host "__yenscript" "fmax";
+    method fclamp(value: float, low: float, high: float): float @host "__yenscript" "fclamp";
+    method copysign(magnitude: float, sign: float): float @host "__yenscript" "copysign";
+    method pi(): float @host "__yenscript" "pi";
+    method e(): float @host "__yenscript" "e";
 }
 
 native object strings {
@@ -28,4 +40,36 @@ native object convert {
     method boolToString(value: bool): string @host "__yenscript" "bool_to_string";
     method intToFloat(value: int): float @host "__yenscript" "int_to_float";
     method floatToInt(value: float): int @host "__yenscript" "float_to_int";
+}
+
+native type Json {
+    property Length: int @get "__yenscript" "json_length";
+    method Kind(): int @host "__yenscript" "json_kind";
+    method Get(key: string): Json @host "__yenscript" "json_get";
+    method At(index: int): Json @host "__yenscript" "json_at";
+    method Key(index: int): string @host "__yenscript" "json_key";
+    method AsString(): string @host "__yenscript" "json_as_string";
+    method AsInt(): int @host "__yenscript" "json_as_int";
+    method AsFloat(): float @host "__yenscript" "json_as_float";
+    method AsBool(): bool @host "__yenscript" "json_as_bool";
+    method IsNull(): bool @host "__yenscript" "json_is_null";
+    method IsArray(): bool @host "__yenscript" "json_is_array";
+    method IsObject(): bool @host "__yenscript" "json_is_object";
+    method IsString(): bool @host "__yenscript" "json_is_string";
+    method IsNumber(): bool @host "__yenscript" "json_is_number";
+    method IsBool(): bool @host "__yenscript" "json_is_bool";
+}
+
+native object json {
+    method parse(text: string): Json @host "__yenscript" "json_parse";
+    method stringify(value: Json): string @host "__yenscript" "json_stringify";
+    method newNull(): Json @host "__yenscript" "json_new_null";
+    method newBool(value: bool): Json @host "__yenscript" "json_new_bool";
+    method newInt(value: int): Json @host "__yenscript" "json_new_int";
+    method newString(value: string): Json @host "__yenscript" "json_new_string";
+    method newNumber(text: string): Json @host "__yenscript" "json_new_number";
+    method newArray(): Json @host "__yenscript" "json_new_array";
+    method newObject(): Json @host "__yenscript" "json_new_object";
+    method set(object: Json, key: string, value: Json): void @host "__yenscript" "json_set";
+    method push(array: Json, value: Json): void @host "__yenscript" "json_push";
 }

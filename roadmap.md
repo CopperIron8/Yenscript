@@ -24,6 +24,8 @@ Checkboxes describe development capabilities, not published release availability
 - [x] Runtime fixtures for flow, recursion, strings, tables, packages, objects and traps.
 - [x] Language/package/embedding documentation and new CLI examples.
 - [x] Yenscript function bodies inside `.ysp` packages, compiled into the importing module.
+- [x] Built-in `math` float helpers on core f32 ops and a portable `json` runtime
+      (parse/stringify/accessors/builders) in the generated WASM runtime.
 
 ## M1 - ordered milestones
 

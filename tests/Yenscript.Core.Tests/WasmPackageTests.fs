@@ -78,6 +78,16 @@ module WasmPackageTests =
         Assert.Contains("call $builtin_pow", wat)
 
     [<Fact>]
+    let ``system exposes float math and the json runtime`` () =
+        let source =
+            "using package system; from system import *; fn main() { var x: float = math:sqrt(9.0); var doc: Json = json:newObject(); var s: string = json:stringify(doc); }"
+
+        let wat = WasmCompiler.compile source |> TestHelpers.unwrap
+        Assert.Contains("call $builtin_sqrt", wat)
+        Assert.Contains("call $builtin_json_new_object", wat)
+        Assert.Contains("call $builtin_json_stringify", wat)
+
+    [<Fact>]
     let ``host argument types are validated`` () =
         match
             WasmCompiler.compileWithPackages

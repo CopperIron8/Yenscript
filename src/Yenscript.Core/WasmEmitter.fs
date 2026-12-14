@@ -259,6 +259,7 @@ module WasmEmitter =
             |> fun n -> (n + 7) / 8 * 8
         )
         + WasmBuiltins.functions
+        + WasmJson.functions
         + extraHelpers
         + wrappers
         + functions
