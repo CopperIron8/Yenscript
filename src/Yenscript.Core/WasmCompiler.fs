@@ -1226,9 +1226,11 @@ module WasmCompiler =
 
     /// Stage 4: lower every function body. Functions are lowered independently,
     /// so a type error in one body does not hide errors in the others.
-    let private lowerPackages (packages: Map<string, WasmPackage>) source : Result<WasmModule, Diagnostic list> =
+    let private lowerPackages (packages: Map<string, WasmPackage>) source (report: string -> unit) : Result<WasmModule, Diagnostic list> =
+        report "parse"
         Parser.parse source
         |> Result.bind (fun syntax ->
+            report "resolve"
             findEntry syntax
             |> Result.bind (fun (functions, main) ->
                 resolveBindings packages syntax
@@ -1241,6 +1243,7 @@ module WasmCompiler =
                             |> Result.bind (fun exports ->
                                 resolveHosts packages syntax main.Span.Start
                                 |> Result.bind (fun (hosts, hostMap) ->
+                                    report "lower"
                                     let entry, _, _ = signatureMap.["main"]
                                     let loweredFunctions = ResizeArray<WasmFunction>()
                                     let loweredData = ResizeArray<WasmData>()
@@ -1315,7 +1318,7 @@ module WasmCompiler =
 
     /// Package sources are keyed by the exact source import reference.
     /// The host resolves paths and dependencies; the compiler validates their manifests.
-    let private lowerUnchecked (sources: Map<string, string>) source =
+    let private lowerUnchecked (sources: Map<string, string>) source (report: string -> unit) =
         let parsed =
             sources
             |> Map.toList
@@ -1396,7 +1399,7 @@ module WasmCompiler =
                 | None when cyclic -> failure "E212" "Cyclic package dependencies" { Line = 1; Column = 1 }
                 | None when conflicts ->
                     failure "E212" "Conflicting package manifests with the same name" { Line = 1; Column = 1 }
-                | None -> lowerPackages packages source)
+                | None -> lowerPackages packages source report)
 
     /// Resource limits for untrusted input. They are checked before parsing so
     /// that oversized sources cannot force unbounded work. The values are
@@ -1405,7 +1408,7 @@ module WasmCompiler =
     let private MaxSourceBytes = 4 * 1024 * 1024
     let private MaxPackageBytes = 16 * 1024 * 1024
 
-    let lowerWithPackages (sources: Map<string, string>) source =
+    let private lowerWithPackagesCore (sources: Map<string, string>) source (report: string -> unit) =
         let sourceBytes = Encoding.UTF8.GetByteCount(source: string)
 
         let packageBytes =
@@ -1425,12 +1428,26 @@ module WasmCompiler =
                  + " UTF-8 bytes in total")
                 { Line = 1; Column = 1 }
         else
-            lowerUnchecked sources source
+            lowerUnchecked sources source report
+
+    let lowerWithPackages (sources: Map<string, string>) source =
+        lowerWithPackagesCore sources source ignore
+
+    /// Same as lowerWithPackages, reporting the frontend stage names as they start.
+    let lowerWithPackagesProgress (sources: Map<string, string>) source report =
+        lowerWithPackagesCore sources source report
 
     /// Exposes typed IR for tests and embedders without invoking tools or performing I/O.
     let lower source = lowerWithPackages Map.empty source
 
     let compileWithPackages sources source =
         lowerWithPackages sources source |> Result.map WasmEmitter.emit
+
+    /// Compiles and reports frontend stages: parse, resolve, lower, emit.
+    let compileWithPackagesProgress (sources: Map<string, string>) source (report: string -> unit) =
+        lowerWithPackagesCore sources source report
+        |> Result.map (fun ir ->
+            report "emit"
+            WasmEmitter.emit ir)
 
     let compile source = compileWithPackages Map.empty source

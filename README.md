@@ -61,6 +61,19 @@ dotnet run --project src/Yenscript.Cli -- build examples/hello.ys -o artifacts/h
 dotnet run --project src/Yenscript.Cli -- check examples/hello.ys
 ```
 
+`build` and `check` print their compilation stages to stderr:
+
+```text
+[1/8] read source
+[2/8] load packages
+[3/8] parse source
+[4/8] resolve packages, signatures and exports
+[5/8] lower functions
+[6/8] emit WebAssembly text
+[7/8] assemble WebAssembly
+[8/8] write artifacts
+```
+
 After Native AOT publishing:
 
 ```sh

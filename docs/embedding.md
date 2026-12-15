@@ -200,6 +200,9 @@ The emitter selects opcodes from those types rather than accepting raw opcode te
 
 `WasmCompiler.lower` and `lowerWithPackages` return typed `WasmModule` values
 without invoking WABT or accessing files. Existing compile APIs still return WAT.
+`compileWithPackagesProgress` and `lowerWithPackagesProgress` accept a stage
+callback that receives `parse`, `resolve`, `lower`, and (for compilation) `emit`
+as those phases start; the CLI uses it to print bytecode-compilation-style stages.
 Source `float` values lower to F32 storage; strings, tables, native handles, enums,
 and bools remain i32 references/values. The metadata reader recognizes the f32
 instructions the emitter can produce (`f32.const`, loads/stores, comparisons,

@@ -21,6 +21,42 @@ public sealed class WasmBuildCommandTests
     }
 
     [Fact]
+    public void CheckReportsCompilationStages()
+    {
+        using var dir = new TestDirectory();
+        var source = dir.Write("main.ys", "fn main() { var x: int = 2 * 3; }");
+        var progress = new StringWriter();
+
+        Assert.Equal(0, WasmBuildCommand.Check(source, TextWriter.Null, progress));
+
+        var text = progress.ToString();
+        Assert.Contains("[1/6] read source", text);
+        Assert.Contains("[3/6] parse source", text);
+        Assert.Contains("[6/6] emit WebAssembly text", text);
+        Assert.True(text.IndexOf("[1/6]", StringComparison.Ordinal) < text.IndexOf("[6/6]", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task BuildReportsCompilationStages()
+    {
+        using var dir = new TestDirectory();
+        var source = dir.Write("main.ys", "fn main() { var x: int = 2 * 3; }");
+        var output = Path.Combine(dir.Root, "main.wasm");
+        var progress = new StringWriter();
+        var errors = new StringWriter();
+
+        Assert.Equal(0, await WasmBuildCommand.RunAsync(source, output, null, errors, CancellationToken.None, progress));
+
+        Assert.Empty(errors.ToString());
+        var text = progress.ToString();
+        Assert.Contains("[1/8] read source", text);
+        Assert.Contains("[3/8] parse source", text);
+        Assert.Contains("[7/8] assemble WebAssembly", text);
+        Assert.Contains("[8/8] write artifacts", text);
+        Assert.True(text.IndexOf("[1/8]", StringComparison.Ordinal) < text.IndexOf("[8/8]", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task BuildUsesEmbeddedWat2WasmByDefault()
     {
         using var dir = new TestDirectory();

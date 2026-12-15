@@ -5,14 +5,32 @@ namespace Yenscript.Cli.Commands;
 
 public static class WasmBuildCommand
 {
-    public static int Check(string source, TextWriter stderr)
+    private static void ReportCoreStage(StageProgress progress, string stage)
     {
+        progress.Start(stage switch
+        {
+            "parse" => "parse source",
+            "resolve" => "resolve packages, signatures and exports",
+            "lower" => "lower functions",
+            "emit" => "emit WebAssembly text",
+            _ => stage
+        });
+    }
+
+    public static int Check(string source, TextWriter stderr, TextWriter? progress = null)
+    {
+        var stages = new StageProgress(progress, 6);
         try
         {
             if (!string.Equals(Path.GetExtension(source), ".ys", StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("Source file must have the .ys extension");
+            stages.Start("read source");
             var text = File.ReadAllText(source);
-            var compiled = Core.WasmCompiler.compileWithPackages(Io.WasmPackageLoader.Load(source, text), text);
+            stages.Start("load packages");
+            var packages = Io.WasmPackageLoader.Load(source, text);
+            var report = Microsoft.FSharp.Core.FuncConvert.ToFSharpFunc<string>(
+                stage => ReportCoreStage(stages, stage));
+            var compiled = Core.WasmCompiler.compileWithPackagesProgress(packages, text, report);
             if (!compiled.IsError) return ExitCodes.Success;
             foreach (var diagnostic in compiled.ErrorValue)
                 DiagnosticRenderer.Render(stderr, source, text, diagnostic);
@@ -30,8 +48,9 @@ public static class WasmBuildCommand
     }
 
     public static async Task<int> RunAsync(string source, string output, string? assembler,
-        TextWriter stderr, CancellationToken cancellationToken)
+        TextWriter stderr, CancellationToken cancellationToken, TextWriter? progress = null)
     {
+        var stages = new StageProgress(progress, 8);
         string? temporary = null;
         string? embeddedTools = null;
         try
@@ -40,15 +59,20 @@ public static class WasmBuildCommand
                 throw new ArgumentException("Source file must have the .ys extension");
             if (!string.Equals(Path.GetExtension(output), ".wasm", StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("Output file must have the .wasm extension");
+            stages.Start("read source");
             var text = await File.ReadAllTextAsync(source, cancellationToken);
+            stages.Start("load packages");
             var packages = Io.WasmPackageLoader.Load(source, text);
-            var compiled = Core.WasmCompiler.compileWithPackages(packages, text);
+            var report = Microsoft.FSharp.Core.FuncConvert.ToFSharpFunc<string>(
+                stage => ReportCoreStage(stages, stage));
+            var compiled = Core.WasmCompiler.compileWithPackagesProgress(packages, text, report);
             if (compiled.IsError)
             {
                 foreach (var diagnostic in compiled.ErrorValue)
                     DiagnosticRenderer.Render(stderr, source, text, diagnostic);
                 return ExitCodes.Failure;
             }
+            stages.Start("assemble WebAssembly");
             var destination = Path.GetFullPath(output);
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             temporary = Path.Combine(Path.GetDirectoryName(destination)!, ".yenscript-" + Guid.NewGuid().ToString("N"));
@@ -83,6 +107,7 @@ public static class WasmBuildCommand
                 return ExitCodes.Failure;
             }
             var bytes = await File.ReadAllBytesAsync(temporary + ".wasm", cancellationToken);
+            stages.Start("write artifacts");
             var metadata = Io.WasmMetadata.Create(bytes, compiled.ResultValue, source, text);
             await File.WriteAllTextAsync(temporary + ".meta.json", metadata, cancellationToken);
             // Assemble and validate metadata before touching any previous output.

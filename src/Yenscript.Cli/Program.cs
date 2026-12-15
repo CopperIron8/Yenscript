@@ -21,12 +21,12 @@ public static class Program
         build.Options.Add(output);
         build.Options.Add(assembler);
         build.SetAction((parse, token) => WasmBuildCommand.RunAsync(parse.GetValue(source)!,
-            parse.GetValue(output)!, parse.GetValue(assembler), Console.Error, token));
+            parse.GetValue(output)!, parse.GetValue(assembler), Console.Error, token, Console.Error));
         root.Subcommands.Add(build);
         var check = new Command("check", "Parse, type-check and lower without assembling or writing files.");
         var checkSource = new Argument<string>("file.ys");
         check.Arguments.Add(checkSource);
-        check.SetAction(parse => WasmBuildCommand.Check(parse.GetValue(checkSource)!, Console.Error));
+        check.SetAction(parse => WasmBuildCommand.Check(parse.GetValue(checkSource)!, Console.Error, Console.Error));
         root.Subcommands.Add(check);
         return await root.Parse(args).InvokeAsync();
     }
