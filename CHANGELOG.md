@@ -82,6 +82,11 @@ compiler; see [roadmap.md](roadmap.md).
   wildcard imports. `export fn` is rejected in packages, package functions share the
   package namespace, and their diagnostics name the package and package position.
   New `package-code` fixture.
+- Built-in package API names are now case-insensitive for embedded `system`, `math`,
+  and `json` functions/methods/properties/statics, object/type/enum names and enum
+  cases; built-in table/string `Get`, `Set`, and `Length` members accept any case too.
+  Package aliases/references, source identifiers, user-defined functions, and custom
+  package declarations remain case-sensitive.
 - `math.factorial` is implemented as an ordinary Yenscript package function in the
   embedded `math.ysp` (iterative loop, negative input traps, i32 overflow wraps), not
   as a native runtime import.

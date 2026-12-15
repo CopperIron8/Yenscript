@@ -35,6 +35,37 @@ module WasmCompiler =
     let private format = Ty.format
     let private compatible = Ty.compatible
 
+    let private ignoreCaseEquals (left: string) (right: string) =
+        System.String.Equals(left, right, System.StringComparison.OrdinalIgnoreCase)
+
+    /// Finds a package signature by exact name, falling back to a case-insensitive
+    /// match for embedded built-in packages. User package declarations stay exact.
+    let private findSignature (signatures: Map<string * string, 'a>) reference name =
+        match Map.tryFind (reference, name) signatures with
+        | Some value -> Some value
+        | None when WasmPackages.isBuiltin reference ->
+            signatures
+            |> Map.toSeq
+            |> Seq.tryPick (fun ((candidateReference, candidateName), value) ->
+                if candidateReference = reference && ignoreCaseEquals candidateName name then
+                    Some value
+                else
+                    None)
+        | None -> None
+
+    /// Returns the declared spelling of a name. Only embedded built-in packages
+    /// accept case-insensitive matches; user packages and all other identifiers
+    /// remain case-sensitive.
+    let private canonicalName reference (candidates: string seq) name =
+        let candidates = Seq.toList candidates
+
+        if List.contains name candidates then
+            Some name
+        elif WasmPackages.isBuiltin reference then
+            candidates |> List.tryFind (fun candidate -> ignoreCaseEquals candidate name)
+        else
+            None
+
     let private machineSignature (parameters: Ty list) (result: Ty) : FuncSig =
         { Parameters = parameters |> List.map storageType
           Results = if result = Ty.Void then [] else [ storageType result ] }
@@ -70,12 +101,18 @@ module WasmCompiler =
     let rec private resolveType (packages: Map<string, WasmPackage>) (syntax: CompilationUnit) owner pos typeRef : Ty =
         let aliases, imports = typeBindings packages syntax
 
-        let native reference name : Ty =
+        let tryNative reference name : Ty option =
             let p = packages.[reference]
 
-            if Map.containsKey name p.Types then Ty.Native(p.Name, name)
-            elif Map.containsKey name p.Enums then Ty.Enum(p.Name, name)
-            else abort "E102" ("Unknown package type: " + name) pos
+            match canonicalName reference (Map.keys p.Types) name with
+            | Some typeName -> Some(Ty.Native(p.Name, typeName))
+            | None ->
+                canonicalName reference (Map.keys p.Enums) name
+                |> Option.map (fun enumName -> Ty.Enum(p.Name, enumName))
+
+        let native reference name =
+            tryNative reference name
+            |> Option.defaultWith (fun () -> abort "E102" ("Unknown package type: " + name) pos)
 
         match typeRef with
         | TableType element ->
@@ -96,11 +133,7 @@ module WasmCompiler =
             match owner with
             | Some reference -> native reference name
             | None ->
-                let candidates =
-                    imports
-                    |> List.filter (fun r ->
-                        Map.containsKey name packages.[r].Types
-                        || Map.containsKey name packages.[r].Enums)
+                let candidates = imports |> List.filter (fun r -> (tryNative r name).IsSome)
 
                 match candidates with
                 | [ reference ] -> native reference name
@@ -128,8 +161,9 @@ module WasmCompiler =
             packages
             |> Map.toList
             |> List.tryPick (fun (reference, package) ->
-                if package.Name = packageName && Map.containsKey name package.Types then
-                    Some(reference, name, package.Types.[name])
+                if package.Name = packageName then
+                    canonicalName reference (Map.keys package.Types) name
+                    |> Option.map (fun typeName -> reference, typeName, package.Types.[typeName])
                 else
                     None)
             |> Option.defaultWith (fun () -> abort "E106" "Receiver is not a native object" pos)
@@ -513,14 +547,14 @@ module WasmCompiler =
                     imported
                     |> Set.toList
                     |> List.choose (fun reference ->
-                        Map.tryFind (reference, name) hostSignatures
+                        findSignature hostSignatures reference name
                         |> Option.map (fun (call, parameters, result) -> HostFunctionCall call, parameters, result))
 
                 let packageMatches =
                     imported
                     |> Set.toList
                     |> List.choose (fun reference ->
-                        Map.tryFind (reference, name) packageSignatures
+                        findSignature packageSignatures reference name
                         |> Option.map (fun (call, parameters, result) -> FunctionCall call, parameters, result))
 
                 match hostMatches @ packageMatches with
@@ -574,19 +608,24 @@ module WasmCompiler =
                 address
 
             let staticType locals (receiver: Expr) =
+                let typeName reference name =
+                    let package = packages.[reference]
+
+                    canonicalName reference (Map.keys package.Types) name
+                    |> Option.orElseWith (fun () -> canonicalName reference (Map.keys package.Enums) name)
+
                 match receiver.Kind with
                 | Member({ Kind = Name alias }, name) when not (Map.containsKey alias locals) ->
-                    Map.tryFind alias aliases |> Option.map (fun r -> r, name)
+                    Map.tryFind alias aliases
+                    |> Option.map (fun r -> r, defaultArg (typeName r name) name)
                 | Name name when not (Map.containsKey name locals) ->
                     let matches =
                         imported
                         |> Set.toList
-                        |> List.filter (fun r ->
-                            Map.containsKey name packages.[r].Types
-                            || Map.containsKey name packages.[r].Enums)
+                        |> List.choose (fun r -> typeName r name |> Option.map (fun canonical -> r, canonical))
 
                     match matches with
-                    | [ r ] -> Some(r, name)
+                    | [ match' ] -> Some match'
                     | [] -> None
                     | _ -> abort "E103" "Ambiguous static type" receiver.Span.Start
                 | _ -> None
@@ -630,14 +669,16 @@ module WasmCompiler =
 
                     match Map.tryFind typ packages.[reference].Enums with
                     | Some cases ->
-                        match List.tryFindIndex ((=) name) cases with
-                        | Some index -> Ty.Enum(packages.[reference].Name, typ), [ i32 index ]
+                        match canonicalName reference cases name with
+                        | Some caseName ->
+                            let index = List.findIndex ((=) caseName) cases
+                            Ty.Enum(packages.[reference].Name, typ), [ i32 index ]
                         | None -> abort "E106" ("Unknown enum case: " + name) expr.Span.Start
                     | None ->
-                        match Map.tryFind (reference, typ + ".static." + name) hostSignatures with
+                        match findSignature hostSignatures reference (typ + ".static." + name) with
                         | Some(index, _, ret) -> ret, [ HostFunctionCall index ]
                         | _ -> abort "E106" ("Unknown static member: " + name) expr.Span.Start
-                | Member(receiver, "Length") ->
+                | Member(receiver, name) when ignoreCaseEquals name "Length" ->
                     let t, code = expression locals receiver
 
                     match t with
@@ -646,14 +687,17 @@ module WasmCompiler =
                     | _ ->
                         let reference, native, _ = nativeInfo packages t receiver.Span.Start
 
-                        match Map.tryFind (reference, native + ".get.Length") hostSignatures with
+                        match findSignature hostSignatures reference (native + ".get.Length") with
                         | Some(index, _, ret) -> ret, code @ [ HostFunctionCall index ]
-                        | _ -> abort "E106" "Unknown Length property" expr.Span.Start
+                        | None ->
+                            match findSignature hostSignatures reference (native + ".get." + name) with
+                            | Some(index, _, ret) -> ret, code @ [ HostFunctionCall index ]
+                            | None -> abort "E106" "Unknown Length property" expr.Span.Start
                 | Member(receiver, name) ->
                     let typ, value = expression locals receiver
                     let reference, native, _ = nativeInfo packages typ receiver.Span.Start
 
-                    match Map.tryFind (reference, native + ".get." + name) hostSignatures with
+                    match findSignature hostSignatures reference (native + ".get." + name) with
                     | Some(index, _, ret) -> ret, value @ [ HostFunctionCall index ]
                     | _ -> abort "E106" ("Unknown property: " + name) expr.Span.Start
                 | Integer n -> Ty.Int, [ i32 n ]
@@ -698,10 +742,10 @@ module WasmCompiler =
                             abort "E101" ("Unknown package alias: " + alias) expr.Span.Start)
 
                     let target =
-                        match Map.tryFind (reference, name) hostSignatures with
+                        match findSignature hostSignatures reference name with
                         | Some(call, parameters, result) -> Some(HostFunctionCall call, parameters, result)
                         | None ->
-                            Map.tryFind (reference, name) packageSignatures
+                            findSignature packageSignatures reference name
                             |> Option.map (fun (call, parameters, result) -> FunctionCall call, parameters, result)
 
                     match target with
@@ -725,23 +769,21 @@ module WasmCompiler =
 
                         ret, arguments @ [ instruction ]
                 | ColonCall(receiver, name, args) ->
+                    let objectName reference objectLiteral =
+                        canonicalName reference (Map.keys packages.[reference].Objects) objectLiteral
+
                     let objectTarget =
                         match receiver.Kind with
                         | Name n when not (Map.containsKey n locals) ->
                             imported
                             |> Set.toList
-                            |> List.choose (fun r ->
-                                if Map.containsKey n packages.[r].Objects then
-                                    Some(r, n)
-                                else
-                                    None)
+                            |> List.choose (fun r -> objectName r n |> Option.map (fun canonical -> r, canonical))
                         | Member({ Kind = Name alias }, n) when Map.containsKey alias aliases ->
                             let r = aliases.[alias]
 
-                            if Map.containsKey n packages.[r].Objects then
-                                [ r, n ]
-                            else
-                                []
+                            match objectName r n with
+                            | Some canonical -> [ r, canonical ]
+                            | None -> []
                         | _ -> []
 
                     let self =
@@ -754,9 +796,12 @@ module WasmCompiler =
                     | Some(Ty.Table element, value) ->
                         let values = args |> List.map (expression locals)
 
-                        match name, values with
-                        | "Get", [ (Ty.Int, index) ] -> element, value @ index @ [ TableGet(storageType element) ]
-                        | "Set", [ (Ty.Int, index); (actual, item) ] when compatible element actual ->
+                        match values with
+                        | [ (Ty.Int, index) ] when ignoreCaseEquals name "Get" ->
+                            element, value @ index @ [ TableGet(storageType element) ]
+                        | [ (Ty.Int, index); (actual, item) ] when
+                            ignoreCaseEquals name "Set" && compatible element actual
+                            ->
                             Ty.Void, value @ index @ item @ [ TableSet(storageType element) ]
                         | _ -> abort "E105" "Use table:Get(int) or table:Set(int, element)" expr.Span.Start
                     | _ ->
@@ -769,7 +814,7 @@ module WasmCompiler =
                                 r, n + "." + name, [ typ, value ]
                             | _ -> abort "E108" "Invalid receiver" expr.Span.Start
 
-                        match Map.tryFind (reference, memberName) hostSignatures with
+                        match findSignature hostSignatures reference memberName with
                         | None -> abort "E108" ("Unknown native method: " + name) expr.Span.Start
                         | Some(index, parameters, ret) ->
                             let values = receiverValues @ (args |> List.map (expression locals))
@@ -1019,8 +1064,8 @@ module WasmCompiler =
                             let reference, native, _ = nativeInfo packages typ receiver.Span.Start
 
                             match
-                                Map.tryFind (reference, native + ".get." + name) hostSignatures,
-                                Map.tryFind (reference, native + ".set." + name) hostSignatures
+                                findSignature hostSignatures reference (native + ".get." + name),
+                                findSignature hostSignatures reference (native + ".set." + name)
                             with
                             | Some(getterIndex, _, getterType), Some(setterIndex, setterParameters, _) ->
                                 if getterType <> Ty.Int then
@@ -1055,7 +1100,7 @@ module WasmCompiler =
                     let typ, target = expression locals receiver
                     let reference, native, _ = nativeInfo packages typ receiver.Span.Start
 
-                    match Map.tryFind (reference, native + ".set." + name) hostSignatures with
+                    match findSignature hostSignatures reference (native + ".set." + name) with
                     | None -> abort "E111" ("Property is not writable: " + name) statement.Span.Start
                     | Some(index, parameters, _) ->
                         let actual, value = expression locals rhs

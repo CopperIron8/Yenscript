@@ -32,6 +32,14 @@ package functions can still be called through the alias (`math:sqrt(9.0)`,
 wildcard import, or as `alias.object:method(...)` (`system.console:print(...)`) when the
 object is qualified.
 
+Built-in package API names are case-insensitive. `convert:IntToString`,
+`CONVERT:INTTOSTRING`, `math:Factorial`, `math:PoW`, `json:Parse`, `doc:isnull()`,
+and `doc.length` all resolve to their declared members. This covers built-in functions,
+methods, properties, statics, object/type/enum names, enum cases, and the built-in
+string/table `Length`/`Get`/`Set` members. Package aliases and references, primitive
+type names, and all names declared in your own `.ys` or `.ysp` files remain
+case-sensitive; user functions `helper` and `Helper` are distinct.
+
 All built-in routines except the `console` methods are portable WASM runtime functions:
 they map to the internal `__yenscript` host module and add no imports for an embedder to
 provide. Only `console` methods are external `env` imports.

@@ -63,6 +63,10 @@ functions emitted by the compiler (`WasmBuiltins.fs` and `WasmJson.fs`) and adds
 external imports. Built-in packages are always present in the compiler's package
 map; other packages still require explicit `using package` declarations.
 
+Built-in package API names are matched case-insensitively (`math:Factorial`,
+`convert:IntToString`, `doc:isnull()`). Package aliases and references, identifiers in
+source, and declarations in custom `.ysp` packages remain case-sensitive.
+
 ## Manifest and host declarations
 
 ```text

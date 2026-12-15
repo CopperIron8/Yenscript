@@ -43,7 +43,8 @@ registered with `using package` before a `from ... import *;` for it.
 
 ## Lexical rules
 
-- Names are case-sensitive. An identifier starts with a letter or `_`, then letters,
+- Names are case-sensitive, except built-in package API names (see
+  [Packages and imports](#packages-and-imports)). An identifier starts with a letter or `_`, then letters,
   digits, or `_`.
 - Reserved words cannot be used as names: `using`, `package`, `as`, `from`, `import`,
   `var`, `fn`, `export`, `return`, `true`, `false`, `null`, `if`, `else`, `while`, `for`,
@@ -351,6 +352,15 @@ from host import *;
 - The built-in packages are `system`, `math`, and `json`. They are embedded in the
   compiler and require no files (see [Built-in packages](builtin-packages.md) and
   [Packages](packages.md)).
+- Built-in package API names are case-insensitive: `convert:IntToString`,
+  `CONVERT:INTTOSTRING`, `math:Factorial`, `math:PoW`, `json:Parse`, `doc:isnull()`,
+  and `doc.length` resolve to the same declarations as their canonical casing. This
+  applies to built-in functions, object/native-type methods, properties, statics,
+  object/type/enum names, enum cases, and built-in `Length`/`Get`/`Set` members.
+  Package aliases and references, primitive type names (`int`, `float`, `bool`,
+  `string`, `void`), and every name declared in source or custom `.ysp` packages
+  remain case-sensitive. User-defined functions such as `helper` and `Helper` are
+  distinct functions.
 - A `.ysp` package may declare native host APIs and may also contain ordinary `fn`
   implementations compiled into the importing module. Native and Yenscript declarations
   share the package namespace. Detailed package syntax and resolution rules are in the
