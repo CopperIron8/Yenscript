@@ -75,6 +75,22 @@ module WasmEmitter =
 
         let needsF32TableSet = ir.Functions |> List.exists (fun f -> usesF32TableSet f.Body)
 
+        let rec usesCheckedInt instructions =
+            instructions
+            |> List.exists (function
+                | Numeric(ValType.I32, NumericOp.CheckedAdd)
+                | Numeric(ValType.I32, NumericOp.CheckedSubtract)
+                | Numeric(ValType.I32, NumericOp.CheckedMultiply) -> true
+                | IfValue(_, yes, no)
+                | IfBlock(yes, no) -> usesCheckedInt yes || usesCheckedInt no
+                | WhileBlock(condition, body) -> usesCheckedInt condition || usesCheckedInt body
+                | ForBlock(condition, body, step) ->
+                    usesCheckedInt condition || usesCheckedInt body || usesCheckedInt step
+                | NewTable(_, _, elements) -> elements |> List.exists usesCheckedInt
+                | _ -> false)
+
+        let needsCheckedInt = ir.Functions |> List.exists (fun f -> usesCheckedInt f.Body)
+
         let rec render instructions =
             instructions
             |> List.map (function
@@ -82,6 +98,9 @@ module WasmEmitter =
                 | Constant value -> "    " + constant value
                 | LocalGet local -> "    local.get " + string local.Index
                 | LocalSet local -> "    local.set " + string local.Index
+                | Numeric(ValType.I32, NumericOp.CheckedAdd) -> "    call $checked_add"
+                | Numeric(ValType.I32, NumericOp.CheckedSubtract) -> "    call $checked_sub"
+                | Numeric(ValType.I32, NumericOp.CheckedMultiply) -> "    call $checked_mul"
                 | Numeric(typ, operation) -> "    " + opcode typ operation
                 | Drop _ -> "    drop"
                 | HostFunctionCall target -> "    call $h" + string target.Index
@@ -230,10 +249,34 @@ module WasmEmitter =
             |> String.concat ""
 
         let extraHelpers =
-            if needsF32TableSet then
-                "  (func $table_set_f32 (param $p i32) (param $index i32) (param $value f32)\n    local.get $p\n    local.get $index\n    call $table_address\n    local.get $value\n    f32.store)\n"
-            else
-                ""
+            (if needsF32TableSet then
+                 "  (func $table_set_f32 (param $p i32) (param $index i32) (param $value f32)\n    local.get $p\n    local.get $index\n    call $table_address\n    local.get $value\n    f32.store)\n"
+             else
+                 "")
+            + (if needsCheckedInt then
+                   "  (func $overflow\n    i32.const -2147483648\n    i32.const -1\n    i32.div_s\n    drop)\n"
+                   + "  (func $checked_add (param $a i32) (param $b i32) (result i32)\n"
+                   + "    (local $r i32)\n"
+                   + "    local.get $a\n    local.get $b\n    i32.add\n    local.set $r\n"
+                   + "    local.get $a\n    local.get $r\n    i32.xor\n"
+                   + "    local.get $b\n    local.get $r\n    i32.xor\n"
+                   + "    i32.and\n    i32.const 0\n    i32.lt_s\n"
+                   + "    if\n      call $overflow\n    end\n    local.get $r)\n"
+                   + "  (func $checked_sub (param $a i32) (param $b i32) (result i32)\n"
+                   + "    (local $r i32)\n"
+                   + "    local.get $a\n    local.get $b\n    i32.sub\n    local.set $r\n"
+                   + "    local.get $a\n    local.get $b\n    i32.xor\n"
+                   + "    local.get $a\n    local.get $r\n    i32.xor\n"
+                   + "    i32.and\n    i32.const 0\n    i32.lt_s\n"
+                   + "    if\n      call $overflow\n    end\n    local.get $r)\n"
+                   + "  (func $checked_mul (param $a i32) (param $b i32) (result i32)\n"
+                   + "    (local $r i32)\n"
+                   + "    local.get $a\n    local.get $b\n    i32.mul\n    local.set $r\n"
+                   + "    local.get $a\n    i64.extend_i32_s\n    local.get $b\n    i64.extend_i32_s\n    i64.mul\n"
+                   + "    local.get $r\n    i64.extend_i32_s\n    i64.ne\n"
+                   + "    if\n      call $overflow\n    end\n    local.get $r)\n"
+               else
+                   "")
 
         let exportedFunctions =
             ir.Exports

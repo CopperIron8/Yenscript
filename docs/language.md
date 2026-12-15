@@ -45,7 +45,7 @@ registered with `using package` before a `from ... import *;` for it.
 
 - Names are case-sensitive, except built-in package API names (see
   [Packages and imports](#packages-and-imports)). An identifier starts with a letter or `_`, then letters,
-  digits, or `_`.
+  digits, or `_`. Cyrillic characters are not allowed in variable or parameter names (`E213`).
 - Reserved words cannot be used as names: `using`, `package`, `as`, `from`, `import`,
   `var`, `fn`, `export`, `return`, `true`, `false`, `null`, `if`, `else`, `while`, `for`,
   `break`, `continue`, `class`, and `interface`.
@@ -163,9 +163,10 @@ the right operand is not evaluated when the result is already known (`false && .
   `float`). Mixing `int` and `float` is a type error (`E105`).
 - `%` requires two `int` operands. `%` on floats is rejected.
 - Unary `-` accepts `int` or `float`. Unary `!` accepts `bool`.
-- Int `+`, `-`, `*` wrap modulo 2^32 as i32. Int `/` truncates toward zero and traps
-  on division by zero or signed overflow (`-2147483648 / -1`). Int `%` traps when the
-  divisor is zero. Negating the minimum int follows two's-complement wrapping.
+- Int `+`, `-`, `*` and unary `-` trap on signed 32-bit overflow. Int `/` truncates
+  toward zero and traps on division by zero or signed overflow (`-2147483648 / -1`).
+  Int `%` traps when the divisor is zero. `math:abs`, `math:pow`, and
+  `math:factorial` also trap on integer overflow instead of wrapping.
 - Float arithmetic is IEEE-754 f32: division by zero yields infinity or NaN and NaN
   compares unequal to everything, including itself. There is no `%` operator for float.
 - Ordering comparisons (`<`, `>`, `<=`, `>=`) accept two `int` or two `float` operands.
@@ -436,6 +437,7 @@ function body, and code generation does not start while any diagnostic is presen
 | `E210` | Package syntax error, including `export fn` in a package |
 | `E211` | Duplicate package declaration or invalid package version |
 | `E212` | Package dependency/manifest conflict, reserved built-in name, or reserved runtime module |
+| `E213` | Cyrillic characters in a variable or parameter name |
 
 Source positions are one-based. Metadata maps runtime instructions to statement starts,
 not individual expressions; native/runtime helper traps may have no direct mapping, in

@@ -24,6 +24,25 @@ module WasmCompiler =
         if not diagnostics.IsEmpty then
             raise (CompilationErrors diagnostics)
 
+    /// Cyrillic identifiers are rejected in variable and parameter names.
+    let private containsCyrillic (name: string) =
+        let isCyrillic (rune: Rune) =
+            let value = rune.Value
+
+            (value >= 0x0400 && value <= 0x052F)
+            || (value >= 0x1C80 && value <= 0x1C8F)
+            || (value >= 0x2DE0 && value <= 0x2DFF)
+            || (value >= 0xA640 && value <= 0xA69F)
+            || (value >= 0x1E030 && value <= 0x1E08F)
+
+        let mutable found = false
+
+        for rune in name.EnumerateRunes() do
+            if isCyrillic rune then
+                found <- true
+
+        found
+
     let private i32 value = Constant(WasmConstant.I32 value)
 
     // Source reference/handle values are i32; float values are IEEE f32.
@@ -72,9 +91,9 @@ module WasmCompiler =
 
     let private compoundNumericOp (operator: string) =
         match operator with
-        | "+" -> Some NumericOp.Add
-        | "-" -> Some NumericOp.Subtract
-        | "*" -> Some NumericOp.Multiply
+        | "+" -> Some NumericOp.CheckedAdd
+        | "-" -> Some NumericOp.CheckedSubtract
+        | "*" -> Some NumericOp.CheckedMultiply
         | "/" -> Some NumericOp.Divide
         | "%" -> Some NumericOp.Remainder
         | _ -> None
@@ -836,7 +855,7 @@ module WasmCompiler =
                     let t, code = expression locals operand
 
                     match t with
-                    | Ty.Int -> Ty.Int, i32 0 :: code @ [ Numeric(ValType.I32, NumericOp.Subtract) ]
+                    | Ty.Int -> Ty.Int, i32 0 :: code @ [ Numeric(ValType.I32, NumericOp.CheckedSubtract) ]
                     | Ty.Float -> Ty.Float, code @ [ Numeric(ValType.F32, NumericOp.Negate) ]
                     | _ -> abort "E105" ("Expected int or float, got " + format t) expr.Span.Start
                 | Unary("!", operand) ->
@@ -881,6 +900,9 @@ module WasmCompiler =
 
                         let resultType, instruction =
                             match op with
+                            | "+" when lt = Ty.Int -> Ty.Int, NumericOp.CheckedAdd
+                            | "-" when lt = Ty.Int -> Ty.Int, NumericOp.CheckedSubtract
+                            | "*" when lt = Ty.Int -> Ty.Int, NumericOp.CheckedMultiply
                             | "+" -> requireNumeric lt NumericOp.Add
                             | "-" -> requireNumeric lt NumericOp.Subtract
                             | "*" -> requireNumeric lt NumericOp.Multiply
@@ -1018,6 +1040,9 @@ module WasmCompiler =
                     | None -> abort "E208" "continue is only valid inside a loop" statement.Span.Start
                     | Some(_, continueDepth) -> locals, offset, code @ [ LoopContinue continueDepth ], data
                 | Variable(n, typeRef, initial) ->
+                    if containsCyrillic n then
+                        abort "E213" ("Cyrillic characters are not allowed in variable names: " + n) statement.Span.Start
+
                     let t = primitive statement.Span.Start typeRef
 
                     if t = Ty.Void then
@@ -1152,6 +1177,13 @@ module WasmCompiler =
 
             try
                 let parameterNames = main.Parameters |> List.map (fun p -> p.Name)
+
+                for parameter in main.Parameters do
+                    if containsCyrillic parameter.Name then
+                        abort
+                            "E213"
+                            ("Cyrillic characters are not allowed in variable names: " + parameter.Name)
+                            parameter.Span.Start
 
                 if List.distinct parameterNames |> List.length <> parameterNames.Length then
                     abort "E112" "Duplicate parameter" main.Span.Start

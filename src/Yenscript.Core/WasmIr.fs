@@ -24,12 +24,15 @@ type WasmConstant =
         | I32 _ -> ValType.I32
         | F32 _ -> ValType.F32
 
-/// Signed integer semantics; the emitter selects the machine opcode by ValType.
+/// Machine numeric semantics; the emitter selects the machine opcode by ValType.
 [<RequireQualifiedAccess>]
 type NumericOp =
     | Add
     | Subtract
     | Multiply
+    | CheckedAdd
+    | CheckedSubtract
+    | CheckedMultiply
     | Divide
     | Remainder
     | Equal

@@ -21,7 +21,7 @@ native function pi(): float @host "__yenscript" "pi";
 native function e(): float @host "__yenscript" "e";
 
 // Implemented in Yenscript and compiled with the importing module.
-// Negative input traps; positive overflow wraps as i32.
+// Negative input traps; signed overflow traps as integer overflow.
 fn factorial(value: int): int {
     if (value < 0) {
         var zero: int = 0;

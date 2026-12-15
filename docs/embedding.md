@@ -139,7 +139,7 @@ use case.
 
 ## Trap containment
 
-Integer division, invalid table access, null dereference, invalid allocation,
+Integer overflow, integer division, invalid table access, null dereference, invalid allocation,
 stack exhaustion and fuel exhaustion may trap. Catch the runtime's trap/error at
 the host boundary, log it, and decide whether to discard or reuse the instance.
 A trap is not a process exit, but it also does not roll back preceding mutations.
