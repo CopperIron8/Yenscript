@@ -1003,6 +1003,25 @@ module WasmCompiler =
 
                         let managedElement = automatic && isManaged element
 
+                        let receiverNeedsOwnership =
+                            automatic
+                            && (match receiver.Kind with
+                                | Name n when Map.containsKey n locals -> false
+                                | Null -> false
+                                | _ -> true)
+
+                        let tableLocal = allocateLocal ValType.I32
+                        let indexLocal = allocateLocal ValType.I32
+                        let itemLocal = allocateLocal ValType.I32
+                        let oldLocal = allocateLocal ValType.I32
+                        let resultLocal = allocateLocal ValType.I32
+
+                        let releaseReceiver () =
+                            if receiverNeedsOwnership then
+                                [ LocalGet tableLocal ] @ managedReleaseCode (Ty.Table element) expr.Span.Start
+                            else
+                                []
+
                         match args with
                         | [ indexArg ] when ignoreCaseEquals name "Get" ->
                             let actualIndex, index = expression locals indexArg
@@ -1010,7 +1029,11 @@ module WasmCompiler =
                             if actualIndex <> Ty.Int then
                                 abort "E105" "Use table:Get(int) or table:Set(int, element)" expr.Span.Start
 
-                            let getCode = value @ index @ [ TableGet(storageType element) ]
+                            let getCode =
+                                value
+                                @ [ LocalSet tableLocal; LocalGet tableLocal ]
+                                @ index
+                                @ [ TableGet(storageType element) ]
 
                             let getCode =
                                 if managedElement then
@@ -1018,7 +1041,11 @@ module WasmCompiler =
                                 else
                                     getCode
 
-                            element, getCode
+                            element,
+                            getCode
+                            @ [ LocalSet resultLocal ]
+                            @ releaseReceiver ()
+                            @ [ LocalGet resultLocal ]
                         | [ indexArg; itemArg ] when ignoreCaseEquals name "Set" ->
                             let actualIndex, index = expression locals indexArg
 
@@ -1026,10 +1053,6 @@ module WasmCompiler =
                                 abort "E105" "Use table:Get(int) or table:Set(int, element)" expr.Span.Start
 
                             if managedElement then
-                                let tableLocal = allocateLocal ValType.I32
-                                let indexLocal = allocateLocal ValType.I32
-                                let itemLocal = allocateLocal ValType.I32
-                                let oldLocal = allocateLocal ValType.I32
                                 let actualItem, item = managedExpression locals itemArg
 
                                 if not (compatible element actualItem) then
@@ -1052,6 +1075,7 @@ module WasmCompiler =
                                         LocalGet indexLocal
                                         LocalGet itemLocal
                                         TableSet(storageType element) ]
+                                    @ releaseReceiver ()
 
                                 Ty.Void, code
                             else
@@ -1060,7 +1084,13 @@ module WasmCompiler =
                                 if not (compatible element actualItem) then
                                     abort "E105" "Use table:Get(int) or table:Set(int, element)" expr.Span.Start
 
-                                Ty.Void, value @ index @ item @ [ TableSet(storageType element) ]
+                                Ty.Void,
+                                value
+                                @ [ LocalSet tableLocal; LocalGet tableLocal ]
+                                @ index
+                                @ item
+                                @ [ TableSet(storageType element) ]
+                                @ releaseReceiver ()
                         | _ -> abort "E105" "Use table:Get(int) or table:Set(int, element)" expr.Span.Start
                     | _ ->
                         let reference, memberName, receiverValues =
