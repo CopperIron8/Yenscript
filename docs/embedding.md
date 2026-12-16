@@ -21,7 +21,10 @@ There is no WASM start section. Instantiation does not execute source code.
 The source `main` takes no arguments and returns void.
 
 Imports normally include `env.console_print`, `env.console_warning`,
-`env.console_error`, each `(i32 ptr, i32 byteLength) -> ()`.
+`env.console_error`, each `(i32 ptr, i32 byteLength) -> ()`, plus
+`env.console_read(i32 ptr, i32 capacity) -> i32` for `console:read()`. The read
+import writes at most `capacity` UTF-8 bytes of one input line into linear memory
+and returns the number of bytes written.
 Native declarations in resolved packages are linked as imports, not executable plugins.
 Yenscript functions declared in packages are compiled into the module instead.
 Portable built-in math, JSON, string, and conversion routines do not import host
@@ -71,8 +74,8 @@ Required features:
 
 Not standardized and supplied by the host:
 
-- `env.console_print`, `env.console_warning`, `env.console_error`, and any package
-  imports declared by the module;
+- `env.console_print`, `env.console_warning`, `env.console_error`,
+  `env.console_read`, and any package imports declared by the module;
 - fuel or time limits, memory ceilings, stack size, and trap/error reporting;
 - the `alloc`/`free` ownership policy and the instance lifetime.
 
@@ -232,8 +235,9 @@ do not silently regenerate this baseline to conceal a regression.
 Yenscript modules. It is a separate MIT repository (F# core on Wasmtime .NET and a
 C# CLI):
 
-- `yenrun run program.wasm` links `env.console_print`, `env.console_warning`, and
-  `env.console_error`, applies `--fuel` and `--max-memory-mib`, invokes `_start`
+- `yenrun run program.wasm` links `env.console_print`, `env.console_warning`,
+  `env.console_error`, and `env.console_read`, applies `--fuel` and
+  `--max-memory-mib`, invokes `_start`
   once, and exits with code 1 on a trap or out-of-fuel condition;
 - `yenrun pack program.wasm -o program.exe` appends the module to a self-contained
   single-file host so the result is one executable; packed programs read
@@ -284,6 +288,7 @@ wasmtime = "38"
 ```
 
 ```rust
+use std::io::BufRead;
 use wasmtime::{Caller, Config, Engine, Linker, Module, Store};
 
 fn main() -> anyhow::Result<()> {
@@ -306,8 +311,32 @@ fn main() -> anyhow::Result<()> {
                     .ok_or_else(|| anyhow::anyhow!("out-of-bounds string"))?;
                 println!("{name}: {}", std::str::from_utf8(bytes)?);
                 Ok(())
-            })?;
+        })?;
     }
+    linker.func_wrap(
+        "env",
+        "console_read",
+        move |mut caller: Caller<'_, ()>, ptr: i32, capacity: i32| -> anyhow::Result<i32> {
+            let memory = caller.get_export("memory")
+                .and_then(|e| e.into_memory())
+                .ok_or_else(|| anyhow::anyhow!("missing memory"))?;
+            let start = usize::try_from(ptr)?;
+            let capacity = usize::try_from(capacity)?;
+            if start
+                .checked_add(capacity)
+                .map_or(true, |end| end > memory.data(&caller).len())
+            {
+                anyhow::bail!("input buffer outside linear memory");
+            }
+            let mut line = String::new();
+            std::io::stdin().read_line(&mut line)?;
+            let bytes = line.trim_end_matches(['\r', '\n']).as_bytes();
+            let count = bytes.len().min(capacity);
+            memory.data_mut(&mut caller)[start..start + count]
+                .copy_from_slice(&bytes[..count]);
+            Ok(count as i32)
+        },
+    )?;
     let mut store = Store::new(&engine, ());
     store.set_fuel(1_000_000)?;
     let instance = linker.instantiate(&mut store, &module)?;

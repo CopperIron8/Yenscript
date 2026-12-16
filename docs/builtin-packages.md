@@ -40,9 +40,10 @@ string/table `Length`/`Get`/`Set` members. Package aliases and references, primi
 type names, and all names declared in your own `.ys` or `.ysp` files remain
 case-sensitive; user functions `helper` and `Helper` are distinct.
 
-All built-in routines except the `console` methods are portable WASM runtime functions:
-they map to the internal `__yenscript` host module and add no imports for an embedder to
-provide. Only `console` methods are external `env` imports.
+Portable built-in routines map to the internal `__yenscript` host module and add no
+imports for an embedder to provide. `console` output methods are external `env`
+imports; `console:read()` is a runtime builtin backed by the `env.console_read` input
+bridge.
 
 ```yenscript
 using package system;
@@ -69,8 +70,9 @@ fn main() {
 
 ### `console`
 
-`console` is an object in the `system` package. Its three methods are host imports; the
-embedding host decides how messages are rendered. Yenrun writes `print` to stdout and
+`console` is an object in the `system` package. Its methods are backed by host
+imports or the portable string runtime; the embedding host decides how messages are
+rendered and where `read` gets input. Yenrun writes `print` to stdout and
 `warning`/`error` to stderr, one line per call, with `warning: `/`error: ` prefixes.
 
 | Method | Signature | Host import |
@@ -78,6 +80,7 @@ embedding host decides how messages are rendered. Yenrun writes `print` to stdou
 | `print(message)` | `(message: string): void` | `env.console_print(ptr, len)` |
 | `warning(message)` | `(message: string): void` | `env.console_warning(ptr, len)` |
 | `error(message)` | `(message: string): void` | `env.console_error(ptr, len)` |
+| `read()` | `(): string` | runtime builtin over `env.console_read(ptr, capacity)` |
 
 The string argument is passed to the host as a pointer and UTF-8 byte length. Error
 logging does not abort the program; only a trap terminates execution. A host that does
@@ -87,7 +90,14 @@ not implement these imports cannot instantiate a module that declares them.
 console:print("message");
 console:warning("not fatal");
 console:error("still not a trap");
+var line: string = console:read();
 ```
+
+`console:read()` reads one line, excluding its trailing line ending, and returns it as
+a newly allocated string. The host writes at most 4096 UTF-8 bytes into the module's
+input buffer; longer lines are truncated by the host. At end of input the result is
+an empty string. The automatically generated string follows the current ownership
+mode (legacy/manual or automatic).
 
 ### `strings`
 

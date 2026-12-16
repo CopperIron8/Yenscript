@@ -132,8 +132,9 @@ See [Language reference](docs/language.md) and [Packages](docs/packages.md).
 Modules export `memory`, `alloc(i32)->i32`, `free(i32,i32)`, and `_start()`.
 Each source `export fn` adds one named export with the function's machine signature
 (i32 slots, or f32 for `float`).
-Three `env` functions are required: `console_print`, `console_warning`, and `console_error`.
-Each accepts UTF-8 `(ptr, len)`. `console:error` does not terminate the program.
+Four `env` functions are required: `console_print`, `console_warning`, `console_error`
+(each accepting UTF-8 `(ptr, len)`), and `console_read(ptr, capacity) -> written` for
+`console:read()`. `console:error` does not terminate the program.
 Additional imports are determined by the connected packages.
 
 `wasmtime run hello.wasm` alone is insufficient: the standard CLI does not supply
@@ -151,7 +152,7 @@ artifacts/publish/win-x64/yenrun.exe pack hello.wasm -o hello.exe
 ./hello.exe
 ```
 
-Yenrun provides the three `env.console_*` imports, a fuel budget (`--fuel`), a
+Yenrun provides the `env.console_*` imports, a fuel budget (`--fuel`), a
 memory ceiling (`--max-memory-mib`), exit code 1 for traps, and one instance per
 execution. `pack` bakes the host and module into one executable that runs without
 a separate `.wasm` file or .NET runtime. It does not implement package-specific

@@ -1,4 +1,5 @@
 use anyhow::{Context, Result, anyhow};
+use std::io::BufRead;
 use std::process::ExitCode;
 use wasmtime::{Caller, Config, Engine, Linker, Module, Store, StoreLimits, StoreLimitsBuilder};
 
@@ -36,6 +37,43 @@ fn run() -> Result<bool> {
             },
         )?;
     }
+    linker.func_wrap(
+        "env",
+        "console_read",
+        move |mut caller: Caller<'_, HostState>, ptr: i32, capacity: i32| -> Result<i32> {
+            let memory = caller
+                .get_export("memory")
+                .and_then(|export| export.into_memory())
+                .ok_or_else(|| anyhow!("Missing memory export"))?;
+            let start = usize::try_from(ptr).context("Negative input buffer pointer")?;
+            let capacity = usize::try_from(capacity).context("Negative input capacity")?;
+            let end = start
+                .checked_add(capacity)
+                .ok_or_else(|| anyhow!("Input buffer range overflow"))?;
+            if end > memory.data(&caller).len() {
+                return Err(anyhow!("Input buffer outside linear memory"));
+            }
+            let mut line = String::new();
+            let stdin = std::io::stdin();
+            let read = stdin.lock().read_line(&mut line)?;
+            if read == 0 {
+                line.clear();
+            } else if line.ends_with('\n') {
+                line.pop();
+                if line.ends_with('\r') {
+                    line.pop();
+                }
+            }
+            let bytes = line.as_bytes();
+            let count = bytes.len().min(capacity);
+            memory
+                .data_mut(&mut caller)
+                .get_mut(start..start + count)
+                .ok_or_else(|| anyhow!("Input buffer outside linear memory"))?
+                .copy_from_slice(&bytes[..count]);
+            Ok(count as i32)
+        },
+    )?;
     let limits = StoreLimitsBuilder::new()
         .memory_size(64 * 1024 * 1024)
         .build();

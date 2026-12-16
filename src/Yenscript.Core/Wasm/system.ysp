@@ -6,6 +6,10 @@ native object console {
     method print(message: string): void @host "env" "console_print";
     method warning(message: string): void @host "env" "console_warning";
     method error(message: string): void @host "env" "console_error";
+    method read(): string @host "__yenscript" "console_read";
+    // Internal bridge used by console:read; writes UTF-8 bytes into module
+    // memory and returns the number of bytes written.
+    method _readRaw(buffer: int, capacity: int): int @host "env" "console_read";
 }
 
 // __yenscript bindings are implemented by the compiler's portable WASM runtime.

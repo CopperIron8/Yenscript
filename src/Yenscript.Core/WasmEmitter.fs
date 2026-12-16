@@ -285,6 +285,17 @@ module WasmEmitter =
                 + ")\n")
             |> String.concat ""
 
+        let consoleReadHost =
+            match ir.Hosts |> List.tryFind (fun h -> h.Module = "env" && h.Name = "console_read") with
+            | Some host ->
+                "  (func $console_read_host (param $ptr i32) (param $capacity i32) (result i32)\n"
+                + "    local.get $ptr\n    local.get $capacity\n    call $h"
+                + string host.Index
+                + ")\n"
+            | None ->
+                "  (func $console_read_host (param $ptr i32) (param $capacity i32) (result i32)\n"
+                + "    i32.const -1)\n"
+
         let extraHelpers =
             (if needsF32TableSet then
                  "  (func $table_set_f32 (param $p i32) (param $index i32) (param $value f32)\n    local.get $p\n    local.get $index\n    call $table_address\n    local.get $value\n    f32.store)\n"
@@ -360,6 +371,7 @@ module WasmEmitter =
         + managedRuntime
         + builtinFunctions
         + jsonFunctions
+        + consoleReadHost
         + extraHelpers
         + wrappers
         + functions

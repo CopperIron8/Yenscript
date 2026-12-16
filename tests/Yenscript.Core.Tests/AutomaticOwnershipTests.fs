@@ -199,3 +199,22 @@ fn main() {}
         let wat = WasmEmitter.emit moduleFile
         Assert.DoesNotContain("$managed_alloc", wat)
         Assert.DoesNotContain("$managed_retain", wat)
+
+    [<Fact>]
+    let ``console read compiles through the runtime bridge`` () =
+        let source =
+            """
+using package system;
+from system import *;
+
+fn main() {
+    var line: string = console:read();
+    console:print(line);
+}
+"""
+
+        let moduleFile = WasmCompiler.lower source |> TestHelpers.unwrap
+        Assert.Contains(moduleFile.Hosts, fun host -> host.Module = "env" && host.Name = "console_read")
+        let wat = WasmEmitter.emit moduleFile
+        Assert.Contains("$builtin_console_read", wat)
+        Assert.Contains("$console_read_host", wat)

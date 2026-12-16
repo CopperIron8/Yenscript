@@ -45,11 +45,24 @@ function runFixture(wasmPath) {
   };
 
   const env = {};
+  let inputLines = null;
+  let inputCursor = 0;
   for (const level of ["print", "warning", "error"]) {
     env[`console_${level}`] = (pointer, length) => {
       messages.push([level, readString(pointer, length)]);
     };
   }
+  env.console_read = (pointer, capacity) => {
+    if (!memory) fail(`${stem}: console called before instantiation`);
+    if (pointer < 0 || capacity < 0 || pointer + capacity > memory.buffer.byteLength)
+      fail(`${stem}: invalid console input buffer`);
+    if (inputLines === null) inputLines = fs.readFileSync(0, "utf8").split(/\r?\n/);
+    const line = inputCursor < inputLines.length ? inputLines[inputCursor++] : "";
+    let bytes = Buffer.from(line, "utf8");
+    if (bytes.length > capacity) bytes = bytes.subarray(0, capacity);
+    new Uint8Array(memory.buffer, pointer, bytes.length).set(bytes);
+    return bytes.length;
+  };
 
   const host = {};
   if (stem === "external") {

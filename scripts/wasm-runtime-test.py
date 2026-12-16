@@ -27,6 +27,26 @@ def run(filename):
             messages.append((level, read(caller, pointer, length)))
         signature = wasmtime.FuncType([wasmtime.ValType.i32(), wasmtime.ValType.i32()], [])
         linker.define_func("env", "console_" + level, signature, callback, access_caller=True)
+    def console_read(caller, pointer, capacity):
+        memory = caller.get("memory")
+        if pointer < 0 or capacity < 0 or pointer + capacity > memory.data_len(caller):
+            raise wasmtime.Trap("Invalid console input buffer")
+        line = sys.stdin.readline()
+        if line.endswith("\n"):
+            line = line[:-1]
+        if line.endswith("\r"):
+            line = line[:-1]
+        data = line.encode("utf-8")
+        if len(data) > capacity:
+            data = data[:capacity]
+        if data:
+            memory.write(caller, data, pointer)
+        return len(data)
+    linker.define_func(
+        "env", "console_read",
+        wasmtime.FuncType([wasmtime.ValType.i32(), wasmtime.ValType.i32()],
+                          [wasmtime.ValType.i32()]),
+        console_read, access_caller=True)
     i32 = wasmtime.ValType.i32()
     if path.stem == "external":
         linker.define_func("host", "add", wasmtime.FuncType([i32, i32], [i32]), lambda a,b:a+b)

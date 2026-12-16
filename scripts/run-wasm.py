@@ -35,6 +35,25 @@ def run(filename, fuel, max_memory_mib):
         linker.define_func("env", "console_" + level,
                            wasmtime.FuncType([wasmtime.ValType.i32(), wasmtime.ValType.i32()], []),
                            callback, access_caller=True)
+    def console_read(caller, ptr, capacity):
+        memory = caller.get("memory")
+        if ptr < 0 or capacity < 0 or ptr + capacity > memory.data_len(caller):
+            raise wasmtime.Trap("Invalid console input buffer")
+        line = sys.stdin.readline()
+        if line.endswith("\n"):
+            line = line[:-1]
+        if line.endswith("\r"):
+            line = line[:-1]
+        data = line.encode("utf-8")
+        if len(data) > capacity:
+            data = data[:capacity]
+        if data:
+            memory.write(caller, data, ptr)
+        return len(data)
+    linker.define_func("env", "console_read",
+                       wasmtime.FuncType([wasmtime.ValType.i32(), wasmtime.ValType.i32()],
+                                         [wasmtime.ValType.i32()]),
+                       console_read, access_caller=True)
     module = wasmtime.Module(engine, binary)
     instance = linker.instantiate(store, module)
     try:
