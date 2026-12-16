@@ -361,6 +361,11 @@ module WasmEmitter =
             else
                 ""
 
+        let randomSeedInit =
+            match ir.Hosts |> List.tryFind (fun h -> h.Module = "env" && h.Name = "random_bits") with
+            | Some host -> "call $host" + string host.Index + " call $builtin_seed_random "
+            | None -> ""
+
         "(module\n"
         + hostImports
         + "  (memory (export \"memory\") "
@@ -377,7 +382,9 @@ module WasmEmitter =
         + functions
         + "\n"
         + exportedFunctions
-        + "  (func (export \"_start\") call $f"
+        + "  (func (export \"_start\") "
+        + randomSeedInit
+        + "call $f"
         + string ir.EntryPoint
         + ")\n"
         + String.concat "\n" segments

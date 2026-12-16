@@ -101,7 +101,7 @@ jobs:
       - name: Check out default host Yenrun
         run: |
           git clone https://github.com/Yenscript/Yenrun.git artifacts/yenrun
-          git -C artifacts/yenrun checkout 9351f9335d3e3591e15ab1a1a6f7c1d38ad19362
+          git -C artifacts/yenrun checkout b96b37b19c51d5bc11d06da44517099f2db108e8
       - name: Publish Yenrun
         working-directory: artifacts/yenrun
         run: >-
@@ -116,7 +116,7 @@ jobs:
           for name in control scopes control-flow functions strings strings-eq floats math-float json tables stdlib exports convert random; do
             "$host" run "artifacts/wasm-integration/$name.wasm"
           done
-          for name in trap bounds null float-trap convert-trap random-trap; do
+          for name in trap bounds null float-trap convert-trap random-trap fix-random-trap; do
             if "$host" run "artifacts/wasm-integration/$name.wasm"; then
               echo "expected a trap for $name" >&2
               exit 1

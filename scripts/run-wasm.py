@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import random
 import sys
 import wasmtime
 
@@ -54,6 +55,12 @@ def run(filename, fuel, max_memory_mib):
                        wasmtime.FuncType([wasmtime.ValType.i32(), wasmtime.ValType.i32()],
                                          [wasmtime.ValType.i32()]),
                        console_read, access_caller=True)
+    def random_bits():
+        value = random.getrandbits(32)
+        return value - (1 << 32) if value >= (1 << 31) else value
+    linker.define_func("env", "random_bits",
+                       wasmtime.FuncType([], [wasmtime.ValType.i32()]),
+                       random_bits)
     module = wasmtime.Module(engine, binary)
     instance = linker.instantiate(store, module)
     try:

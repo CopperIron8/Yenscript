@@ -74,6 +74,12 @@ fn run() -> Result<bool> {
             Ok(count as i32)
         },
     )?;
+    linker.func_wrap("env", "random_bits", || -> i32 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.subsec_nanos() as i32)
+            .unwrap_or(0)
+    })?;
     let limits = StoreLimitsBuilder::new()
         .memory_size(64 * 1024 * 1024)
         .build();

@@ -437,3 +437,38 @@ module WasmCompilerTests =
         match WasmCompiler.compile ("using package math; from math import *; " + source) with
         | Error [ d ] -> Assert.Equal(code, d.Code)
         | other -> failwithf "%A" other
+
+    [<Fact>]
+    let ``fixRandomInt compiles and calls the fixed-stream runtime`` () =
+        let source =
+            "using package math; from math import *; fn main() { var n: int = fixRandomInt(0, 10); var m: int = FIXRANDOMINT(-5, 5); }"
+
+        match WasmCompiler.compile source with
+        | Ok wat ->
+            Assert.Contains("call $builtin_fix_random_int", wat)
+            Assert.Contains("(global $fix_rng_state (mut i64)", wat)
+        | Error errors -> failwithf "%A" errors
+
+    [<Fact>]
+    let ``start seeds the random generator from host entropy`` () =
+        let withMath =
+            WasmCompiler.compile "using package math; from math import *; fn main() { var x: float = random(); }"
+
+        let withoutMath = WasmCompiler.compile "fn main() { var x: int = 1; }"
+
+        match withMath, withoutMath with
+        | Ok watMath, Ok watPlain ->
+            Assert.Contains("(func (export \"_start\") call $host", watMath)
+            Assert.Contains("call $builtin_seed_random call $f", watMath)
+            Assert.Contains("(func (export \"_start\") call $host", watPlain)
+            Assert.Contains("call $builtin_seed_random call $f", watPlain)
+        | other -> failwithf "%A" other
+
+    [<Theory>]
+    [<InlineData("fn main() { var n: int = fixRandomInt(1.0, 6); }", "E105")>]
+    [<InlineData("fn main() { var n: int = fixRandomInt(1); }", "E110")>]
+    [<InlineData("fn main() { var n: float = fixRandomInt(1, 6); }", "E105")>]
+    let ``fixRandomInt types and arity are checked`` source code =
+        match WasmCompiler.compile ("using package math; from math import *; " + source) with
+        | Error [ d ] -> Assert.Equal(code, d.Code)
+        | other -> failwithf "%A" other

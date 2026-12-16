@@ -14,11 +14,14 @@ compiler; see [roadmap.md](roadmap.md).
 
 ### Added
 
-- `math:random()`, `math:randomInt(min, max)`, and `math:seedRandom(seed)` backed by a
-  deterministic splitmix64 generator in the portable WASM runtime (module-local state,
-  fixed initial state, no host entropy). `randomInt` is inclusive and unbiased over the
-  full int range and traps when `min > max`. Covered by the `random` and `random-trap`
-  runtime fixtures.
+- `math:random()`, `math:randomInt(min, max)`, `math:fixRandomInt(min, max)`,
+  `math:seedRandom(seed)`, and `math:randomBits()` backed by a splitmix64 generator in
+  the portable WASM runtime. Every module imports `env.random_bits() -> i32`;
+  `_start` seeds the generator from it, so `random`/`randomInt` produce a fresh sequence
+  on every execution, while `seedRandom` restores reproducibility. `fixRandomInt` draws
+  from a separate fixed stream, identical across executions. `randomInt`/`fixRandomInt`
+  are inclusive and unbiased over the full int range and trap when `min > max`. Covered
+  by the `random`, `random-trap`, and `fix-random-trap` runtime fixtures.
 
 - `convert:stringToInt`, `convert:stringToFloat`, `convert:stringToBool`, and
   `convert:floatToString` in the built-in `system` package. Parsing is strict and

@@ -5,7 +5,8 @@
     "trap",
     "float-trap",
     "convert-trap",
-    "random-trap"
+    "random-trap",
+    "fix-random-trap"
   ],
   "outputs": {
     "control": [
@@ -314,6 +315,18 @@
       [
         "print",
         "zero-ok"
+      ],
+      [
+        "print",
+        "485069"
+      ],
+      [
+        "print",
+        "793785"
+      ],
+      [
+        "print",
+        "6"
       ]
     ],
     "package-code": [

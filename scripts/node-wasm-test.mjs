@@ -52,6 +52,7 @@ function runFixture(wasmPath) {
       messages.push([level, readString(pointer, length)]);
     };
   }
+  env.random_bits = () => crypto.randomInt(0, 2 ** 32) - 2 ** 31;
   env.console_read = (pointer, capacity) => {
     if (!memory) fail(`${stem}: console called before instantiation`);
     if (pointer < 0 || capacity < 0 || pointer + capacity > memory.buffer.byteLength)

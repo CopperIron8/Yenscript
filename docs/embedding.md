@@ -24,11 +24,13 @@ Imports normally include `env.console_print`, `env.console_warning`,
 `env.console_error`, each `(i32 ptr, i32 byteLength) -> ()`, plus
 `env.console_read(i32 ptr, i32 capacity) -> i32` for `console:read()`. The read
 import writes at most `capacity` UTF-8 bytes of one input line into linear memory
-and returns the number of bytes written.
+and returns the number of bytes written. Every module also imports
+`env.random_bits() -> i32` (built-in packages are always connected): `_start` calls it
+once to seed the random generator before `main` runs.
 Native declarations in resolved packages are linked as imports, not executable plugins.
 Yenscript functions declared in packages are compiled into the module instead.
 Portable built-in math, JSON, string, and conversion routines do not import host
-functions.
+functions beyond `env.random_bits`.
 
 ## Value layout
 
@@ -75,7 +77,8 @@ Required features:
 Not standardized and supplied by the host:
 
 - `env.console_print`, `env.console_warning`, `env.console_error`,
-  `env.console_read`, and any package imports declared by the module;
+  `env.console_read`, `env.random_bits`, and any package
+  imports declared by the module;
 - fuel or time limits, memory ceilings, stack size, and trap/error reporting;
 - the `alloc`/`free` ownership policy and the instance lifetime.
 
@@ -236,14 +239,15 @@ Yenscript modules. It is a separate MIT repository (F# core on Wasmtime .NET and
 C# CLI):
 
 - `yenrun run program.wasm` links `env.console_print`, `env.console_warning`,
-  `env.console_error`, and `env.console_read`, applies `--fuel` and
+  `env.console_error`, `env.console_read`, and `env.random_bits`, applies `--fuel` and
   `--max-memory-mib`, invokes `_start`
   once, and exits with code 1 on a trap or out-of-fuel condition;
 - `yenrun pack program.wasm -o program.exe` appends the module to a self-contained
   single-file host so the result is one executable; packed programs read
   `YENRUN_FUEL` and `YENRUN_MAX_MEMORY_MIB`.
 
-Yenrun supplies only the console imports. Modules whose connected packages declare
+Yenrun supplies the console imports and `env.random_bits`. Modules whose connected
+packages declare
 additional imports (`external` and `objects` fixtures) need an embedder that links
 those functions; the Python and Rust examples in this document remain the reference
 for that. Yenrun is a test host: it has no source mapping, no WASI, and no garbage

@@ -4,6 +4,7 @@ Development dependency: wasmtime==38.0.0. Arguments: path/to/fixture.wasm.
 import hashlib
 import json
 from pathlib import Path
+import random
 import sys
 import wasmtime
 
@@ -47,6 +48,12 @@ def run(filename):
         wasmtime.FuncType([wasmtime.ValType.i32(), wasmtime.ValType.i32()],
                           [wasmtime.ValType.i32()]),
         console_read, access_caller=True)
+    def random_bits():
+        value = random.getrandbits(32)
+        return value - (1 << 32) if value >= (1 << 31) else value
+    linker.define_func("env", "random_bits",
+                       wasmtime.FuncType([], [wasmtime.ValType.i32()]),
+                       random_bits)
     i32 = wasmtime.ValType.i32()
     if path.stem == "external":
         linker.define_func("host", "add", wasmtime.FuncType([i32, i32], [i32]), lambda a,b:a+b)
@@ -86,7 +93,7 @@ def run(filename):
     assert len(markers) == fixture["sourceMarkers"], "M1.0 source-marker count regression"
     assert hashlib.sha256(path.with_suffix(".wat").read_bytes()).hexdigest() == fixture["watSha256"], "M1.0 WAT regression"
     assert hashlib.sha256(binary).hexdigest() == fixture["wasmSha256"], "M1.0 WASM regression (pinned WABT 1.0.42 required)"
-    trap_lines = {"trap": 2, "bounds": 3, "null": 3, "float-trap": 6, "convert-trap": 4, "random-trap": 4}
+    trap_lines = {"trap": 2, "bounds": 3, "null": 3, "float-trap": 6, "convert-trap": 4, "random-trap": 4, "fix-random-trap": 4}
     expectations_path = Path(__file__).resolve().parents[1] / "tests/hosts/wasm-expectations.json"
     expectations = json.loads(expectations_path.read_text(encoding="utf-8"))
     assert set(trap_lines) == set(expectations["traps"])
