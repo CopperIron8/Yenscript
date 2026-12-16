@@ -186,6 +186,12 @@ fn main() {
 - A `var` that is never reassigned anywhere in its function is rejected (`E217`):
   declare it `const` instead. Loop counters and accumulators that are assigned stay
   `var`.
+- Constant expressions are folded at compile time: literals, arithmetic/comparison/
+  logical operators on constants, and references to folded consts produce no runtime
+  code or locals. `if`/`while` with constant conditions eliminate the dead branch
+  (its statements keep source markers for diagnostics). Expressions that would trap
+  (int overflow, division by zero, `-(-2147483648)`) are never folded — they still
+  trap at runtime. Float folding follows IEEE-754 f32, including NaN/Infinity.
 - An omitted initializer uses the default in the table above.
 - Blocks introduce lexical scopes. An inner block may shadow an outer variable;
   duplicate declarations in the same block, duplicate parameters, and a body-level

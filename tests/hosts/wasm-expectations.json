@@ -6,7 +6,8 @@
     "float-trap",
     "convert-trap",
     "random-trap",
-    "fix-random-trap"
+    "fix-random-trap",
+    "const-trap"
   ],
   "outputs": {
     "control": [
@@ -429,6 +430,56 @@
       [
         "print",
         "100"
+      ]
+    ],
+    "const-fold": [
+      [
+        "print",
+        "7"
+      ],
+      [
+        "print",
+        "14"
+      ],
+      [
+        "print",
+        "2.0"
+      ],
+      [
+        "print",
+        "eq-ok"
+      ],
+      [
+        "print",
+        "live"
+      ],
+      [
+        "print",
+        "3"
+      ],
+      [
+        "print",
+        "10"
+      ],
+      [
+        "print",
+        "-7"
+      ],
+      [
+        "print",
+        "cmp-ok"
+      ],
+      [
+        "print",
+        "25"
+      ],
+      [
+        "print",
+        "1"
+      ],
+      [
+        "print",
+        "not-ok"
       ]
     ],
     "package-code": [

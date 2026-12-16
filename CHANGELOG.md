@@ -14,6 +14,14 @@ compiler; see [roadmap.md](roadmap.md).
 
 ### Added
 
+- Const-based compile-time optimizations: constant folding of literal/arithmetic/
+  comparison/logical expressions and folded-const references (no locals or runtime
+  code), constant propagation through const chains, dead-branch elimination for
+  `if`/`while` with constant conditions and if-expressions (dead statements keep
+  source markers), and short-circuit simplification of `&&`/`||` with a constant
+  operand. Trapping expressions (overflow, division by zero) are never folded.
+  Covered by the `const-fold` and `const-trap` runtime fixtures.
+
 - `const name: Type = value;` immutable bindings (required initializer; assignment,
   compound assignment, and `++`/`--` on a const are rejected with E218). A `var` that
   is never reassigned in its function is now a compile error (E217) — declare it

@@ -1,0 +1,29 @@
+using package system;
+from system import *;
+
+fn main() {
+    const a: int = 2 * 3 + 1;
+    console:print(convert:intToString(a));
+    const b: int = a * 2;
+    console:print(convert:intToString(b));
+    const f: float = 1.5 + 0.5;
+    console:print(convert:floatToString(f));
+    const s: string = "hello";
+    const eq: bool = s == "hello";
+    if (eq) { console:print("eq-ok"); }
+    if (false) { console:print("dead"); } else { console:print("live"); }
+    const cond: bool = true;
+    var n: int = 0;
+    while (cond && n < 3) { n++; }
+    console:print(convert:intToString(n));
+    while (false) { console:print("never"); }
+    const x: int = if (cond) 10 else 20;
+    console:print(convert:intToString(x));
+    const neg: int = -a;
+    console:print(convert:intToString(neg));
+    const cmp: bool = a > 5 && b < 20;
+    if (cmp) { console:print("cmp-ok"); }
+    console:print(convert:intToString(100 / 4));
+    console:print(convert:intToString(10 % 3));
+    if (!false) { console:print("not-ok"); }
+}

@@ -309,7 +309,7 @@ module WasmCompilerTests =
     [<Fact>]
     let ``float arithmetic lowers to f32 instructions`` () =
         let source =
-            "fn main() { const x: float = 1.5; const y: float = x * 2.0 + 1.0; const less: bool = y < 4.0; const neg: float = -y; }"
+            "fn calc(a: float): float { const y: float = a * 2.0 + 1.0; const less: bool = y < 4.0; const neg: float = -y; return neg; } fn main() {}"
 
         match WasmCompiler.compile source with
         | Ok wat ->
@@ -608,4 +608,48 @@ module WasmCompilerTests =
     let ``reassigned var stays valid`` () =
         match WasmCompiler.compile "fn main() { var x: int = 0; x = x + 1; x++; x += 2; }" with
         | Ok _ -> ()
+        | Error errors -> failwithf "%A" errors
+
+    [<Fact>]
+    let ``runtime declarations shadow folded constants`` () =
+        let source =
+            "using package system; from system import *; fn main() { const x: int = 9; var i: int = 0; while (i < 3) { const x: int = i * 2; if (x == 4) { console:print(\"hit\"); } i++; } if (x == 9) { console:print(\"outer\"); } }"
+
+        match WasmCompiler.compile source with
+        | Ok wat ->
+            Assert.Contains("i32.const 4", wat)
+            Assert.Contains("i32.eq", wat)
+        | Error errors -> failwithf "%A" errors
+
+    [<Fact>]
+    let ``folded constants emit no locals or stores in main`` () =
+        let source =
+            "using package system; from system import *; fn main() { const x: int = 2 * 3; console:print(convert:intToString(x)); }"
+
+        match WasmCompiler.compile source with
+        | Ok wat ->
+            let start = wat.IndexOf("(func $f0")
+            let finish = wat.IndexOf("(func", start + 1)
+            let body = wat.Substring(start, finish - start)
+            Assert.Contains("i32.const 6", body)
+            Assert.DoesNotContain("local.set", body)
+            Assert.DoesNotContain("i32.mul", body)
+        | Error errors -> failwithf "%A" errors
+
+    [<Theory>]
+    [<InlineData("fn main() { const x: int = if (true) 1 else \"s\"; }", "E107")>]
+    [<InlineData("fn main() { if (true) { const x: int = 1; } else { const y: int = \"s\"; } }", "E105")>]
+    [<InlineData("fn main() { while (false) { const x: int = \"s\"; } }", "E105")>]
+    let ``dead branches still type-check`` source code =
+        match WasmCompiler.compile source with
+        | Error errors -> Assert.Contains(code, errors |> List.map (fun d -> d.Code))
+        | other -> failwithf "%A" other
+
+    [<Theory>]
+    [<InlineData("fn main() { const big: int = 2147483647; const x: int = big + 1; }", "call $checked_add")>]
+    [<InlineData("fn main() { const z: int = 0; const x: int = 1 / z; }", "i32.div_s")>]
+    [<InlineData("fn main() { const x: int = -(-2147483648); }", "call $checked_sub")>]
+    let ``trapping constant expressions stay runtime-evaluated`` source helper =
+        match WasmCompiler.compile source with
+        | Ok wat -> Assert.Contains(helper, wat)
         | Error errors -> failwithf "%A" errors

@@ -113,10 +113,10 @@ jobs:
         shell: bash
         run: |
           host=artifacts/yenrun-publish/yenrun
-          for name in control scopes control-flow functions strings strings-eq floats math-float json tables stdlib exports convert random interpolation if-expression switch; do
+          for name in control scopes control-flow functions strings strings-eq floats math-float json tables stdlib exports convert random interpolation if-expression switch const-fold; do
             "$host" run "artifacts/wasm-integration/$name.wasm"
           done
-          for name in trap bounds null float-trap convert-trap random-trap fix-random-trap; do
+          for name in trap bounds null float-trap convert-trap random-trap fix-random-trap const-trap; do
             if "$host" run "artifacts/wasm-integration/$name.wasm"; then
               echo "expected a trap for $name" >&2
               exit 1

@@ -1,0 +1,7 @@
+using package system;
+from system import *;
+fn main() {
+    const big: int = 2147483647;
+    const overflow: int = big + 1;
+    console:print(convert:intToString(overflow));
+}

@@ -24,6 +24,13 @@ module WasmCompiler =
         if not diagnostics.IsEmpty then
             raise (CompilationErrors diagnostics)
 
+    /// Compile-time value of a folded constant expression.
+    type private ConstValue =
+        | CVInt of int
+        | CVBool of bool
+        | CVFloat of single
+        | CVString of string
+
     /// Cyrillic identifiers are rejected in variable and parameter names.
     let private containsCyrillic (name: string) =
         let isCyrillic (rune: Rune) =
@@ -639,6 +646,7 @@ module WasmCompiler =
 
             let nextLocal = ref main.Parameters.Length
             let constNames = ResizeArray<string>()
+            let knownConsts = ref Map.empty<string, ConstValue>
             let allocatedLocals = ResizeArray<WasmLocal>()
 
             // Bounds the recursive lowering stages. The parser already rejects
@@ -805,9 +813,118 @@ module WasmCompiler =
 
             let mutable suppressManagedTableGetOwnership = false
 
+            let rec tryConstEvalAt depth (expr: Expr) : ConstValue option =
+                if depth > 256 then
+                    None
+                else
+                    match expr.Kind with
+                    | Integer n -> Some(CVInt n)
+                    | Boolean b -> Some(CVBool b)
+                    | Float f -> Some(CVFloat f)
+                    | Text s -> Some(CVString s)
+                    | Name n -> Map.tryFind n knownConsts.Value
+                    | Unary("-", operand) ->
+                        tryConstEvalAt (depth + 1) operand
+                        |> Option.bind (function
+                            | CVInt n when n <> System.Int32.MinValue -> Some(CVInt(-n))
+                            | CVFloat f -> Some(CVFloat(-f))
+                            | _ -> None)
+                    | Unary("!", operand) ->
+                        tryConstEvalAt (depth + 1) operand
+                        |> Option.bind (function
+                            | CVBool b -> Some(CVBool(not b))
+                            | _ -> None)
+                    | Binary(op, left, right) ->
+                        match tryConstEvalAt (depth + 1) left, tryConstEvalAt (depth + 1) right with
+                        | Some a, Some b -> evalConstBinary op a b
+                        | _ -> None
+                    | _ -> None
+
+            and tryConstEval expr = tryConstEvalAt 0 expr
+
+            and evalConstBinary op a b =
+                let checkedInt (result: int64) =
+                    if result > int64 System.Int32.MaxValue || result < int64 System.Int32.MinValue then
+                        None
+                    else
+                        Some(CVInt(int result))
+
+                match a, b with
+                | CVInt x, CVInt y ->
+                    match op with
+                    | "+" -> checkedInt (int64 x + int64 y)
+                    | "-" -> checkedInt (int64 x - int64 y)
+                    | "*" -> checkedInt (int64 x * int64 y)
+                    | "/" ->
+                        if y = 0 || (x = System.Int32.MinValue && y = -1) then
+                            None
+                        else
+                            Some(CVInt(x / y))
+                    | "%" -> if y = 0 then None else Some(CVInt(x % y))
+                    | "==" -> Some(CVBool(x = y))
+                    | "!=" -> Some(CVBool(x <> y))
+                    | "<" -> Some(CVBool(x < y))
+                    | ">" -> Some(CVBool(x > y))
+                    | "<=" -> Some(CVBool(x <= y))
+                    | ">=" -> Some(CVBool(x >= y))
+                    | _ -> None
+                | CVFloat x, CVFloat y ->
+                    match op with
+                    | "+" -> Some(CVFloat(x + y))
+                    | "-" -> Some(CVFloat(x - y))
+                    | "*" -> Some(CVFloat(x * y))
+                    | "/" -> Some(CVFloat(x / y))
+                    | "==" -> Some(CVBool(x = y))
+                    | "!=" -> Some(CVBool(x <> y))
+                    | "<" -> Some(CVBool(x < y))
+                    | ">" -> Some(CVBool(x > y))
+                    | "<=" -> Some(CVBool(x <= y))
+                    | ">=" -> Some(CVBool(x >= y))
+                    | _ -> None
+                | CVBool x, CVBool y ->
+                    match op with
+                    | "&&" -> Some(CVBool(x && y))
+                    | "||" -> Some(CVBool(x || y))
+                    | "==" -> Some(CVBool(x = y))
+                    | "!=" -> Some(CVBool(x <> y))
+                    | _ -> None
+                | CVString x, CVString y ->
+                    match op with
+                    | "==" -> Some(CVBool(x = y))
+                    | "!=" -> Some(CVBool(x <> y))
+                    | _ -> None
+                | _ -> None
+
+            let constOutput cv =
+                match cv with
+                | CVInt n -> Ty.Int, [ i32 n ]
+                | CVBool b -> Ty.Bool, [ i32 (if b then 1 else 0) ]
+                | CVFloat f -> Ty.Float, [ Constant(WasmConstant.F32 f) ]
+                | CVString s -> Ty.String, [ i32 (stringLiteral s) ]
+
+            let constValueType cv =
+                match cv with
+                | CVInt _ -> Ty.Int
+                | CVBool _ -> Ty.Bool
+                | CVFloat _ -> Ty.Float
+                | CVString _ -> Ty.String
+
+            // Dead-branch elimination keeps source markers so every statement
+            // stays mapped; only the executable instructions are dropped.
+            let markersOf code =
+                code
+                |> List.filter (function
+                    | SourcePoint _ -> true
+                    | _ -> false)
+
             let rec expression locals (expr: Expr) =
                 enter expr.Span.Start
-                let result = expressionCore locals expr
+
+                let result =
+                    match tryConstEval expr with
+                    | Some cv -> constOutput cv
+                    | None -> expressionCore locals expr
+
                 leave ()
                 result
 
@@ -931,13 +1048,22 @@ module WasmCompiler =
                         managedValueCode locals branchExpr branchType code
                         @ [ LocalSet temp; LocalGet temp ]
 
+                    let chosenBranch =
+                        match tryConstEval condition with
+                        | Some(CVBool b) -> Some b
+                        | _ -> None
+
                     resultType,
-                    conditionCode
-                    @ [ IfValue(
-                            storageType resultType,
-                            branchCode thenValue thenType thenCode,
-                            branchCode elseValue elseType elseCode
-                        ) ]
+                    (match chosenBranch with
+                     | Some true -> branchCode thenValue thenType thenCode
+                     | Some false -> branchCode elseValue elseType elseCode
+                     | None ->
+                         conditionCode
+                         @ [ IfValue(
+                                 storageType resultType,
+                                 branchCode thenValue thenType thenCode,
+                                 branchCode elseValue elseType elseCode
+                             ) ])
                 | SwitchExpression(discriminant, cases, defaultArm) ->
                     let discType, discTemp, discCode, matchCodes, _ =
                         switchPrep
@@ -1324,13 +1450,22 @@ module WasmCompiler =
                     require Ty.Bool lt
                     require Ty.Bool rt
 
-                    let branches =
-                        if op = "&&" then
-                            IfValue(ValType.I32, rc, [ i32 0 ])
-                        else
-                            IfValue(ValType.I32, [ i32 1 ], rc)
+                    match tryConstEval left with
+                    | Some(CVBool b) ->
+                        let shortCircuit = (op = "&&" && not b) || (op = "||" && b)
 
-                    Ty.Bool, lc @ [ branches ]
+                        if shortCircuit then
+                            Ty.Bool, [ i32 (if b then 1 else 0) ]
+                        else
+                            Ty.Bool, rc
+                    | _ ->
+                        let branches =
+                            if op = "&&" then
+                                IfValue(ValType.I32, rc, [ i32 0 ])
+                            else
+                                IfValue(ValType.I32, [ i32 1 ], rc)
+
+                        Ty.Bool, lc @ [ branches ]
                 | Binary(op, left, right) ->
                     let lt, lc = expression locals left
                     let rt, rc = expression locals right
@@ -1694,7 +1829,13 @@ module WasmCompiler =
                     let _, finalOffset, noCode, finalData =
                         block locals nextOffset yesData nestedLoops no
 
-                    locals, finalOffset, code @ conditionCode @ [ IfBlock(yesCode, noCode) ], finalData
+                    let branchCode =
+                        match tryConstEval condition with
+                        | Some(CVBool true) -> yesCode @ markersOf noCode
+                        | Some(CVBool false) -> noCode @ markersOf yesCode
+                        | _ -> conditionCode @ [ IfBlock(yesCode, noCode) ]
+
+                    locals, finalOffset, code @ branchCode, finalData
                 | Switch(discriminant, cases, defaultBody) ->
                     let discType, discTemp, discCode, matchCodes, _ =
                         switchPrep
@@ -1774,7 +1915,9 @@ module WasmCompiler =
                     let _, nextOffset, bodyCode, nextData =
                         block locals offset data (Some(1, 0, cleanupDepth)) body
 
-                    locals, nextOffset, code @ [ WhileBlock(conditionCode, bodyCode) ], nextData
+                    match tryConstEval condition with
+                    | Some(CVBool false) -> locals, nextOffset, code @ markersOf bodyCode, nextData
+                    | _ -> locals, nextOffset, code @ [ WhileBlock(conditionCode, bodyCode) ], nextData
                 | Break ->
                     match loops with
                     | None -> abort "E208" "break is only valid inside a loop" statement.Span.Start
@@ -1825,6 +1968,7 @@ module WasmCompiler =
                     if automatic && isManaged t then
                         addManagedLocal index t
 
+                    knownConsts.Value <- Map.remove n knownConsts.Value
                     Map.add n (index, t) locals, offset, code @ value @ [ LocalSet index ], data
                 | StatementKind.Constant(n, typeRef, initial) ->
                     if containsCyrillic n then
@@ -1838,34 +1982,47 @@ module WasmCompiler =
                     if t = Ty.Void then
                         abort "E104" "A constant cannot have type void" statement.Span.Start
 
-                    let actual, value =
+                    match tryConstEval initial with
+                    | Some cv ->
+                        if not (compatible t (constValueType cv)) then
+                            abort
+                                "E105"
+                                ("Expected " + format t + ", got " + format (constValueType cv))
+                                statement.Span.Start
+
+                        constNames.Add n
+                        knownConsts.Value <- Map.add n cv knownConsts.Value
+                        locals, offset, code, data
+                    | None ->
+                        let actual, value =
+                            if automatic && isManaged t then
+                                managedExpression locals initial
+                            else
+                                expression locals initial
+
+                        if not (compatible t actual) then
+                            abort "E105" ("Expected " + format t + ", got " + format actual) statement.Span.Start
+
+                        let index = allocateLocal (storageType t)
+
                         if automatic && isManaged t then
-                            managedExpression locals initial
-                        else
-                            expression locals initial
+                            addManagedLocal index t
 
-                    if not (compatible t actual) then
-                        abort "E105" ("Expected " + format t + ", got " + format actual) statement.Span.Start
-
-                    let index = allocateLocal (storageType t)
-
-                    if automatic && isManaged t then
-                        addManagedLocal index t
-
-                    constNames.Add n
-                    Map.add n (index, t) locals, offset, code @ value @ [ LocalSet index ], data
+                        constNames.Add n
+                        knownConsts.Value <- Map.remove n knownConsts.Value
+                        Map.add n (index, t) locals, offset, code @ value @ [ LocalSet index ], data
                 | CompoundAssignment(target, operator, rhs) ->
                     match compoundNumericOp operator with
                     | None -> abort "E204" ("Unsupported compound assignment: " + operator) statement.Span.Start
                     | Some numeric ->
                         match target.Kind with
                         | Name n ->
+                            if constNames.Contains n then
+                                abort "E218" ("Cannot assign to const '" + n + "'") statement.Span.Start
+
                             match Map.tryFind n locals with
                             | None -> abort "E100" ("Unknown variable '" + n + "'") statement.Span.Start
                             | Some(index, t) ->
-                                if constNames.Contains n then
-                                    abort "E218" ("Cannot assign to const '" + n + "'") statement.Span.Start
-
                                 if t <> Ty.Int then
                                     abort "E105" "Compound assignment requires an int variable" target.Span.Start
 
@@ -1934,12 +2091,12 @@ module WasmCompiler =
                         let _, value, cleanup = managedArgument locals rhs expected
                         locals, offset, code @ target @ value @ [ HostFunctionCall index ] @ cleanup, data
                 | Assignment({ Kind = Name n }, rhs) ->
+                    if constNames.Contains n then
+                        abort "E218" ("Cannot assign to const '" + n + "'") statement.Span.Start
+
                     match Map.tryFind n locals with
                     | None -> abort "E100" ("Unknown variable '" + n + "'") statement.Span.Start
                     | Some(index, t) ->
-                        if constNames.Contains n then
-                            abort "E218" ("Cannot assign to const '" + n + "'") statement.Span.Start
-
                         let actual, value =
                             if automatic && isManaged t then
                                 managedExpression locals rhs
@@ -1994,6 +2151,8 @@ module WasmCompiler =
             and block locals offset data loops statements =
                 checkDuplicates statements
 
+                let savedConsts = knownConsts.Value
+
                 if automatic then
                     pushManagedScope ()
 
@@ -2022,6 +2181,7 @@ module WasmCompiler =
                     else
                         []
 
+                knownConsts.Value <- savedConsts
                 locals, offset, List.concat (List.rev chunks) @ cleanup, data
 
             try
