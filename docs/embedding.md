@@ -243,8 +243,10 @@ C# CLI):
   `--max-memory-mib`, invokes `_start`
   once, and exits with code 1 on a trap or out-of-fuel condition;
 - `yenrun pack program.wasm -o program.exe` appends the module to a self-contained
-  single-file host so the result is one executable; packed programs read
-  `YENRUN_FUEL` and `YENRUN_MAX_MEMORY_MIB`.
+  single-file host so the result is one executable; `--fuel N` and `--max-memory-mib N`
+  bake resource defaults into the executable (payload format v2). Packed programs read
+  `YENRUN_FUEL` and `YENRUN_MAX_MEMORY_MIB`, which override the baked values, which
+  override the built-in defaults (1000000 fuel, 64 MiB).
 
 Yenrun supplies the console imports and `env.random_bits`. Modules whose connected
 packages declare
