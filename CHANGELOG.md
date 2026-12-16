@@ -14,6 +14,13 @@ compiler; see [roadmap.md](roadmap.md).
 
 ### Added
 
+- Zig-style `switch` as a statement and an expression: `switch (x) { 1 => arm, 2, 3 =>
+  arm, else => arm }` with int/bool/string/enum discriminants, constant multi-value
+  cases, no fallthrough, and exhaustiveness without `else` for enums and bool. New
+  diagnostics: E214 (missing else), E215 (duplicate case), E216 (non-constant case).
+  Expression arms unify types (E107) and participate in automatic ownership. Covered by
+  the `switch` runtime fixture.
+
 - If expressions: `if (cond) expr else expr` in expression position (Zig-style), with
   required `else`, `else if` chains, compatible-branch typing (E107), bool conditions
   (E105), and ownership-correct value production in automatic mode. The statement form

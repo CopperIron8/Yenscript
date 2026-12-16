@@ -393,6 +393,44 @@
         "1.5"
       ]
     ],
+    "switch": [
+      [
+        "print",
+        "few"
+      ],
+      [
+        "print",
+        "one"
+      ],
+      [
+        "print",
+        "few"
+      ],
+      [
+        "print",
+        "many"
+      ],
+      [
+        "print",
+        "two"
+      ],
+      [
+        "print",
+        "beta"
+      ],
+      [
+        "print",
+        "50"
+      ],
+      [
+        "print",
+        "yes"
+      ],
+      [
+        "print",
+        "100"
+      ]
+    ],
     "package-code": [
       [
         "print",

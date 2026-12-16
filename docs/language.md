@@ -310,6 +310,39 @@ return if (ready) "ok" else "fail";
 - In automatic ownership mode the produced value is owned: branch values from local
   variables are retained, temporaries are adopted, and the caller releases the result.
 
+### Switch
+
+Zig-style `switch` exists as a statement and as an expression:
+
+```yenscript
+switch (x) {
+    1 => { console:print("one"); }
+    2, 3 => { console:print("few"); }
+    else => { console:print("many"); }
+}
+
+var label: string = switch (x) {
+    1 => "one",
+    2, 3 => "few",
+    else => "many"
+};
+```
+
+- The discriminant is a parenthesized expression of type `int`, `bool`, `string`, or a
+  package enum; other types are rejected (E105). It is evaluated exactly once.
+- Case values are constants: int literals (including negatives), `true`/`false`, string
+  literals, and enum cases (`Color.Red`). Several values per arm are comma-separated.
+  Non-constant cases are rejected (E216); case types must match the discriminant (E105);
+  duplicate cases are rejected (E215).
+- Statement arms are braced blocks; expression arms are expressions. Commas between arms
+  are optional (a trailing comma is allowed). There is no fallthrough; `break` inside a
+  statement arm targets the enclosing loop, not the switch.
+- `else` must appear once, last, and is required unless the switch is exhaustive:
+  all enum cases covered, or both `true` and `false` for a bool (E214 otherwise).
+- Expression arms must have compatible types (E107) and cannot be void (E105); the
+  result participates in automatic ownership like an if expression.
+- String discriminants compare bytewise; int/bool/enum compare by value.
+
 ## Functions
 
 ```yenscript
@@ -541,6 +574,9 @@ function body, and code generation does not start while any diagnostic is presen
 | `E211` | Duplicate package declaration or invalid package version |
 | `E212` | Package dependency/manifest conflict, reserved built-in name, or reserved runtime module |
 | `E213` | Cyrillic characters in a variable or parameter name |
+| `E214` | Switch requires an else arm (not exhaustive) |
+| `E215` | Duplicate switch case |
+| `E216` | Switch case is not a constant |
 
 Source positions are one-based. Metadata maps runtime instructions to statement starts,
 not individual expressions; native/runtime helper traps may have no direct mapping, in

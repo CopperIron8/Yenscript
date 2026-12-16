@@ -26,6 +26,13 @@ and ExprKind =
     | Interpolated of parts: InterpolationPart list
     /// `if (cond) expr else expr`; both branches are expressions and `else` is required.
     | IfExpression of condition: Expr * thenValue: Expr * elseValue: Expr
+    /// `switch (x) { 1 => expr, else => expr }`; `else` is required unless an enum is exhaustive.
+    | SwitchExpression of discriminant: Expr * cases: SwitchCase<Expr> list * defaultArm: Expr option
+
+and SwitchCase<'arm> =
+    { Values: Expr list
+      Arm: 'arm
+      Span: SourceSpan }
 
 and InterpolationPart =
     | LiteralPart of string
@@ -47,6 +54,8 @@ and StatementKind =
     | For of initializer: Statement * condition: Expr * increment: Statement * body: Statement list
     | Break
     | Continue
+    /// `switch (x) { 1 => { ... }, else => { ... } }`; arms are statement blocks.
+    | Switch of discriminant: Expr * cases: SwitchCase<Statement list> list * defaultBody: Statement list option
 
 type FunctionParameter =
     { Name: string

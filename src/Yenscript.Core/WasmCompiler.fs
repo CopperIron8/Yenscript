@@ -937,6 +937,57 @@ module WasmCompiler =
                             branchCode thenValue thenType thenCode,
                             branchCode elseValue elseType elseCode
                         ) ]
+                | SwitchExpression(discriminant, cases, defaultArm) ->
+                    let discType, discTemp, discCode, matchCodes, _ =
+                        switchPrep
+                            locals
+                            discriminant
+                            (cases |> List.map (fun case -> case.Values))
+                            defaultArm.IsSome
+                            expr.Span.Start
+
+                    let typedArms =
+                        List.zip matchCodes cases
+                        |> List.map (fun (matchCode, case) -> matchCode, case.Arm, expression locals case.Arm)
+
+                    let defaultTyped = defaultArm |> Option.map (fun arm -> arm, expression locals arm)
+
+                    let armTypes =
+                        (typedArms |> List.map (fun (_, _, (t, _)) -> t))
+                        @ (defaultTyped |> Option.map (fun (_, (t, _)) -> t) |> Option.toList)
+
+                    if armTypes |> List.exists ((=) Ty.Void) then
+                        abort "E105" "switch arms cannot be void" expr.Span.Start
+
+                    let resultType =
+                        armTypes
+                        |> List.tryFind (fun candidate ->
+                            armTypes |> List.forall (fun actual -> compatible candidate actual))
+                        |> Option.defaultWith (fun () ->
+                            abort "E107" "switch arms must have compatible types" expr.Span.Start)
+
+                    let temp = allocateLocal (storageType resultType)
+
+                    let armValue armExpr (t, code) =
+                        managedValueCode locals armExpr t code @ [ LocalSet temp; LocalGet temp ]
+
+                    let rec chain arms =
+                        match arms with
+                        | [] ->
+                            match defaultTyped with
+                            | Some(armExpr, typed) -> armValue armExpr typed
+                            | None -> [ Unreachable ]
+                        | (matchCode, armExpr, typed) :: rest ->
+                            matchCode
+                            @ [ IfValue(storageType resultType, armValue armExpr typed, chain rest) ]
+
+                    let discCleanup =
+                        if isManaged discType then
+                            [ LocalGet discTemp ] @ managedReleaseCode discType expr.Span.Start
+                        else
+                            []
+
+                    resultType, discCode @ [ LocalSet discTemp ] @ chain typedArms @ discCleanup
                 | Table elements ->
                     let values = elements |> List.map (expression locals)
 
@@ -1419,6 +1470,110 @@ module WasmCompiler =
 
                 arguments, cleanup
 
+            and switchPrep
+                locals
+                (discriminant: Expr)
+                (caseValues: Expr list list)
+                (hasDefault: bool)
+                (position: Position)
+                =
+                let discType, discCode = expression locals discriminant
+
+                match discType with
+                | Ty.Int
+                | Ty.Bool
+                | Ty.String
+                | Ty.Enum _ -> ()
+                | _ ->
+                    abort "E105" ("Unsupported switch discriminant type: " + format discType) discriminant.Span.Start
+
+                let discOwnedCode = managedValueCode locals discriminant discType discCode
+                let discTemp = allocateLocal (storageType discType)
+                let mutable seen = []
+                let mutable covered = []
+
+                let matches =
+                    caseValues
+                    |> List.map (fun values ->
+                        let valueCodes =
+                            values
+                            |> List.map (fun value ->
+                                match value.Kind with
+                                | Integer _
+                                | Boolean _
+                                | Text _
+                                | Unary("-", { Kind = Integer _ })
+                                | Member _ -> ()
+                                | _ -> abort "E216" "switch case must be a constant" value.Span.Start
+
+                                let valueType, valueCode = expression locals value
+
+                                if not (compatible discType valueType) then
+                                    abort
+                                        "E105"
+                                        ("switch case type "
+                                         + format valueType
+                                         + " does not match discriminant "
+                                         + format discType)
+                                        value.Span.Start
+
+                                let key =
+                                    match value.Kind with
+                                    | Integer n -> Some(box n)
+                                    | Unary("-", { Kind = Integer n }) -> Some(box (-n))
+                                    | Boolean b -> Some(box (if b then 1 else 0))
+                                    | Text s -> Some(box s)
+                                    | _ ->
+                                        match valueCode with
+                                        | [ Constant(WasmConstant.I32 n) ] -> Some(box n)
+                                        | _ -> None
+
+                                match key with
+                                | Some k ->
+                                    if List.contains k seen then
+                                        abort "E215" "Duplicate switch case" value.Span.Start
+
+                                    seen <- k :: seen
+
+                                    match discType, k with
+                                    | Ty.Enum _, (:? int as index) -> covered <- index :: covered
+                                    | _ -> ()
+                                | None -> ()
+
+                                valueCode)
+
+                        let compare valueCode =
+                            [ LocalGet discTemp ]
+                            @ valueCode
+                            @ (match discType with
+                               | Ty.String -> [ StringEqual ]
+                               | _ -> [ Numeric(ValType.I32, NumericOp.Equal) ])
+
+                        let rec orChain codes =
+                            match codes with
+                            | [] -> [ i32 0 ]
+                            | [ last ] -> compare last
+                            | first :: rest -> compare first @ [ IfValue(ValType.I32, [ i32 1 ], orChain rest) ]
+
+                        orChain valueCodes)
+
+                let exhaustive =
+                    match discType with
+                    | Ty.Bool -> List.contains (box 0) seen && List.contains (box 1) seen
+                    | Ty.Enum(packageName, typeName) ->
+                        match packageReferenceFor packageName with
+                        | Some reference ->
+                            match packages.[reference].Enums.TryFind typeName with
+                            | Some enumCases -> enumCases.Length = (List.distinct covered).Length
+                            | None -> false
+                        | None -> false
+                    | _ -> false
+
+                if not hasDefault && not exhaustive then
+                    abort "E214" "switch requires an else arm" position
+
+                discType, discTemp, discOwnedCode, matches, exhaustive
+
             // Allocation is compilation-local; block scopes can reuse names, never indices.
 
             let checkDuplicates statements =
@@ -1538,6 +1693,40 @@ module WasmCompiler =
                         block locals nextOffset yesData nestedLoops no
 
                     locals, finalOffset, code @ conditionCode @ [ IfBlock(yesCode, noCode) ], finalData
+                | Switch(discriminant, cases, defaultBody) ->
+                    let discType, discTemp, discCode, matchCodes, _ =
+                        switchPrep
+                            locals
+                            discriminant
+                            (cases |> List.map (fun case -> case.Values))
+                            defaultBody.IsSome
+                            statement.Span.Start
+
+                    if automatic && isManaged discType then
+                        addManagedLocal discTemp discType
+
+                    let rec chain loops offset data arms =
+                        let inner = shiftLoops loops
+
+                        match arms with
+                        | [] ->
+                            match defaultBody with
+                            | Some body ->
+                                let _, o, c, d = block locals offset data inner body
+                                o, c, d
+                            | None -> offset, [], data
+                        | (matchCode, body) :: rest ->
+                            let _, yesOffset, yesCode, yesData = block locals offset data inner body
+                            let noOffset, noCode, noData = chain inner yesOffset yesData rest
+                            noOffset, matchCode @ [ IfBlock(yesCode, noCode) ], noData
+
+                    let arms =
+                        List.zip matchCodes cases
+                        |> List.map (fun (matchCode, case) -> matchCode, case.Arm)
+
+                    let finalOffset, chainCode, finalData = chain loops offset data arms
+
+                    locals, finalOffset, code @ discCode @ [ LocalSet discTemp ] @ chainCode, finalData
                 | For(initial, condition, increment, body) ->
                     if automatic then
                         pushManagedScope ()

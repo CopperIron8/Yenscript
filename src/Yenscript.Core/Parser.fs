@@ -32,6 +32,7 @@ module Parser =
               "for"
               "break"
               "continue"
+              "switch"
               "class"
               "interface" ]
 
@@ -132,10 +133,67 @@ module Parser =
                 (fun condition thenValue elseValue -> IfExpression(condition, thenValue, elseValue))
         )
 
+    type private SwitchItem<'arm> =
+        | CaseArm of Expr list * 'arm * Yenscript.Core.Position
+        | DefaultArm of 'arm
+
+    let private switchItems armParser =
+        let item =
+            (attempt (keyword "else" >>. symbol "=>" >>. armParser) |>> DefaultArm)
+            <|> (pipe3 getPosition (sepBy1 expression (symbol ",")) (symbol "=>" >>. armParser) (fun start values arm ->
+                CaseArm(values, arm, position start)))
+
+        many (item .>> opt (symbol ","))
+
+    let private validateSwitchItems items =
+        let rec elseLast =
+            function
+            | [] -> true
+            | [ DefaultArm _ ] -> true
+            | DefaultArm _ :: _ -> false
+            | _ :: rest -> elseLast rest
+
+        let count =
+            items
+            |> List.sumBy (function
+                | DefaultArm _ -> 1
+                | _ -> 0)
+
+        if count <= 1 && elseLast items then
+            preturn items
+        else
+            fail "else arm must appear once, last"
+
+    let private toSwitchCases items =
+        items
+        |> List.choose (function
+            | CaseArm(values, arm, start) ->
+                Some
+                    { Values = values
+                      Arm = arm
+                      Span = { Start = start; End = start } }
+            | _ -> None)
+
+    let private switchExpression: Parser<ExprKind, ParserState> =
+        nested (
+            pipe2
+                (keyword "switch" >>. between (symbol "(") (symbol ")") expression)
+                (between (symbol "{") (symbol "}") (switchItems expression >>= validateSwitchItems))
+                (fun discriminant items ->
+                    let defaultArm =
+                        items
+                        |> List.tryPick (function
+                            | DefaultArm arm -> Some arm
+                            | _ -> None)
+
+                    SwitchExpression(discriminant, toSwitchCases items, defaultArm))
+        )
+
     let private atom =
         choice
             [ nested (between (symbol "(") (symbol ")") expression)
               locatedExpr ifExpression
+              locatedExpr switchExpression
               locatedExpr interpolatedString
               locatedExpr (stringLiteral |>> ExprKind.Text)
               locatedExpr (keyword "true" >>% Boolean true)
@@ -336,8 +394,23 @@ module Parser =
                     { Kind = kind
                       Span = span start finish })
 
+    let private switchStatement =
+        keyword "switch"
+        >>. pipe2
+            condition
+            (between (symbol "{") (symbol "}") (switchItems body >>= validateSwitchItems))
+            (fun discriminant items ->
+                let defaultBody =
+                    items
+                    |> List.tryPick (function
+                        | DefaultArm body -> Some body
+                        | _ -> None)
+
+                Switch(discriminant, toSwitchCases items, defaultBody))
+
     let private control =
         (ifStatement |>> (fun statement -> statement.Kind))
+        <|> switchStatement
         <|> (keyword "while" >>. pipe2 condition body (fun c b -> While(c, b)))
         <|> (keyword "for"
              >>. symbol "("

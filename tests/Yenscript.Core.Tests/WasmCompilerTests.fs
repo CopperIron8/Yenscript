@@ -541,3 +541,43 @@ module WasmCompilerTests =
         match WasmCompiler.compile source with
         | Error [ d ] -> Assert.Equal(code, d.Code)
         | other -> failwithf "%A" other
+
+    [<Theory>]
+    [<InlineData("fn main() { var x: int = switch (1) { 1 => 10, else => 20 }; }")>]
+    [<InlineData("fn main() { var x: int = switch (1) { 1, 2 => 10, else => 20 }; }")>]
+    [<InlineData("fn main() { var x: int = switch (-5) { -5 => 50, else => 0 }; }")>]
+    [<InlineData("fn main() { var s: string = switch (\"a\") { \"a\" => \"x\", else => \"y\" }; }")>]
+    [<InlineData("fn main() { var s: string = switch (true) { true => \"y\", false => \"n\" }; }")>]
+    [<InlineData("fn main() { switch (1) { 1 => { var x: int = 1; } else => { var y: int = 2; } } }")>]
+    [<InlineData("fn main() { switch (1) { 1 => { var x: int = 1; } 2 => { var y: int = 2; } else => {} } }")>]
+    [<InlineData("fn main() { var x: int = switch (1) { 1 => switch (2) { 2 => 5, else => 6 }, else => 7 }; }")>]
+    [<InlineData("fn main() { var x: int = switch (1) { else => 20 }; }")>]
+    [<InlineData("fn main() { var x: int = switch (1) { 1 => 10, else => 20, }; }")>]
+    let ``switch forms compile`` source =
+        match WasmCompiler.compile source with
+        | Ok _ -> ()
+        | Error errors -> failwithf "%A" errors
+
+    [<Fact>]
+    let ``enum switch can be exhaustive without else`` () =
+        let package = "package p; version \"1\"; native enum Color { Red; Green; Blue; }"
+
+        let source =
+            "using package p; from p import *; fn main() { var c: Color = Color.Red; var n: int = switch (c) { Color.Red => 1, Color.Green => 2, Color.Blue => 3 }; }"
+
+        match WasmCompiler.compileWithPackages (Map.ofList [ "p", package ]) source with
+        | Ok _ -> ()
+        | Error errors -> failwithf "%A" errors
+
+    [<Theory>]
+    [<InlineData("fn main() { var x: int = switch (1) { 1 => 10 }; }", "E214")>]
+    [<InlineData("fn main() { var x: int = switch (1) { 1 => 10, 1 => 20, else => 0 }; }", "E215")>]
+    [<InlineData("fn main() { var x: int = switch (1) { 1 => 10, 1 + 1 => 20, else => 0 }; }", "E216")>]
+    [<InlineData("fn main() { var x: int = switch (1) { \"s\" => 10, else => 0 }; }", "E105")>]
+    [<InlineData("fn main() { var x: int = switch (1) { 1 => \"s\", else => 0 }; }", "E107")>]
+    [<InlineData("fn main() { var x: int = switch (1.5) { 1.5 => 1, else => 0 }; }", "E105")>]
+    [<InlineData("fn main() { var x: int = switch (1) { else => 0, 1 => 10 }; }", "E020")>]
+    let ``switch errors are diagnosed`` source code =
+        match WasmCompiler.compile source with
+        | Error [ d ] -> Assert.Equal(code, d.Code)
+        | other -> failwithf "%A" other
