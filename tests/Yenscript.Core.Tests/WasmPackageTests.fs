@@ -34,6 +34,16 @@ module WasmPackageTests =
         | other -> failwithf "%A" other
 
     [<Fact>]
+    let ``custom package functions remain case-sensitive`` () =
+        let package = "package helpers; version \"1.0.0\"; fn lower(): int { return 1; }"
+
+        let source = "using package helpers as h; fn main() { var x: int = h:Lower(); }"
+
+        match WasmCompiler.compileWithPackages (Map.ofList [ "helpers", package ]) source with
+        | Error [ d ] -> Assert.Equal("E108", d.Code)
+        | other -> failwithf "%A" other
+
+    [<Fact>]
     let ``math factorial is a Yenscript package function`` () =
         let math = WasmPackages.loadBuiltin "math" |> TestHelpers.unwrap
         Assert.True(math.UserFunctions |> List.exists (fun f -> f.Name = "factorial"))

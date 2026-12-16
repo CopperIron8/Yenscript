@@ -3,7 +3,8 @@
     "bounds",
     "null",
     "trap",
-    "float-trap"
+    "float-trap",
+    "convert-trap"
   ],
   "outputs": {
     "control": [
@@ -204,6 +205,88 @@
       [
         "print",
         "utf8-ok"
+      ]
+    ],
+    "convert": [
+      [
+        "print",
+        "int-ok"
+      ],
+      [
+        "print",
+        "int-limits"
+      ],
+      [
+        "print",
+        "bool-ok"
+      ],
+      [
+        "print",
+        "float-ok"
+      ],
+      [
+        "print",
+        "float-exp"
+      ],
+      [
+        "print",
+        "1.5"
+      ],
+      [
+        "print",
+        "0.100000001"
+      ],
+      [
+        "print",
+        "100.0"
+      ],
+      [
+        "print",
+        "-2.5"
+      ],
+      [
+        "print",
+        "1.0e+09"
+      ],
+      [
+        "print",
+        "0.0009765625"
+      ],
+      [
+        "print",
+        "9.53674316e-07"
+      ],
+      [
+        "print",
+        "0"
+      ],
+      [
+        "print",
+        "-0"
+      ],
+      [
+        "print",
+        "inf"
+      ],
+      [
+        "print",
+        "-inf"
+      ],
+      [
+        "print",
+        "nan"
+      ],
+      [
+        "print",
+        "roundtrip-ok"
+      ],
+      [
+        "print",
+        "roundtrip-tiny"
+      ],
+      [
+        "print",
+        "roundtrip-big"
       ]
     ],
     "package-code": [

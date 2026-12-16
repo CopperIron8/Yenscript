@@ -4,11 +4,11 @@ using package math;
 from math import *;
 fn main() {
     var value: int = math:pow(2, 5);
-    if (value == 32 && math:abs(-3) == 3 && math:min(4, 8) == 4 && math:max(4, 8) == 8 && math:clamp(99, 0, 10) == 10 && math:factorial(0) == 1 && math:factorial(5) == 120) {
-        console:print(strings:concat("value=", convert:intToString(value)));
+    if (value == 32 && math:abs(-3) == 3 && math:min(4, 8) == 4 && math:max(4, 8) == 8 && math:clamp(99, 0, 10) == 10 && math:factorial(0) == 1 && math:factorial(5) == 120 && math:Factorial(5) == 120) {
+        console:PRINT(STRINGS:Concat("value=", CONVERT:INTTOSTRING(value)));
     }
-    console:warning(convert:intToString(-2147483648));
-    console:error(convert:boolToString(false));
+    console:warning(CONVERT:IntToString(-2147483648));
+    console:error(convert:BoolToString(false));
     console:print(convert:boolToString(true));
-    if (strings:byteLength("世界") == 6) { console:print("utf8-ok"); }
+    if (strings:BYTELENGTH("世界") == 6) { console:print("utf8-ok"); }
 }

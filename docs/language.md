@@ -382,9 +382,10 @@ fn main() {
 - `value.Length` is the UTF-8 byte length; `strings:byteLength(value)` returns the same
   count. Equality is bytewise (`==`/`!=`/`strings:equals`).
 - There is no indexing, slicing, iteration, or comparison ordering on strings yet.
-- `strings:concat(left, right)` builds a new string. `convert:intToString` and
-  `convert:boolToString` produce strings; there is no string-to-number or float-to-string
-  conversion in the current built-in packages.
+- `strings:concat(left, right)` builds a new string. `convert:intToString`,
+  `convert:boolToString`, and `convert:floatToString` produce strings;
+  `convert:stringToInt`, `convert:stringToFloat`, and `convert:stringToBool` parse
+  strings strictly and trap on invalid input.
 
 ## Packages and imports
 
@@ -520,7 +521,7 @@ Not implemented in the language or current built-in packages:
 - records, classes, maps, user-defined generics, `result`/`option`, closures, and
   exceptions;
 - named imports, string interpolation, and `?:`;
-- string indexing/slicing/iteration and string-to-number parsing;
+- string indexing/slicing/iteration;
 - filesystem, network, process, clock, or random APIs;
 - WASI, direct pointer operations, threads, async functions;
 - garbage collection (automatic mode uses deterministic reference counting;

@@ -113,10 +113,10 @@ jobs:
         shell: bash
         run: |
           host=artifacts/yenrun-publish/yenrun
-          for name in control scopes control-flow functions strings strings-eq floats math-float json tables stdlib exports; do
+          for name in control scopes control-flow functions strings strings-eq floats math-float json tables stdlib exports convert; do
             "$host" run "artifacts/wasm-integration/$name.wasm"
           done
-          for name in trap bounds null float-trap; do
+          for name in trap bounds null float-trap convert-trap; do
             if "$host" run "artifacts/wasm-integration/$name.wasm"; then
               echo "expected a trap for $name" >&2
               exit 1

@@ -25,6 +25,17 @@ module WasmCompilerTests =
         | other -> failwithf "%A" other
 
     [<Fact>]
+    let ``compileWithPackagesProgress reports frontend stages in order`` () =
+        let stages = ResizeArray<string>()
+
+        let result =
+            WasmCompiler.compileWithPackagesProgress Map.empty "fn main() {}" stages.Add
+
+        match result with
+        | Ok _ -> Assert.Equal<string list>([ "parse"; "resolve"; "lower"; "emit" ], List.ofSeq stages)
+        | Error errors -> failwithf "%A" errors
+
+    [<Fact>]
     let ``exporting main is allowed and keeps the start export`` () =
         match WasmCompiler.compile "export fn main() {}" with
         | Ok wat ->
@@ -49,6 +60,33 @@ module WasmCompilerTests =
         match WasmCompiler.compile source with
         | Error [ d ] -> Assert.Equal("E105", d.Code)
         | other -> failwithf "%A" other
+
+    [<Theory>]
+    [<InlineData("using package system; from system import *; fn main() { var s: string = CONVERT:INTTOSTRING(5); }")>]
+    [<InlineData("using package system; from system import *; fn main() { var s: string = convert:IntToString(5); console:PRINT(s); }")>]
+    [<InlineData("using package math; from math import *; fn main() { var n: int = math:FACTORIAL(5); var p: int = math:PoW(2, 3); var r: float = math:SQRT(9.0); }")>]
+    [<InlineData("using package json; from json import *; fn main() { var doc: JSON = json:PARSE(\"null\"); var ok: bool = doc:ISNULL(); var s: string = json:STRINGIFY(doc); }")>]
+    [<InlineData("using package json; from json import *; fn main() { var doc: Json = json:NewObject(); var n: int = doc.LENGTH; var s: string = json:Stringify(doc); }")>]
+    [<InlineData("fn main() { var a: table<int> = {1,2,3}; var x: int = a:GET(0); a:set(1,4); var n: int = a.length; var s: string = \"abc\"; var l: int = s.length; }")>]
+    let ``built-in package functions and members are case-insensitive`` source =
+        match WasmCompiler.compile source with
+        | Ok _ -> ()
+        | Error errors -> failwithf "%A" errors
+
+    [<Fact>]
+    let ``user-defined functions remain case-sensitive`` () =
+        match WasmCompiler.compile "fn helper(): int { return 1; } fn main() { var x: int = Helper(); }" with
+        | Error [ d ] -> Assert.Equal("E100", d.Code)
+        | other -> failwithf "%A" other
+
+    [<Fact>]
+    let ``distinct user function casing is preserved`` () =
+        match
+            WasmCompiler.compile
+                "fn helper(): int { return 1; } fn Helper(): int { return 2; } fn main() { var a: int = helper(); var b: int = Helper(); }"
+        with
+        | Ok _ -> ()
+        | Error errors -> failwithf "%A" errors
 
     [<Fact>]
     let ``strings equals is available from the system package`` () =
@@ -89,6 +127,64 @@ module WasmCompilerTests =
             Assert.Contains("i32.mul", wat)
             Assert.Contains("i32.add", wat)
             Assert.Contains("br_if 1", wat)
+        | Error errors -> failwithf "%A" errors
+
+    [<Fact>]
+    let ``integer arithmetic uses checked overflow helpers`` () =
+        let source =
+            "fn main() { var x: int = 1 + 2 * 3; var y: int = x - 1; var z: int = -y; x += 2; x++; }"
+
+        match WasmCompiler.compile source with
+        | Ok wat ->
+            Assert.Contains("call $checked_add", wat)
+            Assert.Contains("call $checked_sub", wat)
+            Assert.Contains("call $checked_mul", wat)
+            Assert.Contains("(func $overflow", wat)
+            Assert.Contains("(func $checked_add", wat)
+            Assert.Contains("i32.div_s", wat)
+        | Error errors -> failwithf "%A" errors
+
+    [<Fact>]
+    let ``float arithmetic keeps floating-point opcodes`` () =
+        match WasmCompiler.compile "fn main() { var x: float = 1.0 + 2.0 * 3.0; }" with
+        | Ok wat ->
+            Assert.Contains("f32.add", wat)
+            Assert.Contains("f32.mul", wat)
+        | Error errors -> failwithf "%A" errors
+
+    [<Fact>]
+    let ``math factorial uses checked integer multiplication`` () =
+        let source =
+            "using package math; from math import *; fn main() { var n: int = factorial(5); }"
+
+        match WasmCompiler.compile source with
+        | Ok wat ->
+            Assert.Contains("call $checked_mul", wat)
+            Assert.Contains("call $overflow", wat)
+        | Error errors -> failwithf "%A" errors
+
+    [<Fact>]
+    let ``cyrillic variable names are rejected`` () =
+        match WasmCompiler.compile "fn main() { var n\u0438: int = 1; }" with
+        | Error [ diagnostic ] ->
+            Assert.Equal("E213", diagnostic.Code)
+            Assert.Contains("Cyrillic", diagnostic.Message)
+        | other -> failwithf "%A" other
+
+    [<Fact>]
+    let ``cyrillic parameter names are rejected`` () =
+        match WasmCompiler.compile "fn f(n\u0438: int): int { return n\u0438; } fn main() { var x: int = f(1); }" with
+        | Error [ diagnostic ] ->
+            Assert.Equal("E213", diagnostic.Code)
+            Assert.Contains("Cyrillic", diagnostic.Message)
+        | other -> failwithf "%A" other
+
+    [<Fact>]
+    let ``cyrillic text and comments remain allowed`` () =
+        let source = "// привет\nfn main() { var s: string = \"привет\"; }"
+
+        match WasmCompiler.compile source with
+        | Ok _ -> ()
         | Error errors -> failwithf "%A" errors
 
     [<Theory>]
@@ -254,5 +350,48 @@ module WasmCompilerTests =
     [<InlineData("fn main() { var x: float = null; }", "E105")>]
     let ``float type errors are diagnosed`` source code =
         match WasmCompiler.compile source with
+        | Error [ d ] -> Assert.Equal(code, d.Code)
+        | other -> failwithf "%A" other
+
+    [<Theory>]
+    [<InlineData("fn main() { var n: int = convert:stringToInt(\"123\"); }")>]
+    [<InlineData("fn main() { var f: float = convert:stringToFloat(\"1.5\"); }")>]
+    [<InlineData("fn main() { var b: bool = convert:stringToBool(\"true\"); }")>]
+    [<InlineData("fn main() { var s: string = convert:floatToString(1.5); }")>]
+    let ``string and float conversions compile through the system package`` source =
+        match WasmCompiler.compile ("using package system; from system import *; " + source) with
+        | Ok _ -> ()
+        | Error errors -> failwithf "%A" errors
+
+    [<Fact>]
+    let ``string and float conversions call the portable runtime`` () =
+        let source =
+            "using package system; from system import *; fn main() { var n: int = convert:stringToInt(\"1\"); var f: float = convert:stringToFloat(\"1.0\"); var b: bool = convert:stringToBool(\"true\"); var s: string = convert:floatToString(f); }"
+
+        match WasmCompiler.compile source with
+        | Ok wat ->
+            Assert.Contains("call $builtin_string_to_int", wat)
+            Assert.Contains("call $builtin_string_to_float", wat)
+            Assert.Contains("call $builtin_string_to_bool", wat)
+            Assert.Contains("call $builtin_float_to_string", wat)
+        | Error errors -> failwithf "%A" errors
+
+    [<Fact>]
+    let ``string and float conversion names are case-insensitive`` () =
+        let source =
+            "using package system; from system import *; fn main() { var n: int = CONVERT:STRINGTOINT(\"1\"); var f: float = Convert:StringToFloat(\"1.0\"); var b: bool = convert:STRINGTOBOOL(\"true\"); var s: string = CONVERT:FloatToString(f); }"
+
+        match WasmCompiler.compile source with
+        | Ok _ -> ()
+        | Error errors -> failwithf "%A" errors
+
+    [<Theory>]
+    [<InlineData("fn main() { var n: int = convert:stringToInt(5); }", "E105")>]
+    [<InlineData("fn main() { var f: float = convert:stringToFloat(1.5); }", "E105")>]
+    [<InlineData("fn main() { var b: bool = convert:stringToBool(true); }", "E105")>]
+    [<InlineData("fn main() { var s: string = convert:floatToString(1); }", "E105")>]
+    [<InlineData("fn main() { var n: int = convert:stringToBool(\"true\"); }", "E105")>]
+    let ``string and float conversion types are checked`` source code =
+        match WasmCompiler.compile ("using package system; from system import *; " + source) with
         | Error [ d ] -> Assert.Equal(code, d.Code)
         | other -> failwithf "%A" other

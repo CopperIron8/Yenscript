@@ -14,6 +14,13 @@ compiler; see [roadmap.md](roadmap.md).
 
 ### Added
 
+- `convert:stringToInt`, `convert:stringToFloat`, `convert:stringToBool`, and
+  `convert:floatToString` in the built-in `system` package. Parsing is strict and
+  traps on invalid input or out-of-range results; `floatToString` prints up to 9
+  significant digits (plain or scientific) and round-trips through `stringToFloat`.
+  Covered by the `convert` and `convert-trap` runtime fixtures on Wasmtime, Node/V8,
+  and Yenrun.
+
 - Typed WebAssembly machine IR (`ValType.I32`/`ValType.F32`, typed constants,
   locals, function and host signatures, typed numeric operations).
 - `WasmCompiler.lower`/`lowerWithPackages` expose the typed `WasmModule`

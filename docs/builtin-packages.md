@@ -121,9 +121,14 @@ The compiler also accepts `system.console:print(...)` without a wildcard import.
 | `convert:boolToString(value)` | `(value: bool): string` | `"true"` or `"false"` |
 | `convert:intToFloat(value)` | `(value: int): float` | `f32.convert_i32_s`; large ints may round to f32 |
 | `convert:floatToInt(value)` | `(value: float): int` | `i32.trunc_f32_s`; truncates toward zero, traps on NaN and out-of-range values |
+| `convert:stringToInt(value)` | `(value: string): int` | Optional `+`/`-` then decimal digits; traps on empty input, non-digits, and overflow past the int range |
+| `convert:stringToFloat(value)` | `(value: string): float` | Decimal syntax with optional sign, fraction, and `e`/`E` exponent; traps on malformed input, exponents past ±100000, and results outside the finite f32 range; underflow yields zero |
+| `convert:stringToBool(value)` | `(value: string): bool` | Exact `"true"` or `"false"`; traps on anything else |
+| `convert:floatToString(value)` | `(value: float): string` | Up to 9 significant digits with trailing zeros trimmed; plain decimal for exponents −4…8, scientific `d.de±XX` otherwise; `"0"`/`"-0"`, `"inf"`/`"-inf"`, `"nan"` for special values; parsing the result back yields the same f32 |
 
-There are no string-to-int, string-to-float, or float-to-string functions yet. Numeric
-conversions never happen implicitly; use `convert` explicitly.
+Parsing is strict: no surrounding whitespace is accepted, and invalid input traps
+instead of returning a partial result. Numeric conversions never happen implicitly;
+use `convert` explicitly.
 
 ## `math`
 
@@ -336,5 +341,4 @@ fn main() {
 The built-in packages intentionally provide no filesystem, network, process, clock,
 thread, or random capability. Programs that need such APIs must declare native functions
 in an external `.ysp` and have the host link them. There is no garbage collector, no
-string-to-number or float-to-string conversion, no string indexing/iteration, and no
-transcendental math function.
+string indexing/iteration, and no transcendental math function.

@@ -1,0 +1,5 @@
+using package system;
+from system import *;
+fn main() {
+    var n: int = convert:stringToInt("abc");
+}

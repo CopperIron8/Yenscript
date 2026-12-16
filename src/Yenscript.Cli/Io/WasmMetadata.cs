@@ -49,14 +49,14 @@ public static class WasmMetadata
             if (value > int.MaxValue) throw new IOException("WASM size exceeds supported metadata limits");
             return (int)value;
         }
-        void SkipLeb()
+        void SkipLeb(int maxBytes = 5)
         {
-            for (var i = 0; i < 5; i++)
+            for (var i = 0; i < maxBytes; i++)
             {
                 if (cursor >= binary.Length) throw new IOException("Truncated LEB128");
                 if ((binary[cursor++] & 128) == 0) return;
             }
-            throw new IOException("Invalid i32 LEB128");
+            throw new IOException(maxBytes == 5 ? "Invalid i32 LEB128" : "Invalid i64 LEB128");
         }
         void SkipName()
         {
@@ -138,7 +138,7 @@ public static class WasmMetadata
                                 Uleb(); Uleb(); break;
                             case 0x3f: case 0x40: Uleb(); break;
                             case 0x41: SkipLeb(); break;
-                            case 0x42: SkipLeb(); break;
+                            case 0x42: SkipLeb(10); break;
                             case 0x43:
                                 cursor = checked(cursor + 4);
                                 if (cursor > bodyEnd) throw new IOException("Truncated f32 constant");
