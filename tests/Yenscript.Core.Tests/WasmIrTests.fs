@@ -63,6 +63,7 @@ module WasmIrTests =
             | StringEqual
             | ManagedRetain
             | ManagedDec
+            | ManagedRelease
             | ManagedFree
             | IfBlock _
             | WhileBlock _

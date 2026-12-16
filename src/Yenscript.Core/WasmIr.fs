@@ -61,6 +61,7 @@ type WasmInstruction =
     | NewManagedTable of temporaryLocal: WasmLocal * elementType: ValType * elements: WasmInstruction list list
     | ManagedRetain
     | ManagedDec
+    | ManagedRelease
     | ManagedFree
     | Load of valueType: ValType * byteOffset: int
     | Store of valueType: ValType * byteOffset: int

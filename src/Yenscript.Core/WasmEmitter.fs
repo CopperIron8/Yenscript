@@ -180,6 +180,7 @@ module WasmEmitter =
                     prefix + stores + "\n    local.get " + string temp.Index
                 | ManagedRetain -> "    call $managed_retain"
                 | ManagedDec -> "    call $managed_dec"
+                | ManagedRelease -> "    call $managed_release"
                 | ManagedFree -> "    call $managed_free"
                 | IfValue(typ, yes, no) ->
                     "    if (result "

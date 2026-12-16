@@ -87,12 +87,15 @@ The compiler-generated behavior is:
 - returned managed values are published for the caller or host to receive;
 - `null`/handle `0` is a no-op for ownership operations.
 
-Tables may contain strings and nested tables in automatic mode. `@managed`
-native handles cannot currently be stored in `table<T>`; use explicit AOM
-operations or an explicit handle container for those. Values returned to the host
-are retained for the host and are not automatically reclaimed by the module;
-host-owned strings/tables without managed headers are treated as borrowed. The
-complete AOM host ABI for explicit `@managed` native handles is in the Yenrun AOM
+Measured Legacy/MAOM/AAOM performance and the memory-limit comparison are in
+[Ownership mode benchmark](ownership-benchmark.md).
+
+Tables may contain strings, nested tables, and `@managed` native handles in
+automatic mode. Managed native elements are retained and released through the
+package ownership operations. Values returned to the host are retained for the
+host and are not automatically reclaimed by the module; host-owned
+strings/tables without managed headers are treated as borrowed. The complete
+AOM host ABI for explicit `@managed` native handles is in the Yenrun AOM
 documentation.
 
 ## Lexical rules

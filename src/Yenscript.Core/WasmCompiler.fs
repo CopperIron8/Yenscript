@@ -588,18 +588,8 @@ module WasmCompiler =
                         | Ty.Table _ -> true
                         | _ -> false))
 
-            let rec containsManagedNativeTable ty =
-                match ty with
-                | Ty.Table element -> isManagedNative element || containsManagedNativeTable element
-                | _ -> false
-
             let primitive position typeRef =
-                let ty = resolveType packages syntax owner position typeRef
-
-                if automatic && containsManagedNativeTable ty then
-                    abort "E204" "Managed handles cannot be stored in table<T> in automatic ownership mode" position
-
-                ty
+                resolveType packages syntax owner position typeRef
 
             let packageReferenceFor (packageName: string) =
                 packages
@@ -714,14 +704,7 @@ module WasmCompiler =
                 | Ty.Native _ -> [ HostFunctionCall(managedCall ty "release" position) ]
                 | Ty.String ->
                     let ptr = allocateLocal ValType.I32
-                    let count = allocateLocal ValType.I32
-
-                    [ LocalSet ptr
-                      LocalGet ptr
-                      ManagedDec
-                      LocalSet count
-                      LocalGet count
-                      IfBlock([ LocalGet ptr; ManagedFree ], []) ]
+                    [ LocalSet ptr; LocalGet ptr; ManagedRelease ]
                 | Ty.Table element ->
                     let ptr = allocateLocal ValType.I32
                     let count = allocateLocal ValType.I32
@@ -812,6 +795,15 @@ module WasmCompiler =
                     | _ -> abort "E103" "Ambiguous static type" receiver.Span.Start
                 | _ -> None
 
+            let rec canBorrowTableChain locals (expr: Expr) =
+                match expr.Kind with
+                | Name n -> Map.containsKey n locals
+                | ColonCall(receiver, name, args) when ignoreCaseEquals name "Get" && args.Length = 1 ->
+                    canBorrowTableChain locals receiver
+                | _ -> false
+
+            let mutable suppressManagedTableGetOwnership = false
+
             let rec expression locals (expr: Expr) =
                 enter expr.Span.Start
                 let result = expressionCore locals expr
@@ -845,15 +837,6 @@ module WasmCompiler =
 
                     let temp = allocateLocal ValType.I32
 
-                    if
-                        automatic
-                        && (isManagedNative elementType || containsManagedNativeTable elementType)
-                    then
-                        abort
-                            "E204"
-                            "Managed handles cannot be stored in table<T> in automatic ownership mode"
-                            expr.Span.Start
-
                     let valueCodes =
                         if automatic && isManaged elementType then
                             List.zip elements values
@@ -882,8 +865,15 @@ module WasmCompiler =
                 | Member(receiver, name) when ignoreCaseEquals name "Length" ->
                     let t, code = expression locals receiver
 
+                    let receiverIsBorrowable =
+                        match receiver.Kind with
+                        | Name n when Map.containsKey n locals -> true
+                        | Text _
+                        | Null -> true
+                        | _ -> false
+
                     match t with
-                    | Ty.String when automatic ->
+                    | Ty.String when automatic && not receiverIsBorrowable ->
                         let temp = allocateLocal ValType.I32
                         let result = allocateLocal ValType.I32
                         let actual, owned = managedExpression locals receiver
@@ -895,7 +885,7 @@ module WasmCompiler =
                         @ [ LocalGet temp ]
                         @ managedReleaseCode actual receiver.Span.Start
                         @ [ LocalGet result ]
-                    | Ty.Table _ when automatic ->
+                    | Ty.Table _ when automatic && not receiverIsBorrowable ->
                         let temp = allocateLocal ValType.I32
                         let result = allocateLocal ValType.I32
                         let actual, owned = managedExpression locals receiver
@@ -987,28 +977,35 @@ module WasmCompiler =
                             | None -> []
                         | _ -> []
 
+                    let receiverIsSimple =
+                        match receiver.Kind with
+                        | Name n when Map.containsKey n locals -> true
+                        | Null -> true
+                        | _ -> false
+
+                    let receiverBorrowedChain =
+                        automatic && not receiverIsSimple && canBorrowTableChain locals receiver
+
                     let self =
                         if objectTarget.IsEmpty then
-                            Some(expression locals receiver)
+                            if receiverBorrowedChain then
+                                suppressManagedTableGetOwnership <- true
+
+                                try
+                                    Some(expression locals receiver)
+                                finally
+                                    suppressManagedTableGetOwnership <- false
+                            else
+                                Some(expression locals receiver)
                         else
                             None
 
                     match self with
                     | Some(Ty.Table element, value) ->
-                        if automatic && (isManagedNative element || containsManagedNativeTable element) then
-                            abort
-                                "E204"
-                                "Managed handles cannot be stored in table<T> in automatic ownership mode"
-                                expr.Span.Start
-
                         let managedElement = automatic && isManaged element
 
                         let receiverNeedsOwnership =
-                            automatic
-                            && (match receiver.Kind with
-                                | Name n when Map.containsKey n locals -> false
-                                | Null -> false
-                                | _ -> true)
+                            automatic && not receiverIsSimple && not receiverBorrowedChain
 
                         let tableLocal = allocateLocal ValType.I32
                         let indexLocal = allocateLocal ValType.I32
@@ -1029,23 +1026,32 @@ module WasmCompiler =
                             if actualIndex <> Ty.Int then
                                 abort "E105" "Use table:Get(int) or table:Set(int, element)" expr.Span.Start
 
-                            let getCode =
-                                value
-                                @ [ LocalSet tableLocal; LocalGet tableLocal ]
-                                @ index
-                                @ [ TableGet(storageType element) ]
-
-                            let getCode =
-                                if managedElement then
-                                    getCode @ managedRetainCode element expr.Span.Start
+                            let retainResult (code: WasmInstruction list) =
+                                if managedElement && not suppressManagedTableGetOwnership then
+                                    code
+                                    @ managedRetainCode element expr.Span.Start
+                                    @ (if isManagedNative element then
+                                           managedPublishCode element expr.Span.Start
+                                       else
+                                           [])
                                 else
-                                    getCode
+                                    code
 
-                            element,
-                            getCode
-                            @ [ LocalSet resultLocal ]
-                            @ releaseReceiver ()
-                            @ [ LocalGet resultLocal ]
+                            if not receiverNeedsOwnership then
+                                let getCode = value @ index @ [ TableGet(storageType element) ]
+                                element, retainResult getCode
+                            else
+                                let getCode =
+                                    value
+                                    @ [ LocalSet tableLocal; LocalGet tableLocal ]
+                                    @ index
+                                    @ [ TableGet(storageType element) ]
+
+                                element,
+                                retainResult getCode
+                                @ [ LocalSet resultLocal ]
+                                @ releaseReceiver ()
+                                @ [ LocalGet resultLocal ]
                         | [ indexArg; itemArg ] when ignoreCaseEquals name "Set" ->
                             let actualIndex, index = expression locals indexArg
 
@@ -1084,13 +1090,16 @@ module WasmCompiler =
                                 if not (compatible element actualItem) then
                                     abort "E105" "Use table:Get(int) or table:Set(int, element)" expr.Span.Start
 
-                                Ty.Void,
-                                value
-                                @ [ LocalSet tableLocal; LocalGet tableLocal ]
-                                @ index
-                                @ item
-                                @ [ TableSet(storageType element) ]
-                                @ releaseReceiver ()
+                                if not receiverNeedsOwnership then
+                                    Ty.Void, value @ index @ item @ [ TableSet(storageType element) ]
+                                else
+                                    Ty.Void,
+                                    value
+                                    @ [ LocalSet tableLocal; LocalGet tableLocal ]
+                                    @ index
+                                    @ item
+                                    @ [ TableSet(storageType element) ]
+                                    @ releaseReceiver ()
                         | _ -> abort "E105" "Use table:Get(int) or table:Set(int, element)" expr.Span.Start
                     | _ ->
                         let reference, memberName, receiverValues =
@@ -1162,8 +1171,24 @@ module WasmCompiler =
                             let leftLocal = allocateLocal ValType.I32
                             let rightLocal = allocateLocal ValType.I32
                             let resultLocal = allocateLocal ValType.I32
-                            let ltValue, leftCode = managedExpression locals left
-                            let rtValue, rightCode = managedExpression locals right
+
+                            let lowerOperand (operand: Expr) =
+                                let borrowable =
+                                    match operand.Kind with
+                                    | Name n when Map.containsKey n locals -> true
+                                    | Text _
+                                    | Null -> true
+                                    | _ -> false
+
+                                if borrowable then
+                                    let t, code = expression locals operand
+                                    t, code, false
+                                else
+                                    let t, code = managedExpression locals operand
+                                    t, code, isManaged t
+
+                            let ltValue, leftCode, leftOwned = lowerOperand left
+                            let rtValue, rightCode, rightOwned = lowerOperand right
 
                             let invert =
                                 if op = "!=" then
@@ -1178,10 +1203,14 @@ module WasmCompiler =
                                 @ [ LocalSet rightLocal; LocalGet leftLocal; LocalGet rightLocal; StringEqual ]
                                 @ invert
                                 @ [ LocalSet resultLocal ]
-                                @ [ LocalGet leftLocal ]
-                                @ managedReleaseCode ltValue left.Span.Start
-                                @ [ LocalGet rightLocal ]
-                                @ managedReleaseCode rtValue right.Span.Start
+                                @ (if leftOwned then
+                                       [ LocalGet leftLocal ] @ managedReleaseCode ltValue left.Span.Start
+                                   else
+                                       [])
+                                @ (if rightOwned then
+                                       [ LocalGet rightLocal ] @ managedReleaseCode rtValue right.Span.Start
+                                   else
+                                       [])
                                 @ [ LocalGet resultLocal ]
 
                             Ty.Bool, code

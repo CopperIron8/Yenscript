@@ -24,12 +24,25 @@ native function publish(value: AomHandle): AomHandle @host "aom" "publish";
         |> TestHelpers.unwrap
 
     let private hostCallCounts (moduleFile: WasmModule) =
+        let rec flatten instructions =
+            instructions
+            |> List.collect (fun instruction ->
+                instruction
+                :: (match instruction with
+                    | IfBlock(yes, no)
+                    | IfValue(_, yes, no) -> flatten yes @ flatten no
+                    | WhileBlock(condition, body) -> flatten condition @ flatten body
+                    | ForBlock(condition, body, step) -> flatten condition @ flatten body @ flatten step
+                    | NewTable(_, _, elements)
+                    | NewManagedTable(_, _, elements) -> elements |> List.collect flatten
+                    | _ -> []))
+
         moduleFile.Hosts
         |> List.map (fun host -> host.Index, host.Name)
         |> Map.ofList
         |> fun hostNames ->
             moduleFile.Functions
-            |> List.collect (fun functionFile -> functionFile.Body)
+            |> List.collect (fun functionFile -> flatten functionFile.Body)
             |> List.choose (function
                 | HostFunctionCall call -> Map.tryFind call.Index hostNames
                 | _ -> None)
@@ -127,7 +140,7 @@ fn main() {}
         Assert.Equal(0, counts |> Map.tryFind "publish" |> Option.defaultValue 0)
 
     [<Fact>]
-    let ``automatic mode rejects managed handles in tables`` () =
+    let ``automatic mode allows managed handles in tables`` () =
         let source =
             """
 @AutomaticOwnershipManagment;
@@ -135,13 +148,14 @@ using package "aomauto.ysp" as aom;
 from aom import *;
 
 fn main() {
-    var values: table<AomHandle>;
+    var values: table<AomHandle> = {aom:newObject(), aom:newObject()};
 }
 """
 
-        match WasmCompiler.lowerWithPackages (Map.ofList [ "aomauto.ysp", managedPackage ]) source with
-        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Code = "E204")
-        | Ok _ -> failwith "Expected an automatic ownership diagnostic"
+        let moduleFile = lowerWithManagedPackage source
+        let counts = hostCallCounts moduleFile
+        Assert.True(Map.tryFind "adopt" counts |> Option.defaultValue 0 >= 2)
+        Assert.True(Map.tryFind "release" counts |> Option.defaultValue 0 >= 1)
 
     [<Fact>]
     let ``automatic mode manages tables and strings without AOM imports`` () =
