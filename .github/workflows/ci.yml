@@ -100,7 +100,7 @@ jobs:
         run: bash scripts/wasm-integration.sh
       - name: Check out default host Yenrun
         run: |
-          git clone https://github.com/CopperIron8/Yenrun.git artifacts/yenrun
+          git clone https://github.com/Yenscript/Yenrun.git artifacts/yenrun
           git -C artifacts/yenrun checkout 9351f9335d3e3591e15ab1a1a6f7c1d38ad19362
       - name: Publish Yenrun
         working-directory: artifacts/yenrun

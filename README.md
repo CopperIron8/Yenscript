@@ -139,7 +139,7 @@ Additional imports are determined by the connected packages.
 
 `wasmtime run hello.wasm` alone is insufficient: the standard CLI does not supply
 our `env.console_*` imports. The default host is
-[Yenrun](https://github.com/CopperIron8/Yenrun) (MIT, F# core + C# CLI), developed
+[Yenrun](https://github.com/Yenscript/Yenrun) (MIT, F# core + C# CLI), developed
 alongside the compiler. From a checkout of that repository:
 
 ```sh

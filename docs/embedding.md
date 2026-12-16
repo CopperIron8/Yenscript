@@ -231,7 +231,7 @@ do not silently regenerate this baseline to conceal a regression.
 
 ## Default host (Yenrun)
 
-[Yenrun](https://github.com/CopperIron8/Yenrun) is the default host for running
+[Yenrun](https://github.com/Yenscript/Yenrun) is the default host for running
 Yenscript modules. It is a separate MIT repository (F# core on Wasmtime .NET and a
 C# CLI):
 
