@@ -179,7 +179,7 @@ instead of trapping; see [Language](language.md) for NaN comparison rules.
 | --- | --- | --- |
 | `random()` | `(): float` | Uniform f32 in `[0, 1)` with 2⁻²⁴ granularity; fresh sequence on every execution |
 | `randomInt(min, max)` | `(min: int, max: int): int` | Uniform integer in `[min, max]`, both ends inclusive; traps if `min > max`; the full int range is supported; fresh sequence on every execution |
-| `fixRandomInt(min, max)` | `(min: int, max: int): int` | Deterministic variant: the same inclusive range semantics, but the sequence is fixed across executions and unaffected by `seedRandom` |
+| `fixedRandomInt(min, max)` | `(min: int, max: int): int` | Deterministic variant: the same inclusive range semantics, but the sequence is fixed across executions and unaffected by `seedRandom` |
 | `seedRandom(seed)` | `(seed: int): void` | Overrides the startup seed of `random`/`randomInt`; the same seed reproduces the same sequence |
 | `randomBits()` | `(): int` | Raw 32-bit host entropy (the `env.random_bits` import) |
 
@@ -189,7 +189,7 @@ connected), and `_start` seeds the generator from it before `main` runs, so
 `random`/`randomInt` produce a new sequence on every execution. Hosts must provide
 `env.random_bits`. Calling
 `seedRandom` replaces the host seed and makes the sequence reproducible.
-`fixRandomInt` draws from a separate stream with a fixed initial state (`0`); it is
+`fixedRandomInt` draws from a separate stream with a fixed initial state (`0`); it is
 identical on every execution and independent of `seedRandom`. The generator is not
 cryptographic. `random`/`randomInt` advance the shared state; `seedRandom` resets it.
 
@@ -364,5 +364,5 @@ The built-in packages intentionally provide no filesystem, network, process, clo
 thread capability. Programs that need such APIs must declare native functions
 in an external `.ysp` and have the host link them. There is no garbage collector, no
 string indexing/iteration, and no transcendental math function. Randomness uses host
-entropy (`env.random_bits`) to seed a deterministic PRNG; `math:fixRandomInt` is the
+entropy (`env.random_bits`) to seed a deterministic PRNG; `math:fixedRandomInt` is the
 fully deterministic variant.

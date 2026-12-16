@@ -21,7 +21,7 @@ native function pi(): float @host "__yenscript" "pi";
 native function e(): float @host "__yenscript" "e";
 native function random(): float @host "__yenscript" "random";
 native function randomInt(min: int, max: int): int @host "__yenscript" "random_int";
-native function fixRandomInt(min: int, max: int): int @host "__yenscript" "fix_random_int";
+native function fixedRandomInt(min: int, max: int): int @host "__yenscript" "fixed_random_int";
 native function seedRandom(seed: int): void @host "__yenscript" "seed_random";
 native function randomBits(): int @host "env" "random_bits";
 

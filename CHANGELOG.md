@@ -14,12 +14,12 @@ compiler; see [roadmap.md](roadmap.md).
 
 ### Added
 
-- `math:random()`, `math:randomInt(min, max)`, `math:fixRandomInt(min, max)`,
+- `math:random()`, `math:randomInt(min, max)`, `math:fixedRandomInt(min, max)`,
   `math:seedRandom(seed)`, and `math:randomBits()` backed by a splitmix64 generator in
   the portable WASM runtime. Every module imports `env.random_bits() -> i32`;
   `_start` seeds the generator from it, so `random`/`randomInt` produce a fresh sequence
-  on every execution, while `seedRandom` restores reproducibility. `fixRandomInt` draws
-  from a separate fixed stream, identical across executions. `randomInt`/`fixRandomInt`
+  on every execution, while `seedRandom` restores reproducibility. `fixedRandomInt` draws
+  from a separate fixed stream, identical across executions. `randomInt`/`fixedRandomInt`
   are inclusive and unbiased over the full int range and trap when `min > max`. Covered
   by the `random`, `random-trap`, and `fix-random-trap` runtime fixtures.
 
