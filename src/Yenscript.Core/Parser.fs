@@ -396,7 +396,7 @@ module Parser =
             <|> (keyword "AutomaticOwnershipManagment" >>% AutomaticOwnership)
             <|> (keyword "AutomaticOwnershipManagement" >>% AutomaticOwnership)
 
-        pipe3 getPosition (symbol "@" >>. mode .>> symbol ";") getPosition (fun start mode finish ->
+        pipe3 getPosition (pchar '@' >>. mode .>> symbol ";") getPosition (fun start mode finish ->
             OwnershipDirective(mode, span start finish))
 
     let private compilationUnit =

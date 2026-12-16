@@ -48,19 +48,27 @@ mode for that compilation unit. It must appear before package imports and any
 declarations. Both spellings with `Managment` and `Management` are accepted.
 
 ```yenscript
-@ AutomaticOwnershipManagment;
+@AutomaticOwnershipManagment;
 ```
 
-- `@ ManualOwnershipManagment;` is the default: ownership uses the current explicit
-  model. AOM handles are ordinary native values and the program/host controls
-  their lifetime.
-- `@ AutomaticOwnershipManagment;` makes the compiler manage native values whose
-  package type is declared with `@managed`. The compiler inserts ownership
-  operations automatically, uses deterministic reference counting, and never
-  uses a garbage collector.
+- `@ManualOwnershipManagment;` is the default: ownership uses the current explicit
+  model. Strings and tables remain in linear memory, and AOM handles are ordinary
+  native values whose lifetime the program/host controls.
+- `@AutomaticOwnershipManagment;` makes the compiler manage ordinary strings and
+  tables automatically, plus native values whose package type is declared with
+  `@managed`. The compiler inserts ownership operations and deterministic
+  reference counting under the hood; there is no garbage collector and no
+  special AOM package or API in normal program source.
 
-In automatic mode, a `@managed` native type must be supplied by a package that
-also declares these host operations:
+In automatic mode, ordinary `string` and `table<T>` values use managed
+linear-memory descriptors with reference-counted headers. The compiler inserts
+retain/release operations for reads, copies, assignments, function parameters
+and returns, table element reads/writes, and scope exits. Table literals and
+dynamic string operations allocate through the managed allocator; string
+literals and host-owned pointers remain immortal/borrowed.
+
+A `@managed` native type is optional and must be supplied by a package that also
+declares these host operations:
 
 ```text
 native function retain(value: Handle): Handle @host "aom" "retain";
@@ -79,10 +87,13 @@ The compiler-generated behavior is:
 - returned managed values are published for the caller or host to receive;
 - `null`/handle `0` is a no-op for ownership operations.
 
-Managed values cannot currently be stored in `table<T>` in automatic mode.
-Strong cycles remain rejected by AOM; use weak fields for cyclic graphs.
-Ordinary Yenscript strings and tables are unchanged and remain in linear memory.
-The complete host ABI and ownership rules are in the Yenrun AOM documentation.
+Tables may contain strings and nested tables in automatic mode. `@managed`
+native handles cannot currently be stored in `table<T>`; use explicit AOM
+operations or an explicit handle container for those. Values returned to the host
+are retained for the host and are not automatically reclaimed by the module;
+host-owned strings/tables without managed headers are treated as borrowed. The
+complete AOM host ABI for explicit `@managed` native handles is in the Yenrun AOM
+documentation.
 
 ## Lexical rules
 
@@ -509,9 +520,8 @@ Not implemented in the language or current built-in packages:
 - string indexing/slicing/iteration and string-to-number parsing;
 - filesystem, network, process, clock, or random APIs;
 - WASI, direct pointer operations, threads, async functions;
-- garbage collection (allocations live until the host releases the instance);
-- automatic ownership of ordinary strings/tables (only `@managed` native types
-  are managed automatically);
+- garbage collection (automatic mode uses deterministic reference counting;
+  manual mode leaves allocations to the host/instance lifetime);
 - automatic table resizing and JSON deletion/pretty-printing.
 
 The roadmap records planned language and package work. The embedding host controls

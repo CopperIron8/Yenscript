@@ -569,7 +569,7 @@ module WasmCompiler =
         |> Result.bind (fun (aliases, imported) ->
             let automatic = ownershipMode = AutomaticOwnership
 
-            let isManaged (ty: Ty) =
+            let isManagedNative (ty: Ty) =
                 match ty with
                 | Ty.Native(packageName, typeName) ->
                     packages
@@ -580,15 +580,23 @@ module WasmCompiler =
                             | None -> false))
                 | _ -> false
 
-            let rec containsManagedTable ty =
+            let isManaged (ty: Ty) =
+                isManagedNative ty
+                || (automatic
+                    && (match ty with
+                        | Ty.String
+                        | Ty.Table _ -> true
+                        | _ -> false))
+
+            let rec containsManagedNativeTable ty =
                 match ty with
-                | Ty.Table element -> isManaged element || containsManagedTable element
+                | Ty.Table element -> isManagedNative element || containsManagedNativeTable element
                 | _ -> false
 
             let primitive position typeRef =
                 let ty = resolveType packages syntax owner position typeRef
 
-                if automatic && containsManagedTable ty then
+                if automatic && containsManagedNativeTable ty then
                     abort "E204" "Managed handles cannot be stored in table<T> in automatic ownership mode" position
 
                 ty
@@ -618,18 +626,6 @@ module WasmCompiler =
                              + reference)
                             position
                 | _ -> abort "E204" "Managed operation applied to a non-managed value" position
-
-            let managedReleaseCode (ty: Ty) (position: Position) =
-                [ HostFunctionCall(managedCall ty "release" position) ]
-
-            let managedRetainCode (ty: Ty) (position: Position) =
-                [ HostFunctionCall(managedCall ty "retain" position) ]
-
-            let managedAdoptCode (ty: Ty) (position: Position) =
-                [ HostFunctionCall(managedCall ty "adopt" position) ]
-
-            let managedPublishCode (ty: Ty) (position: Position) =
-                [ HostFunctionCall(managedCall ty "publish" position) ]
 
             let importedCallable name pos =
                 let hostMatches =
@@ -691,6 +687,73 @@ module WasmCompiler =
                     abort "E204" "Managed local declared outside a managed scope" { Line = 1; Column = 1 }
 
                 managedScopes.[managedScopes.Count - 1].Add(index, typ)
+
+            let managedRetainCode (ty: Ty) (position: Position) =
+                match ty with
+                | Ty.Native _ -> [ HostFunctionCall(managedCall ty "retain" position) ]
+                | Ty.String
+                | Ty.Table _ -> [ ManagedRetain ]
+                | _ -> []
+
+            let managedAdoptCode (ty: Ty) (position: Position) =
+                match ty with
+                | Ty.Native _ -> [ HostFunctionCall(managedCall ty "adopt" position) ]
+                | Ty.String
+                | Ty.Table _ -> []
+                | _ -> []
+
+            let managedPublishCode (ty: Ty) (position: Position) =
+                match ty with
+                | Ty.Native _ -> [ HostFunctionCall(managedCall ty "publish" position) ]
+                | Ty.String
+                | Ty.Table _ -> []
+                | _ -> []
+
+            let rec managedReleaseCode (ty: Ty) (position: Position) : WasmInstruction list =
+                match ty with
+                | Ty.Native _ -> [ HostFunctionCall(managedCall ty "release" position) ]
+                | Ty.String ->
+                    let ptr = allocateLocal ValType.I32
+                    let count = allocateLocal ValType.I32
+
+                    [ LocalSet ptr
+                      LocalGet ptr
+                      ManagedDec
+                      LocalSet count
+                      LocalGet count
+                      IfBlock([ LocalGet ptr; ManagedFree ], []) ]
+                | Ty.Table element ->
+                    let ptr = allocateLocal ValType.I32
+                    let count = allocateLocal ValType.I32
+
+                    let releaseChildren =
+                        if isManaged element then
+                            let length = allocateLocal ValType.I32
+                            let index = allocateLocal ValType.I32
+                            let elementLocal = allocateLocal ValType.I32
+                            let childRelease = [ LocalGet elementLocal ] @ managedReleaseCode element position
+
+                            [ LocalGet ptr
+                              Load(ValType.I32, 0)
+                              LocalSet length
+                              i32 0
+                              LocalSet index
+                              WhileBlock(
+                                  [ LocalGet index; LocalGet length; Numeric(ValType.I32, NumericOp.LessThan) ],
+                                  [ LocalGet ptr; LocalGet index; TableGet ValType.I32; LocalSet elementLocal ]
+                                  @ childRelease
+                                  @ [ LocalGet index; i32 1; Numeric(ValType.I32, NumericOp.Add); LocalSet index ]
+                              ) ]
+                        else
+                            []
+
+                    [ LocalSet ptr
+                      LocalGet ptr
+                      ManagedDec
+                      LocalSet count
+                      LocalGet count
+                      IfBlock(releaseChildren @ [ LocalGet ptr; ManagedFree ], []) ]
+                | _ -> []
 
             let releaseLocalsCode (entries: seq<WasmLocal * Ty>) (position: Position) =
                 entries
@@ -782,13 +845,26 @@ module WasmCompiler =
 
                     let temp = allocateLocal ValType.I32
 
-                    if automatic && isManaged elementType then
+                    if
+                        automatic
+                        && (isManagedNative elementType || containsManagedNativeTable elementType)
+                    then
                         abort
                             "E204"
                             "Managed handles cannot be stored in table<T> in automatic ownership mode"
                             expr.Span.Start
 
-                    Ty.Table elementType, [ NewTable(temp, storageType elementType, values |> List.map snd) ]
+                    let valueCodes =
+                        if automatic && isManaged elementType then
+                            List.zip elements values
+                            |> List.map (fun (element, (actual, code)) -> managedValueCode locals element actual code)
+                        else
+                            values |> List.map snd
+
+                    if automatic then
+                        Ty.Table elementType, [ NewManagedTable(temp, storageType elementType, valueCodes) ]
+                    else
+                        Ty.Table elementType, [ NewTable(temp, storageType elementType, valueCodes) ]
                 | Member(receiver, name) when staticType locals receiver |> Option.isSome ->
                     let reference, typ = staticType locals receiver |> Option.get
 
@@ -807,6 +883,30 @@ module WasmCompiler =
                     let t, code = expression locals receiver
 
                     match t with
+                    | Ty.String when automatic ->
+                        let temp = allocateLocal ValType.I32
+                        let result = allocateLocal ValType.I32
+                        let actual, owned = managedExpression locals receiver
+                        let load = Load(ValType.I32, 4)
+
+                        Ty.Int,
+                        owned
+                        @ [ LocalSet temp; LocalGet temp; load; LocalSet result ]
+                        @ [ LocalGet temp ]
+                        @ managedReleaseCode actual receiver.Span.Start
+                        @ [ LocalGet result ]
+                    | Ty.Table _ when automatic ->
+                        let temp = allocateLocal ValType.I32
+                        let result = allocateLocal ValType.I32
+                        let actual, owned = managedExpression locals receiver
+                        let load = Load(ValType.I32, 0)
+
+                        Ty.Int,
+                        owned
+                        @ [ LocalSet temp; LocalGet temp; load; LocalSet result ]
+                        @ [ LocalGet temp ]
+                        @ managedReleaseCode actual receiver.Span.Start
+                        @ [ LocalGet result ]
                     | Ty.String -> Ty.Int, code @ [ Load(ValType.I32, 4) ]
                     | Ty.Table _ -> Ty.Int, code @ [ Load(ValType.I32, 0) ]
                     | _ ->
@@ -895,15 +995,72 @@ module WasmCompiler =
 
                     match self with
                     | Some(Ty.Table element, value) ->
-                        let values = args |> List.map (expression locals)
+                        if automatic && (isManagedNative element || containsManagedNativeTable element) then
+                            abort
+                                "E204"
+                                "Managed handles cannot be stored in table<T> in automatic ownership mode"
+                                expr.Span.Start
 
-                        match values with
-                        | [ (Ty.Int, index) ] when ignoreCaseEquals name "Get" ->
-                            element, value @ index @ [ TableGet(storageType element) ]
-                        | [ (Ty.Int, index); (actual, item) ] when
-                            ignoreCaseEquals name "Set" && compatible element actual
-                            ->
-                            Ty.Void, value @ index @ item @ [ TableSet(storageType element) ]
+                        let managedElement = automatic && isManaged element
+
+                        match args with
+                        | [ indexArg ] when ignoreCaseEquals name "Get" ->
+                            let actualIndex, index = expression locals indexArg
+
+                            if actualIndex <> Ty.Int then
+                                abort "E105" "Use table:Get(int) or table:Set(int, element)" expr.Span.Start
+
+                            let getCode = value @ index @ [ TableGet(storageType element) ]
+
+                            let getCode =
+                                if managedElement then
+                                    getCode @ managedRetainCode element expr.Span.Start
+                                else
+                                    getCode
+
+                            element, getCode
+                        | [ indexArg; itemArg ] when ignoreCaseEquals name "Set" ->
+                            let actualIndex, index = expression locals indexArg
+
+                            if actualIndex <> Ty.Int then
+                                abort "E105" "Use table:Get(int) or table:Set(int, element)" expr.Span.Start
+
+                            if managedElement then
+                                let tableLocal = allocateLocal ValType.I32
+                                let indexLocal = allocateLocal ValType.I32
+                                let itemLocal = allocateLocal ValType.I32
+                                let oldLocal = allocateLocal ValType.I32
+                                let actualItem, item = managedExpression locals itemArg
+
+                                if not (compatible element actualItem) then
+                                    abort "E105" "Use table:Get(int) or table:Set(int, element)" expr.Span.Start
+
+                                let code =
+                                    value
+                                    @ [ LocalSet tableLocal ]
+                                    @ index
+                                    @ [ LocalSet indexLocal ]
+                                    @ item
+                                    @ [ LocalSet itemLocal
+                                        LocalGet tableLocal
+                                        LocalGet indexLocal
+                                        TableGet ValType.I32
+                                        LocalSet oldLocal ]
+                                    @ [ LocalGet oldLocal ]
+                                    @ managedReleaseCode element expr.Span.Start
+                                    @ [ LocalGet tableLocal
+                                        LocalGet indexLocal
+                                        LocalGet itemLocal
+                                        TableSet(storageType element) ]
+
+                                Ty.Void, code
+                            else
+                                let actualItem, item = expression locals itemArg
+
+                                if not (compatible element actualItem) then
+                                    abort "E105" "Use table:Get(int) or table:Set(int, element)" expr.Span.Start
+
+                                Ty.Void, value @ index @ item @ [ TableSet(storageType element) ]
                         | _ -> abort "E105" "Use table:Get(int) or table:Set(int, element)" expr.Span.Start
                     | _ ->
                         let reference, memberName, receiverValues =
@@ -971,6 +1128,33 @@ module WasmCompiler =
 
                     if lt = Ty.String then
                         match op with
+                        | ("==" | "!=") when automatic ->
+                            let leftLocal = allocateLocal ValType.I32
+                            let rightLocal = allocateLocal ValType.I32
+                            let resultLocal = allocateLocal ValType.I32
+                            let ltValue, leftCode = managedExpression locals left
+                            let rtValue, rightCode = managedExpression locals right
+
+                            let invert =
+                                if op = "!=" then
+                                    [ Numeric(ValType.I32, NumericOp.IsZero) ]
+                                else
+                                    []
+
+                            let code =
+                                leftCode
+                                @ [ LocalSet leftLocal ]
+                                @ rightCode
+                                @ [ LocalSet rightLocal; LocalGet leftLocal; LocalGet rightLocal; StringEqual ]
+                                @ invert
+                                @ [ LocalSet resultLocal ]
+                                @ [ LocalGet leftLocal ]
+                                @ managedReleaseCode ltValue left.Span.Start
+                                @ [ LocalGet rightLocal ]
+                                @ managedReleaseCode rtValue right.Span.Start
+                                @ [ LocalGet resultLocal ]
+
+                            Ty.Bool, code
                         | "==" -> Ty.Bool, lc @ rc @ [ StringEqual ]
                         | "!=" -> Ty.Bool, lc @ rc @ [ StringEqual; Numeric(ValType.I32, NumericOp.IsZero) ]
                         | _ -> abort "E105" "Strings support only == and != (bytewise equality)" expr.Span.Start
@@ -1013,18 +1197,20 @@ module WasmCompiler =
                         resultType, lc @ rc @ [ Numeric(storageType lt, instruction) ]
                 | _ -> abort "E204" "Unsupported WASM value expression" expr.Span.Start
 
-            and managedExpression locals (expr: Expr) =
-                let actual, code = expression locals expr
-
+            and managedValueCode locals (expr: Expr) (actual: Ty) (code: WasmInstruction list) =
                 if automatic && isManaged actual then
                     let operation =
                         match expr.Kind with
                         | Name n when Map.containsKey n locals -> managedRetainCode actual expr.Span.Start
                         | _ -> managedAdoptCode actual expr.Span.Start
 
-                    actual, code @ operation
+                    code @ operation
                 else
-                    actual, code
+                    code
+
+            and managedExpression locals (expr: Expr) =
+                let actual, code = expression locals expr
+                actual, managedValueCode locals expr actual code
 
             and managedArgument (locals) (arg: Expr) (expected: Ty) =
                 let actual, code = expression locals arg
@@ -1641,7 +1827,8 @@ module WasmCompiler =
                                               EntryPoint = entry.Index
                                               Exports = exports
                                               Data = List.ofSeq loweredData
-                                              MemoryPages = max 1 (int ((int64 offset + 65535L) / 65536L)) })))))))
+                                              MemoryPages = max 1 (int ((int64 offset + 65535L) / 65536L))
+                                              AutomaticOwnership = mode = AutomaticOwnership })))))))
 
     /// Package sources are keyed by the exact source import reference.
     /// The host resolves paths and dependencies; the compiler validates their manifests.

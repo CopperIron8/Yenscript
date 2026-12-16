@@ -57,3 +57,69 @@ module WasmRuntime =
   )
 """
          |> fun text -> text.Replace("HEAP_START", string heapStart).Replace("PAYLOAD_START", string (heapStart + 16)))
+
+    /// Header-managed linear-memory values used by AutomaticOwnershipManagment.
+    /// Each managed descriptor starts 16 bytes after its allocation base; the
+    /// header stores a magic marker, reference count, total block size, and a
+    /// reserved word. Data-segment literals and host-owned pointers have no
+    /// matching header and are treated as immortal/borrowed.
+    let managedRuntime heapStart =
+        let magic = 0x594D4147
+
+        let header =
+            """
+  (func $managed_header_ok (param $ptr i32) (result i32)
+    (local $base i32)
+    (if (i32.eqz (local.get $ptr)) (then (return (i32.const 0))))
+    (if (i32.lt_u (local.get $ptr) (i32.const HEAP_START)) (then (return (i32.const 0))))
+    (if (i32.gt_u (local.get $ptr) (global.get $heap)) (then (return (i32.const 0))))
+    (local.set $base (i32.sub (local.get $ptr) (i32.const 16)))
+    (if (i32.ne (i32.load (local.get $base)) (i32.const MAGIC)) (then (return (i32.const 0))))
+    (i32.const 1)
+  )
+  (func $managed_alloc (param $size i32) (result i32)
+    (local $base i32)
+    (if (i32.lt_s (local.get $size) (i32.const 0)) (then unreachable))
+    (if (i32.gt_u (local.get $size) (i32.const 2147483560)) (then unreachable))
+    (local.set $base (call $alloc (i32.add (local.get $size) (i32.const 16))))
+    (i32.store (local.get $base) (i32.const MAGIC))
+    (i32.store offset=4 (local.get $base) (i32.const 1))
+    (i32.store offset=8 (local.get $base) (i32.add (local.get $size) (i32.const 16)))
+    (i32.store offset=12 (local.get $base) (i32.const 0))
+    (i32.add (local.get $base) (i32.const 16))
+  )
+  (func $managed_retain (param $ptr i32) (result i32)
+    (local $base i32)
+    (if (call $managed_header_ok (local.get $ptr))
+      (then
+        (local.set $base (i32.sub (local.get $ptr) (i32.const 16)))
+        (if (i32.eq (i32.load offset=4 (local.get $base)) (i32.const 2147483647)) (then unreachable))
+        (i32.store offset=4 (local.get $base) (i32.add (i32.load offset=4 (local.get $base)) (i32.const 1)))))
+    (local.get $ptr)
+  )
+  (func $managed_dec (param $ptr i32) (result i32)
+    (local $base i32)
+    (local $count i32)
+    (if (i32.eqz (call $managed_header_ok (local.get $ptr))) (then (return (i32.const 0))))
+    (local.set $base (i32.sub (local.get $ptr) (i32.const 16)))
+    (local.set $count (i32.load offset=4 (local.get $base)))
+    (if (i32.le_s (local.get $count) (i32.const 0)) (then unreachable))
+    (local.set $count (i32.sub (local.get $count) (i32.const 1)))
+    (i32.store offset=4 (local.get $base) (local.get $count))
+    (i32.eqz (local.get $count))
+  )
+  (func $managed_free (param $ptr i32)
+    (local $base i32)
+    (local $node i32)
+    (if (i32.eqz (call $managed_header_ok (local.get $ptr))) (then (return)))
+    (local.set $base (i32.sub (local.get $ptr) (i32.const 16)))
+    (local.set $node (i32.sub (local.get $base) (i32.const 16)))
+    (if (i32.ne (i32.load offset=12 (local.get $node)) (i32.const 1)) (then unreachable))
+    (i32.store (local.get $base) (i32.const 0))
+    (i32.store offset=12 (local.get $node) (i32.const 0))
+    (i32.store offset=4 (local.get $node) (global.get $free_head))
+    (global.set $free_head (local.get $node))
+  )
+"""
+
+        header.Replace("HEAP_START", string heapStart).Replace("MAGIC", string magic)

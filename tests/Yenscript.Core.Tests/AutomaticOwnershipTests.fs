@@ -37,20 +37,20 @@ native function publish(value: AomHandle): AomHandle @host "aom" "publish";
             |> Map.ofList
 
     [<Theory>]
-    [<InlineData("@ ManualOwnershipManagment; fn main() {}")>]
-    [<InlineData("@ AutomaticOwnershipManagment; fn main() {}")>]
-    [<InlineData("// leading comment\n@ ManualOwnershipManagement; fn main() {}")>]
-    [<InlineData("@ AutomaticOwnershipManagement; fn main() {}")>]
+    [<InlineData("@ManualOwnershipManagment; fn main() {}")>]
+    [<InlineData("@AutomaticOwnershipManagment; fn main() {}")>]
+    [<InlineData("// leading comment\n@ManualOwnershipManagement; fn main() {}")>]
+    [<InlineData("@AutomaticOwnershipManagement; fn main() {}")>]
     let ``ownership directive is accepted at the start of a file`` source =
         Assert.True(Parser.parse source |> Result.isOk)
 
     [<Fact>]
     let ``ownership directive records its mode`` () =
         let manual =
-            Parser.parse "@ ManualOwnershipManagment; fn main() {}" |> TestHelpers.unwrap
+            Parser.parse "@ManualOwnershipManagment; fn main() {}" |> TestHelpers.unwrap
 
         let automatic =
-            Parser.parse "@ AutomaticOwnershipManagment; fn main() {}" |> TestHelpers.unwrap
+            Parser.parse "@AutomaticOwnershipManagment; fn main() {}" |> TestHelpers.unwrap
 
         match manual.Members with
         | OwnershipDirective(ManualOwnership, _) :: _ -> ()
@@ -63,9 +63,15 @@ native function publish(value: AomHandle): AomHandle @host "aom" "publish";
     [<Fact>]
     let ``ownership directive after imports is rejected`` () =
         let result =
-            Parser.parse "using package \"aomauto.ysp\" as aom; @ AutomaticOwnershipManagment; fn main() {}"
+            Parser.parse "using package \"aomauto.ysp\" as aom; @AutomaticOwnershipManagment; fn main() {}"
 
         match result with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Code = "E020")
+        | Ok _ -> failwith "Expected a syntax error"
+
+    [<Fact>]
+    let ``ownership directive requires no space after at sign`` () =
+        match Parser.parse "@ AutomaticOwnershipManagment; fn main() {}" with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Code = "E020")
         | Ok _ -> failwith "Expected a syntax error"
 
@@ -73,7 +79,7 @@ native function publish(value: AomHandle): AomHandle @host "aom" "publish";
     let ``automatic mode inserts retain release adopt and publish calls`` () =
         let source =
             """
-@ AutomaticOwnershipManagment;
+@AutomaticOwnershipManagment;
 using package "aomauto.ysp" as aom;
 from aom import *;
 
@@ -124,7 +130,7 @@ fn main() {}
     let ``automatic mode rejects managed handles in tables`` () =
         let source =
             """
-@ AutomaticOwnershipManagment;
+@AutomaticOwnershipManagment;
 using package "aomauto.ysp" as aom;
 from aom import *;
 
@@ -136,3 +142,46 @@ fn main() {
         match WasmCompiler.lowerWithPackages (Map.ofList [ "aomauto.ysp", managedPackage ]) source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Code = "E204")
         | Ok _ -> failwith "Expected an automatic ownership diagnostic"
+
+    [<Fact>]
+    let ``automatic mode manages tables and strings without AOM imports`` () =
+        let source =
+            """
+@AutomaticOwnershipManagment;
+
+export fn useTable(): int {
+    var values: table<int> = {1, 2, 3};
+    var text: string = "hello";
+    return values:Get(1) + text.Length;
+}
+
+fn main() {}
+"""
+
+        let moduleFile = WasmCompiler.lower source |> TestHelpers.unwrap
+        Assert.True(moduleFile.AutomaticOwnership)
+        Assert.DoesNotContain(moduleFile.Hosts, fun host -> host.Module = "aom")
+        let wat = WasmEmitter.emit moduleFile
+        Assert.Contains("$managed_alloc", wat)
+        Assert.Contains("$managed_retain", wat)
+        Assert.Contains("$managed_dec", wat)
+        Assert.Contains("$managed_free", wat)
+
+    [<Fact>]
+    let ``manual mode does not emit managed runtime for tables and strings`` () =
+        let source =
+            """
+export fn useTable(): int {
+    var values: table<int> = {1, 2, 3};
+    var text: string = "hello";
+    return values:Get(1) + text.Length;
+}
+
+fn main() {}
+"""
+
+        let moduleFile = WasmCompiler.lower source |> TestHelpers.unwrap
+        Assert.False(moduleFile.AutomaticOwnership)
+        let wat = WasmEmitter.emit moduleFile
+        Assert.DoesNotContain("$managed_alloc", wat)
+        Assert.DoesNotContain("$managed_retain", wat)

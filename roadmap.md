@@ -27,8 +27,8 @@ Checkboxes describe development capabilities, not published release availability
 - [x] Built-in `math` float helpers on core f32 ops and a portable `json` runtime
       (parse/stringify/accessors/builders), shipped as separate embedded `.ysp`
       packages (`using package math;` and `using package json;`).
-- [x] Optional automatic ownership directive for `@managed` native handles,
-      with compiler-generated retain/release/adopt/publish and no GC.
+- [x] Optional automatic ownership directive for ordinary strings/tables and
+      `@managed` native handles, with compiler-generated ownership and no GC.
 
 ## M1 - ordered milestones
 

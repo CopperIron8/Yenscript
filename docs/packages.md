@@ -101,9 +101,10 @@ native function create(): Counter @host "host" "counter_create";
 - Opaque type declarations may have empty bodies. User-defined classes or generic
   package types are not implemented. `table<T>` is a built-in type constructor.
 - `@managed` marks a native type whose values are managed by the compiler in
-  `@ AutomaticOwnershipManagment` mode. The package must also declare
+  `@AutomaticOwnershipManagment` mode. The package must also declare
   `retain`, `release`, `adopt`, and `publish` native functions; in manual mode
-  the type remains an ordinary opaque handle.
+  the type remains an ordinary opaque handle. Ordinary strings and tables are
+  managed automatically in that mode without package declarations.
 - `system`, `math`, `json`, and module namespace `__yenscript` are reserved.
 
 At instantiation the embedder must provide the declared host imports, including

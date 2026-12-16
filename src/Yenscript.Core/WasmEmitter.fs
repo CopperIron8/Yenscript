@@ -71,6 +71,7 @@ module WasmEmitter =
                 | ForBlock(condition, body, step) ->
                     usesF32TableSet condition || usesF32TableSet body || usesF32TableSet step
                 | NewTable(_, _, elements) -> elements |> List.exists usesF32TableSet
+                | NewManagedTable(_, _, elements) -> elements |> List.exists usesF32TableSet
                 | _ -> false)
 
         let needsF32TableSet = ir.Functions |> List.exists (fun f -> usesF32TableSet f.Body)
@@ -87,6 +88,7 @@ module WasmEmitter =
                 | ForBlock(condition, body, step) ->
                     usesCheckedInt condition || usesCheckedInt body || usesCheckedInt step
                 | NewTable(_, _, elements) -> elements |> List.exists usesCheckedInt
+                | NewManagedTable(_, _, elements) -> elements |> List.exists usesCheckedInt
                 | _ -> false)
 
         let needsCheckedInt = ir.Functions |> List.exists (fun f -> usesCheckedInt f.Body)
@@ -145,6 +147,40 @@ module WasmEmitter =
                         |> String.concat "\n"
 
                     prefix + stores + "\n    local.get " + string temp.Index
+                | NewManagedTable(temp, elementType, elements) ->
+                    if temp.Type <> ValType.I32 then
+                        invalidArg "temporaryLocal" "Table addresses require an i32 local"
+
+                    let prefix =
+                        "    i32.const "
+                        + string (8 + 4 * elements.Length)
+                        + "\n    call $managed_alloc\n    local.set "
+                        + string temp.Index
+                        + "\n    local.get "
+                        + string temp.Index
+                        + "\n    i32.const "
+                        + string elements.Length
+                        + "\n    i32.store\n    local.get "
+                        + string temp.Index
+                        + "\n    i32.const 4\n    i32.store offset=4\n"
+
+                    let stores =
+                        elements
+                        |> List.mapi (fun index value ->
+                            "    local.get "
+                            + string temp.Index
+                            + "\n"
+                            + render value
+                            + "\n    "
+                            + valueType elementType
+                            + ".store offset="
+                            + string (8 + index * 4))
+                        |> String.concat "\n"
+
+                    prefix + stores + "\n    local.get " + string temp.Index
+                | ManagedRetain -> "    call $managed_retain"
+                | ManagedDec -> "    call $managed_dec"
+                | ManagedFree -> "    call $managed_free"
                 | IfValue(typ, yes, no) ->
                     "    if (result "
                     + valueType typ
@@ -288,21 +324,41 @@ module WasmEmitter =
                 + "))\n")
             |> String.concat ""
 
+        let heapStart =
+            max
+                1024
+                (ir.Data
+                 |> List.fold (fun offset data -> max offset (data.Offset + data.Bytes.Length)) 1024)
+            |> fun n -> (n + 7) / 8 * 8
+
+        let builtinFunctions =
+            if ir.AutomaticOwnership then
+                WasmBuiltins.functions.Replace("call $alloc", "call $managed_alloc")
+            else
+                WasmBuiltins.functions
+
+        let jsonFunctions =
+            if ir.AutomaticOwnership then
+                WasmJson.functions.Replace("call $alloc", "call $managed_alloc")
+            else
+                WasmJson.functions
+
+        let managedRuntime =
+            if ir.AutomaticOwnership then
+                WasmRuntime.managedRuntime heapStart
+            else
+                ""
+
         "(module\n"
         + hostImports
         + "  (memory (export \"memory\") "
         + string ir.MemoryPages
         + ")\n"
         + "  (func $nonnull (param $p i32) (result i32) local.get $p i32.eqz if unreachable end local.get $p)\n"
-        + WasmRuntime.allocator (
-            max
-                1024
-                (ir.Data
-                 |> List.fold (fun offset data -> max offset (data.Offset + data.Bytes.Length)) 1024)
-            |> fun n -> (n + 7) / 8 * 8
-        )
-        + WasmBuiltins.functions
-        + WasmJson.functions
+        + WasmRuntime.allocator heapStart
+        + managedRuntime
+        + builtinFunctions
+        + jsonFunctions
         + extraHelpers
         + wrappers
         + functions

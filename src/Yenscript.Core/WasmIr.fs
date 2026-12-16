@@ -58,6 +58,10 @@ type WasmInstruction =
     /// Bytewise equality of two UTF-8 string descriptors; pushes i32 0/1.
     | StringEqual
     | NewTable of temporaryLocal: WasmLocal * elementType: ValType * elements: WasmInstruction list list
+    | NewManagedTable of temporaryLocal: WasmLocal * elementType: ValType * elements: WasmInstruction list list
+    | ManagedRetain
+    | ManagedDec
+    | ManagedFree
     | Load of valueType: ValType * byteOffset: int
     | Store of valueType: ValType * byteOffset: int
     | TableGet of elementType: ValType
@@ -101,4 +105,5 @@ type WasmModule =
       EntryPoint: int
       Exports: WasmExport list
       Data: WasmData list
-      MemoryPages: int }
+      MemoryPages: int
+      AutomaticOwnership: bool }

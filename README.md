@@ -118,14 +118,14 @@ that imports the package.
 An optional directive at the very beginning of a file selects ownership:
 
 ```yenscript
-@ AutomaticOwnershipManagment;
+@AutomaticOwnershipManagment;
 ```
 
-`@ ManualOwnershipManagment;` is the default explicit model. In automatic mode,
-the compiler inserts deterministic `retain`/`release`/`adopt`/`publish` operations
-for native package types marked `@managed`; it does not use GC. Ordinary strings
-and tables remain in linear memory. See [Language reference](docs/language.md)
-and [Packages](docs/packages.md).
+`@ManualOwnershipManagment;` is the default explicit model. In automatic mode,
+the compiler manages ordinary strings and tables with deterministic reference
+counting and inserts the same ownership operations for native package types
+marked `@managed`. It does not use GC, and ordinary code does not import AOM.
+See [Language reference](docs/language.md) and [Packages](docs/packages.md).
 
 ## Execution and embedding
 

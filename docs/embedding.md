@@ -109,6 +109,16 @@ by their owner or the instance is discarded. Repeated allocation in loops can
 exhaust memory; embeddings should limit memory, fuel, and instance lifetime.
 No allocator can make arbitrary host writes safe: a host can corrupt module memory.
 
+In `@AutomaticOwnershipManagment` mode, dynamic strings and tables allocated by
+generated code carry a 16-byte managed header (marker, reference count, block
+size) before their descriptor. The compiler inserts retain/release operations
+for readers, copies, table element replacement, function parameters/returns, and
+scope exits, so source-level allocations are reclaimed during execution without
+a garbage collector. Values returned to the host are retained for host use and
+are not reclaimed automatically; pointers returned by host calls without a
+managed header are treated as borrowed. Manual mode keeps the original
+allocator/lifetime behavior.
+
 ## Instance lifetime and reclamation
 
 The host owns the instance lifetime, not the module. Inside a live instance the host

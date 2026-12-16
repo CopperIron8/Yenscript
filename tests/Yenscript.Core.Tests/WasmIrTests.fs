@@ -17,6 +17,7 @@ module WasmIrTests =
                 | WhileBlock(condition, body) -> flatten condition @ flatten body
                 | ForBlock(condition, body, step) -> flatten condition @ flatten body @ flatten step
                 | NewTable(_, _, elements) -> elements |> List.collect flatten
+                | NewManagedTable(_, _, elements) -> elements |> List.collect flatten
                 | _ -> []))
 
     let private checkFunction (ir: WasmModule) (fn: WasmFunction) =
@@ -38,7 +39,8 @@ module WasmIrTests =
             match instruction with
             | LocalGet local
             | LocalSet local -> Assert.Equal(locals.[local.Index], local.Type)
-            | NewTable(temp, elementType, _) ->
+            | NewTable(temp, elementType, _)
+            | NewManagedTable(temp, elementType, _) ->
                 Assert.Equal(ValType.I32, temp.Type)
                 Assert.Equal(locals.[temp.Index], temp.Type)
                 Assert.True(elementType = ValType.I32 || elementType = ValType.F32)
@@ -59,6 +61,9 @@ module WasmIrTests =
             | Constant value -> Assert.True(value.Type = ValType.I32 || value.Type = ValType.F32)
             | SourcePoint _
             | StringEqual
+            | ManagedRetain
+            | ManagedDec
+            | ManagedFree
             | IfBlock _
             | WhileBlock _
             | ForBlock _
@@ -179,7 +184,8 @@ module WasmIrTests =
               EntryPoint = 0
               Exports = []
               Data = []
-              MemoryPages = 1 }
+              MemoryPages = 1
+              AutomaticOwnership = false }
 
     [<Theory>]
     [<InlineData("add", "i32.add", "f32.add")>]
@@ -305,7 +311,8 @@ module WasmIrTests =
                   EntryPoint = 0
                   Exports = []
                   Data = []
-                  MemoryPages = 1 }
+                  MemoryPages = 1
+                  AutomaticOwnership = false }
 
         Assert.Contains("(func $host0 (param f32) (result f32))", wat)
         Assert.Contains("(func $h0 (param f32) (result f32)", wat)
