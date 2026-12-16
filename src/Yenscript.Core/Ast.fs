@@ -24,6 +24,8 @@ and ExprKind =
     | Unary of operator: string * operand: Expr
     /// `$"text {expression}"`; scalar holes are stringified via `convert`.
     | Interpolated of parts: InterpolationPart list
+    /// `if (cond) expr else expr`; both branches are expressions and `else` is required.
+    | IfExpression of condition: Expr * thenValue: Expr * elseValue: Expr
 
 and InterpolationPart =
     | LiteralPart of string

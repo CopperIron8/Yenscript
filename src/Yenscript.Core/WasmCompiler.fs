@@ -904,6 +904,39 @@ module WasmCompiler =
                     | (firstCode, firstOwned) :: rest ->
                         let code, _ = join firstCode firstOwned rest
                         Ty.String, code
+                | IfExpression(condition, thenValue, elseValue) ->
+                    let conditionType, conditionCode = expression locals condition
+
+                    if not (compatible Ty.Bool conditionType) then
+                        abort "E105" ("Expected bool, got " + format conditionType) condition.Span.Start
+
+                    let thenType, thenCode = expression locals thenValue
+                    let elseType, elseCode = expression locals elseValue
+
+                    if thenType = Ty.Void || elseType = Ty.Void then
+                        abort "E105" "if-expression branches cannot be void" expr.Span.Start
+
+                    let resultType =
+                        if compatible thenType elseType then
+                            thenType
+                        elif compatible elseType thenType then
+                            elseType
+                        else
+                            abort "E107" "if-expression branches must have compatible types" expr.Span.Start
+
+                    let temp = allocateLocal (storageType resultType)
+
+                    let branchCode branchExpr branchType code =
+                        managedValueCode locals branchExpr branchType code
+                        @ [ LocalSet temp; LocalGet temp ]
+
+                    resultType,
+                    conditionCode
+                    @ [ IfValue(
+                            storageType resultType,
+                            branchCode thenValue thenType thenCode,
+                            branchCode elseValue elseType elseCode
+                        ) ]
                 | Table elements ->
                     let values = elements |> List.map (expression locals)
 

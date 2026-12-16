@@ -14,6 +14,11 @@ compiler; see [roadmap.md](roadmap.md).
 
 ### Added
 
+- If expressions: `if (cond) expr else expr` in expression position (Zig-style), with
+  required `else`, `else if` chains, compatible-branch typing (E107), bool conditions
+  (E105), and ownership-correct value production in automatic mode. The statement form
+  is unchanged. Covered by the `if-expression` runtime fixture.
+
 - String interpolation: `$"text {expression}"` with `{{`/`}}` escapes. Holes accept
   `string`, `int`, `bool`, and `float` expressions (scalars are stringified via the
   built-in `convert` functions); other types are rejected with E105. Lowers to

@@ -363,6 +363,36 @@
         "nested inner 20 outer"
       ]
     ],
+    "if-expression": [
+      [
+        "print",
+        "10"
+      ],
+      [
+        "print",
+        "20"
+      ],
+      [
+        "print",
+        "two"
+      ],
+      [
+        "print",
+        "b"
+      ],
+      [
+        "print",
+        "x=10"
+      ],
+      [
+        "print",
+        "100"
+      ],
+      [
+        "print",
+        "1.5"
+      ]
+    ],
     "package-code": [
       [
         "print",

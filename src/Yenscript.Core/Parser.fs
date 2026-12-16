@@ -123,9 +123,19 @@ module Parser =
             |>> Interpolated
         )
 
+    let private ifExpression: Parser<ExprKind, ParserState> =
+        nested (
+            pipe3
+                (keyword "if" >>. between (symbol "(") (symbol ")") expression)
+                expression
+                (keyword "else" >>. expression)
+                (fun condition thenValue elseValue -> IfExpression(condition, thenValue, elseValue))
+        )
+
     let private atom =
         choice
             [ nested (between (symbol "(") (symbol ")") expression)
+              locatedExpr ifExpression
               locatedExpr interpolatedString
               locatedExpr (stringLiteral |>> ExprKind.Text)
               locatedExpr (keyword "true" >>% Boolean true)

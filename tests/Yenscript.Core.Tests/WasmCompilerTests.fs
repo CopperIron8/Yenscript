@@ -510,3 +510,34 @@ module WasmCompilerTests =
         match WasmCompiler.compile source with
         | Error [ d ] -> Assert.Equal(code, d.Code)
         | other -> failwithf "%A" other
+
+    [<Theory>]
+    [<InlineData("fn main() { var x: int = if (true) 1 else 2; }")>]
+    [<InlineData("fn main() { var s: string = if (false) \"a\" else \"b\"; }")>]
+    [<InlineData("fn main() { var x: int = if (true) 1 else if (false) 2 else 3; }")>]
+    [<InlineData("fn main() { var f: float = if (true) 1.5 else 2.5; }")>]
+    [<InlineData("fn main() { var b: bool = if (true) true else false; }")>]
+    [<InlineData("fn main() { var x: int = 1; var y: int = if (x > 0) x * 2 else 0; }")>]
+    [<InlineData("fn main() { var s: string = if (true) $\"v={1}\" else \"no\"; }")>]
+    [<InlineData("fn f(): int { return if (true) 1 else 2; } fn main() {}")>]
+    [<InlineData("fn main() { var t: table<int> = if (true) null else {1}; }")>]
+    let ``if expressions compile`` source =
+        match WasmCompiler.compile source with
+        | Ok _ -> ()
+        | Error errors -> failwithf "%A" errors
+
+    [<Fact>]
+    let ``if expressions lower to a typed if value`` () =
+        match WasmCompiler.compile "fn main() { var x: int = if (true) 1 else 2; }" with
+        | Ok wat -> Assert.Contains("if (result i32)", wat)
+        | Error errors -> failwithf "%A" errors
+
+    [<Theory>]
+    [<InlineData("fn main() { var x: int = if (true) 1; }", "E020")>]
+    [<InlineData("fn main() { var x: int = if (1) 1 else 2; }", "E105")>]
+    [<InlineData("fn main() { var x: int = if (true) 1 else \"s\"; }", "E107")>]
+    [<InlineData("fn main() { var s: string = if (true) null else \"x\"; }", "E107")>]
+    let ``if expression errors are diagnosed`` source code =
+        match WasmCompiler.compile source with
+        | Error [ d ] -> Assert.Equal(code, d.Code)
+        | other -> failwithf "%A" other

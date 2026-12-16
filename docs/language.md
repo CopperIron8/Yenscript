@@ -290,6 +290,26 @@ fn main() {
 - Loops can be infinite at runtime; the embedding host is responsible for fuel or time
   limits.
 
+### If expressions
+
+In expression position, `if (cond) expr else expr` produces a value (Zig-style):
+
+```yenscript
+var x: int = if (total > 0) 10 else 20;
+var label: string = if (x == 10) "ten" else if (x == 20) "twenty" else "other";
+return if (ready) "ok" else "fail";
+```
+
+- Both branches are expressions (calls, interpolation, nested if expressions, etc.),
+  not statement blocks; `else` is required. Chains read as `else if (...) ... else ...`.
+- The condition must be `bool` (E105 otherwise). Branch types must be compatible
+  (E107 otherwise); `void` branches are rejected (E105). `null` unifies with
+  reference types as usual.
+- The statement form `if (cond) { ... }` is unchanged; a bare if expression is not a
+  statement — use it in an initializer, assignment, argument, or `return`.
+- In automatic ownership mode the produced value is owned: branch values from local
+  variables are retained, temporaries are adopted, and the caller releases the result.
+
 ## Functions
 
 ```yenscript
