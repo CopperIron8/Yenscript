@@ -1,0 +1,138 @@
+namespace Yenscript.Core.Tests
+
+open Xunit
+open Yenscript.Core
+
+module AutomaticOwnershipTests =
+    let private managedPackage =
+        """
+package aomauto;
+version "1.0.0";
+
+native type AomHandle @managed { }
+
+native function newObject(): AomHandle @host "aom" "new_object";
+native function setField(object: AomHandle, index: int, value: AomHandle): void @host "aom" "set_field";
+native function retain(value: AomHandle): AomHandle @host "aom" "retain";
+native function release(value: AomHandle): void @host "aom" "release";
+native function adopt(value: AomHandle): AomHandle @host "aom" "adopt";
+native function publish(value: AomHandle): AomHandle @host "aom" "publish";
+"""
+
+    let private lowerWithManagedPackage source =
+        WasmCompiler.lowerWithPackages (Map.ofList [ "aomauto.ysp", managedPackage ]) source
+        |> TestHelpers.unwrap
+
+    let private hostCallCounts (moduleFile: WasmModule) =
+        moduleFile.Hosts
+        |> List.map (fun host -> host.Index, host.Name)
+        |> Map.ofList
+        |> fun hostNames ->
+            moduleFile.Functions
+            |> List.collect (fun functionFile -> functionFile.Body)
+            |> List.choose (function
+                | HostFunctionCall call -> Map.tryFind call.Index hostNames
+                | _ -> None)
+            |> List.countBy id
+            |> Map.ofList
+
+    [<Theory>]
+    [<InlineData("@ ManualOwnershipManagment; fn main() {}")>]
+    [<InlineData("@ AutomaticOwnershipManagment; fn main() {}")>]
+    [<InlineData("// leading comment\n@ ManualOwnershipManagement; fn main() {}")>]
+    [<InlineData("@ AutomaticOwnershipManagement; fn main() {}")>]
+    let ``ownership directive is accepted at the start of a file`` source =
+        Assert.True(Parser.parse source |> Result.isOk)
+
+    [<Fact>]
+    let ``ownership directive records its mode`` () =
+        let manual =
+            Parser.parse "@ ManualOwnershipManagment; fn main() {}" |> TestHelpers.unwrap
+
+        let automatic =
+            Parser.parse "@ AutomaticOwnershipManagment; fn main() {}" |> TestHelpers.unwrap
+
+        match manual.Members with
+        | OwnershipDirective(ManualOwnership, _) :: _ -> ()
+        | _ -> failwith "Expected a manual ownership directive"
+
+        match automatic.Members with
+        | OwnershipDirective(AutomaticOwnership, _) :: _ -> ()
+        | _ -> failwith "Expected an automatic ownership directive"
+
+    [<Fact>]
+    let ``ownership directive after imports is rejected`` () =
+        let result =
+            Parser.parse "using package \"aomauto.ysp\" as aom; @ AutomaticOwnershipManagment; fn main() {}"
+
+        match result with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Code = "E020")
+        | Ok _ -> failwith "Expected a syntax error"
+
+    [<Fact>]
+    let ``automatic mode inserts retain release adopt and publish calls`` () =
+        let source =
+            """
+@ AutomaticOwnershipManagment;
+using package "aomauto.ysp" as aom;
+from aom import *;
+
+export fn makePair(): AomHandle {
+    var root: AomHandle = aom:newObject();
+    var child: AomHandle = aom:newObject();
+    aom:setField(root, 0, child);
+    return root;
+}
+
+fn main() {}
+"""
+
+        let moduleFile = lowerWithManagedPackage source
+        let counts = hostCallCounts moduleFile
+
+        Assert.True(Map.tryFind "adopt" counts |> Option.defaultValue 0 >= 2)
+        Assert.True(Map.tryFind "retain" counts |> Option.defaultValue 0 >= 1)
+        Assert.True(Map.tryFind "release" counts |> Option.defaultValue 0 >= 2)
+        Assert.True(Map.tryFind "publish" counts |> Option.defaultValue 0 >= 1)
+
+    [<Fact>]
+    let ``manual mode does not insert ownership calls`` () =
+        let source =
+            """
+using package "aomauto.ysp" as aom;
+from aom import *;
+
+export fn makePair(): AomHandle {
+    var root: AomHandle = aom:newObject();
+    var child: AomHandle = aom:newObject();
+    aom:setField(root, 0, child);
+    return root;
+}
+
+fn main() {}
+"""
+
+        let moduleFile = lowerWithManagedPackage source
+        let counts = hostCallCounts moduleFile
+
+        Assert.Equal(0, counts |> Map.tryFind "adopt" |> Option.defaultValue 0)
+        Assert.Equal(0, counts |> Map.tryFind "retain" |> Option.defaultValue 0)
+        Assert.Equal(0, counts |> Map.tryFind "release" |> Option.defaultValue 0)
+        Assert.Equal(0, counts |> Map.tryFind "publish" |> Option.defaultValue 0)
+
+    [<Fact>]
+    let ``automatic mode rejects managed handles in tables`` () =
+        let source =
+            """
+@ AutomaticOwnershipManagment;
+using package "aomauto.ysp" as aom;
+from aom import *;
+
+fn main() {
+    var values: table<AomHandle>;
+}
+"""
+
+        match WasmCompiler.lowerWithPackages (Map.ofList [ "aomauto.ysp", managedPackage ]) source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Code = "E204")
+        | Ok _ -> failwith "Expected an automatic ownership diagnostic"

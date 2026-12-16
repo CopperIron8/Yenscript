@@ -98,6 +98,13 @@ module WasmCompiler =
         | "%" -> Some NumericOp.Remainder
         | _ -> None
 
+    let private ownershipMode (syntax: CompilationUnit) =
+        syntax.Members
+        |> List.tryPick (function
+            | OwnershipDirective(mode, _) -> Some mode
+            | _ -> None)
+        |> Option.defaultValue ManualOwnership
+
     let private typeBindings packages (syntax: CompilationUnit) =
         let aliases =
             syntax.Members
@@ -216,6 +223,7 @@ module WasmCompiler =
                                     "Add the system package before importing it; use its declared alias"
                                     span.Start
                         | Function _ -> Ok(aliases, imported)
+                        | OwnershipDirective _ -> Ok(aliases, imported)
                         | Statement s -> failure "E200" "Executable statements must be inside fn main()" s.Span.Start)
                     state)
             (Ok(Map.empty, Set.empty))
@@ -550,6 +558,7 @@ module WasmCompiler =
         signatures
         bindings
         owner
+        ownershipMode
         emitSourcePoints
         functionIndex
         startOffset
@@ -558,8 +567,69 @@ module WasmCompiler =
         =
         (Ok bindings)
         |> Result.bind (fun (aliases, imported) ->
+            let automatic = ownershipMode = AutomaticOwnership
+
+            let isManaged (ty: Ty) =
+                match ty with
+                | Ty.Native(packageName, typeName) ->
+                    packages
+                    |> Map.exists (fun _ package ->
+                        package.Name = packageName
+                        && (match package.Types.TryFind typeName with
+                            | Some info -> info.Managed
+                            | None -> false))
+                | _ -> false
+
+            let rec containsManagedTable ty =
+                match ty with
+                | Ty.Table element -> isManaged element || containsManagedTable element
+                | _ -> false
+
             let primitive position typeRef =
-                resolveType packages syntax owner position typeRef
+                let ty = resolveType packages syntax owner position typeRef
+
+                if automatic && containsManagedTable ty then
+                    abort "E204" "Managed handles cannot be stored in table<T> in automatic ownership mode" position
+
+                ty
+
+            let packageReferenceFor (packageName: string) =
+                packages
+                |> Map.toList
+                |> List.tryPick (fun (reference, package) ->
+                    if package.Name = packageName then Some reference else None)
+
+            let managedCall (ty: Ty) (operation: string) (position: Position) : WasmCall =
+                match ty with
+                | Ty.Native(packageName, _) ->
+                    let reference =
+                        packageReferenceFor packageName
+                        |> Option.defaultWith (fun () ->
+                            abort "E204" ("Managed package is not loaded: " + packageName) position)
+
+                    match findSignature hostSignatures reference operation with
+                    | Some(call, _, _) -> call
+                    | None ->
+                        abort
+                            "E204"
+                            ("Managed type requires host operation '"
+                             + operation
+                             + "' in package "
+                             + reference)
+                            position
+                | _ -> abort "E204" "Managed operation applied to a non-managed value" position
+
+            let managedReleaseCode (ty: Ty) (position: Position) =
+                [ HostFunctionCall(managedCall ty "release" position) ]
+
+            let managedRetainCode (ty: Ty) (position: Position) =
+                [ HostFunctionCall(managedCall ty "retain" position) ]
+
+            let managedAdoptCode (ty: Ty) (position: Position) =
+                [ HostFunctionCall(managedCall ty "adopt" position) ]
+
+            let managedPublishCode (ty: Ty) (position: Position) =
+                [ HostFunctionCall(managedCall ty "publish" position) ]
 
             let importedCallable name pos =
                 let hostMatches =
@@ -605,6 +675,36 @@ module WasmCompiler =
                 nextLocal.Value <- nextLocal.Value + 1
                 allocatedLocals.Add local
                 local
+
+            let managedScopes = ResizeArray<ResizeArray<WasmLocal * Ty>>()
+
+            let pushManagedScope () =
+                managedScopes.Add(ResizeArray<WasmLocal * Ty>())
+
+            let popManagedScope () =
+                let scope = managedScopes.[managedScopes.Count - 1]
+                managedScopes.RemoveAt(managedScopes.Count - 1)
+                scope
+
+            let addManagedLocal index typ =
+                if managedScopes.Count = 0 then
+                    abort "E204" "Managed local declared outside a managed scope" { Line = 1; Column = 1 }
+
+                managedScopes.[managedScopes.Count - 1].Add(index, typ)
+
+            let releaseLocalsCode (entries: seq<WasmLocal * Ty>) (position: Position) =
+                entries
+                |> Seq.collect (fun (index, typ) -> [ LocalGet index ] @ managedReleaseCode typ position)
+                |> Seq.toList
+
+            let releaseScopesFrom (depth: int) (position: Position) =
+                managedScopes
+                |> Seq.skip depth
+                |> Seq.rev
+                |> Seq.collect id
+                |> fun entries -> releaseLocalsCode entries position
+
+            let releaseAllManaged (position: Position) = releaseScopesFrom 0 position
 
             let returnType = primitive main.Span.Start main.ReturnType
             let stringOffset = ref startOffset
@@ -682,6 +782,12 @@ module WasmCompiler =
 
                     let temp = allocateLocal ValType.I32
 
+                    if automatic && isManaged elementType then
+                        abort
+                            "E204"
+                            "Managed handles cannot be stored in table<T> in automatic ownership mode"
+                            expr.Span.Start
+
                     Ty.Table elementType, [ NewTable(temp, storageType elementType, values |> List.map snd) ]
                 | Member(receiver, name) when staticType locals receiver |> Option.isSome ->
                     let reference, typ = staticType locals receiver |> Option.get
@@ -737,20 +843,8 @@ module WasmCompiler =
                         if List.length args <> List.length parameters then
                             abort "E110" "Function argument count mismatch" expr.Span.Start
 
-                        let arguments =
-                            List.zip args parameters
-                            |> List.collect (fun (arg, expected) ->
-                                let actual, code = expression locals arg
-
-                                if not (compatible expected actual) then
-                                    abort
-                                        "E105"
-                                        ("Expected " + format expected + ", got " + format actual)
-                                        arg.Span.Start
-
-                                code)
-
-                        ret, arguments @ [ instruction ]
+                        let arguments, cleanup = argumentsCode locals args parameters
+                        ret, arguments @ [ instruction ] @ cleanup
                 | ColonCall({ Kind = Name alias }, name, args) when
                     Map.containsKey alias aliases && not (Map.containsKey alias locals)
                     ->
@@ -773,20 +867,8 @@ module WasmCompiler =
                         if args.Length <> parameters.Length then
                             abort "E110" "Host argument count mismatch" expr.Span.Start
 
-                        let arguments =
-                            List.zip args parameters
-                            |> List.collect (fun (arg, expected) ->
-                                let actual, code = expression locals arg
-
-                                if not (compatible expected actual) then
-                                    abort
-                                        "E105"
-                                        ("Expected " + format expected + ", got " + format actual)
-                                        arg.Span.Start
-
-                                code)
-
-                        ret, arguments @ [ instruction ]
+                        let arguments, cleanup = argumentsCode locals args parameters
+                        ret, arguments @ [ instruction ] @ cleanup
                 | ColonCall(receiver, name, args) ->
                     let objectName reference objectLiteral =
                         canonicalName reference (Map.keys packages.[reference].Objects) objectLiteral
@@ -836,17 +918,24 @@ module WasmCompiler =
                         match findSignature hostSignatures reference memberName with
                         | None -> abort "E108" ("Unknown native method: " + name) expr.Span.Start
                         | Some(index, parameters, ret) ->
-                            let values = receiverValues @ (args |> List.map (expression locals))
-
-                            if values.Length <> parameters.Length then
+                            if receiverValues.Length + args.Length <> parameters.Length then
                                 abort "E110" "Method argument count mismatch" expr.Span.Start
 
-                            List.zip values parameters
-                            |> List.iter (fun ((actual, _), expected) ->
+                            let expectedArgs = parameters |> List.skip receiverValues.Length
+
+                            receiverValues
+                            |> List.zip (parameters |> List.truncate receiverValues.Length)
+                            |> List.iter (fun (expected, (actual, _)) ->
                                 if not (compatible expected actual) then
                                     abort "E105" "Method argument type mismatch" expr.Span.Start)
 
-                            ret, (values |> List.collect snd) @ [ HostFunctionCall index ]
+                            let argCode, argCleanup = argumentsCode locals args expectedArgs
+
+                            ret,
+                            (receiverValues |> List.collect snd)
+                            @ argCode
+                            @ [ HostFunctionCall index ]
+                            @ argCleanup
                 | Name n ->
                     match Map.tryFind n locals with
                     | Some(index, t) -> t, [ LocalGet index ]
@@ -924,6 +1013,48 @@ module WasmCompiler =
                         resultType, lc @ rc @ [ Numeric(storageType lt, instruction) ]
                 | _ -> abort "E204" "Unsupported WASM value expression" expr.Span.Start
 
+            and managedExpression locals (expr: Expr) =
+                let actual, code = expression locals expr
+
+                if automatic && isManaged actual then
+                    let operation =
+                        match expr.Kind with
+                        | Name n when Map.containsKey n locals -> managedRetainCode actual expr.Span.Start
+                        | _ -> managedAdoptCode actual expr.Span.Start
+
+                    actual, code @ operation
+                else
+                    actual, code
+
+            and managedArgument (locals) (arg: Expr) (expected: Ty) =
+                let actual, code = expression locals arg
+
+                if not (compatible expected actual) then
+                    abort "E105" ("Expected " + format expected + ", got " + format actual) arg.Span.Start
+
+                if automatic && isManaged expected && actual <> Ty.Null then
+                    match arg.Kind with
+                    | Name n when Map.containsKey n locals -> actual, code, []
+                    | _ ->
+                        let _, ownedCode = managedExpression locals arg
+                        let temp = allocateLocal (storageType expected)
+                        let cleanup = [ LocalGet temp ] @ managedReleaseCode expected arg.Span.Start
+                        actual, ownedCode @ [ LocalSet temp; LocalGet temp ], cleanup
+                else
+                    actual, code, []
+
+            and argumentsCode locals args parameters =
+                let parts =
+                    List.zip args parameters
+                    |> List.map (fun (arg, expected) -> managedArgument locals arg expected)
+
+                let arguments = parts |> List.map (fun (_, code, _) -> code) |> List.concat
+
+                let cleanup =
+                    parts |> List.map (fun (_, _, cleanup) -> cleanup) |> List.rev |> List.concat
+
+                arguments, cleanup
+
             // Allocation is compilation-local; block scopes can reuse names, never indices.
 
             let checkDuplicates statements =
@@ -943,9 +1074,10 @@ module WasmCompiler =
                         None)
                 |> abortAll
 
-            let shiftLoops (loops: (int * int) option) =
+            let shiftLoops (loops: (int * int * int) option) =
                 loops
-                |> Option.map (fun (breakDepth, continueDepth) -> breakDepth + 1, continueDepth + 1)
+                |> Option.map (fun (breakDepth, continueDepth, cleanupDepth) ->
+                    breakDepth + 1, continueDepth + 1, cleanupDepth)
 
             let rec statementCompile (locals, offset, data) loops (statement: Statement) =
                 enter statement.Span.Start
@@ -967,29 +1099,68 @@ module WasmCompiler =
                     if returnType <> Ty.Void then
                         abort "E113" "A non-void function must return a value" statement.Span.Start
 
-                    locals, offset, code @ [ FunctionReturn None ], data
+                    let cleanup =
+                        if automatic then
+                            releaseAllManaged statement.Span.Start
+                        else
+                            []
+
+                    locals, offset, code @ cleanup @ [ FunctionReturn None ], data
                 | Return(Some expr) ->
                     if returnType = Ty.Void then
                         abort "E113" "A void function cannot return a value" statement.Span.Start
 
-                    let actual, value = expression locals expr
+                    let managedReturn = automatic && isManaged returnType
+
+                    let actual, value =
+                        if managedReturn then
+                            managedExpression locals expr
+                        else
+                            expression locals expr
 
                     if not (compatible returnType actual) then
                         abort "E105" ("Expected " + format returnType + ", got " + format actual) expr.Span.Start
 
-                    locals, offset, code @ value @ [ FunctionReturn(Some(storageType returnType)) ], data
-                | ExpressionStatement({ Kind = Call _ } as expr) ->
-                    let actual, value = expression locals expr
+                    let value =
+                        if managedReturn then
+                            value @ managedPublishCode returnType expr.Span.Start
+                        else
+                            value
 
-                    locals,
-                    offset,
-                    code
-                    @ value
-                    @ (if actual = Ty.Void then
-                           []
-                       else
-                           [ Drop(storageType actual) ]),
-                    data
+                    let cleanup =
+                        if automatic then
+                            releaseAllManaged statement.Span.Start
+                        else
+                            []
+
+                    locals, offset, code @ value @ cleanup @ [ FunctionReturn(Some(storageType returnType)) ], data
+                | ExpressionStatement({ Kind = Call _ } as expr) ->
+                    let actual, value =
+                        if automatic then
+                            managedExpression locals expr
+                        else
+                            expression locals expr
+
+                    if automatic && isManaged actual then
+                        let temp = allocateLocal (storageType actual)
+
+                        locals,
+                        offset,
+                        code
+                        @ value
+                        @ [ LocalSet temp; LocalGet temp ]
+                        @ managedReleaseCode actual expr.Span.Start,
+                        data
+                    else
+                        locals,
+                        offset,
+                        code
+                        @ value
+                        @ (if actual = Ty.Void then
+                               []
+                           else
+                               [ Drop(storageType actual) ]),
+                        data
                 | If(condition, yes, no) ->
                     let t, conditionCode = expression locals condition
 
@@ -1004,6 +1175,9 @@ module WasmCompiler =
 
                     locals, finalOffset, code @ conditionCode @ [ IfBlock(yesCode, noCode) ], finalData
                 | For(initial, condition, increment, body) ->
+                    if automatic then
+                        pushManagedScope ()
+
                     let loopLocals, initialOffset, initialCode, initialData =
                         statementCompile (locals, offset, data) loops initial
 
@@ -1012,15 +1186,27 @@ module WasmCompiler =
                     if t <> Ty.Bool then
                         abort "E105" "for condition must be bool" condition.Span.Start
 
+                    let cleanupDepth = managedScopes.Count
+
                     let _, bodyOffset, bodyCode, bodyData =
-                        block loopLocals initialOffset initialData (Some(2, 0)) body
+                        block loopLocals initialOffset initialData (Some(2, 0, cleanupDepth)) body
 
                     let _, finalOffset, stepCode, finalData =
                         statementCompile (loopLocals, bodyOffset, bodyData) loops increment
 
+                    let forCleanup =
+                        if automatic then
+                            let scope = popManagedScope ()
+                            releaseLocalsCode scope statement.Span.Start
+                        else
+                            []
+
                     locals,
                     finalOffset,
-                    code @ initialCode @ [ ForBlock(conditionCode, bodyCode, stepCode) ],
+                    code
+                    @ initialCode
+                    @ [ ForBlock(conditionCode, bodyCode, stepCode) ]
+                    @ forCleanup,
                     finalData
                 | While(condition, body) ->
                     let t, conditionCode = expression locals condition
@@ -1028,20 +1214,40 @@ module WasmCompiler =
                     if t <> Ty.Bool then
                         abort "E105" "while condition must be bool" condition.Span.Start
 
-                    let _, nextOffset, bodyCode, nextData = block locals offset data (Some(1, 0)) body
+                    let cleanupDepth = managedScopes.Count
+
+                    let _, nextOffset, bodyCode, nextData =
+                        block locals offset data (Some(1, 0, cleanupDepth)) body
 
                     locals, nextOffset, code @ [ WhileBlock(conditionCode, bodyCode) ], nextData
                 | Break ->
                     match loops with
                     | None -> abort "E208" "break is only valid inside a loop" statement.Span.Start
-                    | Some(breakDepth, _) -> locals, offset, code @ [ LoopBreak breakDepth ], data
+                    | Some(breakDepth, _, cleanupDepth) ->
+                        let cleanup =
+                            if automatic then
+                                releaseScopesFrom cleanupDepth statement.Span.Start
+                            else
+                                []
+
+                        locals, offset, code @ cleanup @ [ LoopBreak breakDepth ], data
                 | Continue ->
                     match loops with
                     | None -> abort "E208" "continue is only valid inside a loop" statement.Span.Start
-                    | Some(_, continueDepth) -> locals, offset, code @ [ LoopContinue continueDepth ], data
+                    | Some(_, continueDepth, cleanupDepth) ->
+                        let cleanup =
+                            if automatic then
+                                releaseScopesFrom cleanupDepth statement.Span.Start
+                            else
+                                []
+
+                        locals, offset, code @ cleanup @ [ LoopContinue continueDepth ], data
                 | Variable(n, typeRef, initial) ->
                     if containsCyrillic n then
-                        abort "E213" ("Cyrillic characters are not allowed in variable names: " + n) statement.Span.Start
+                        abort
+                            "E213"
+                            ("Cyrillic characters are not allowed in variable names: " + n)
+                            statement.Span.Start
 
                     let t = primitive statement.Span.Start typeRef
 
@@ -1050,6 +1256,7 @@ module WasmCompiler =
 
                     let actual, value =
                         match initial with
+                        | Some e when automatic && isManaged t -> managedExpression locals e
                         | Some e -> expression locals e
                         | None when t = Ty.String -> t, [ i32 (stringLiteral "") ]
                         | None when t = Ty.Float -> t, [ Constant(WasmConstant.F32 0.0f) ]
@@ -1059,6 +1266,10 @@ module WasmCompiler =
                         abort "E105" ("Expected " + format t + ", got " + format actual) statement.Span.Start
 
                     let index = allocateLocal (storageType t)
+
+                    if automatic && isManaged t then
+                        addManagedLocal index t
+
                     Map.add n (index, t) locals, offset, code @ value @ [ LocalSet index ], data
                 | CompoundAssignment(target, operator, rhs) ->
                     match compoundNumericOp operator with
@@ -1128,38 +1339,74 @@ module WasmCompiler =
                     match findSignature hostSignatures reference (native + ".set." + name) with
                     | None -> abort "E111" ("Property is not writable: " + name) statement.Span.Start
                     | Some(index, parameters, _) ->
-                        let actual, value = expression locals rhs
+                        let expected =
+                            if parameters.Length > 1 then
+                                parameters.[1]
+                            else
+                                abort "E105" "Invalid property setter" statement.Span.Start
 
-                        if not (compatible parameters.[1] actual) then
-                            abort "E105" "Property assignment type mismatch" rhs.Span.Start
-
-                        locals, offset, code @ target @ value @ [ HostFunctionCall index ], data
+                        let _, value, cleanup = managedArgument locals rhs expected
+                        locals, offset, code @ target @ value @ [ HostFunctionCall index ] @ cleanup, data
                 | Assignment({ Kind = Name n }, rhs) ->
                     match Map.tryFind n locals with
                     | None -> abort "E100" ("Unknown variable '" + n + "'") statement.Span.Start
                     | Some(index, t) ->
-                        let actual, value = expression locals rhs
+                        let actual, value =
+                            if automatic && isManaged t then
+                                managedExpression locals rhs
+                            else
+                                expression locals rhs
 
                         if not (compatible t actual) then
                             abort "E105" ("Expected " + format t + ", got " + format actual) rhs.Span.Start
 
-                        locals, offset, code @ value @ [ LocalSet index ], data
-                | ExpressionStatement({ Kind = ColonCall _ } as expr) ->
-                    let actual, value = expression locals expr
+                        if automatic && isManaged t then
+                            let temp = allocateLocal (storageType t)
 
-                    locals,
-                    offset,
-                    code
-                    @ value
-                    @ (if actual = Ty.Void then
-                           []
-                       else
-                           [ Drop(storageType actual) ]),
-                    data
+                            locals,
+                            offset,
+                            code
+                            @ value
+                            @ [ LocalSet temp; LocalGet index ]
+                            @ managedReleaseCode t statement.Span.Start
+                            @ [ LocalGet temp; LocalSet index ],
+                            data
+                        else
+                            locals, offset, code @ value @ [ LocalSet index ], data
+                | ExpressionStatement({ Kind = ColonCall _ } as expr) ->
+                    let actual, value =
+                        if automatic then
+                            managedExpression locals expr
+                        else
+                            expression locals expr
+
+                    if automatic && isManaged actual then
+                        let temp = allocateLocal (storageType actual)
+
+                        locals,
+                        offset,
+                        code
+                        @ value
+                        @ [ LocalSet temp; LocalGet temp ]
+                        @ managedReleaseCode actual expr.Span.Start,
+                        data
+                    else
+                        locals,
+                        offset,
+                        code
+                        @ value
+                        @ (if actual = Ty.Void then
+                               []
+                           else
+                               [ Drop(storageType actual) ]),
+                        data
                 | _ -> abort "E204" "Unsupported statement in the current WASM backend" statement.Span.Start
 
             and block locals offset data loops statements =
                 checkDuplicates statements
+
+                if automatic then
+                    pushManagedScope ()
 
                 // Chunks are accumulated in reverse and concatenated once, so a
                 // function with N statements costs O(N), not O(N^2) list copies.
@@ -1173,7 +1420,20 @@ module WasmCompiler =
                             locals, offset, code :: chunks, data)
                         (locals, offset, [], data)
 
-                locals, offset, List.concat (List.rev chunks), data
+                let cleanup =
+                    if automatic then
+                        let scope = popManagedScope ()
+
+                        let position =
+                            match statements with
+                            | statement :: _ -> statement.Span.Start
+                            | [] -> { Line = 1; Column = 1 }
+
+                        releaseLocalsCode scope position
+                    else
+                        []
+
+                locals, offset, List.concat (List.rev chunks) @ cleanup, data
 
             try
                 let parameterNames = main.Parameters |> List.map (fun p -> p.Name)
@@ -1205,6 +1465,23 @@ module WasmCompiler =
                         abort "E112" "Variable duplicates a parameter" s.Span.Start
                     | _ -> ()
 
+                let prologue = ResizeArray<WasmInstruction>()
+
+                if automatic then
+                    pushManagedScope ()
+
+                    for parameter in main.Parameters do
+                        let local, typ = parameters.[parameter.Name]
+
+                        if isManaged typ then
+                            prologue.AddRange(
+                                [ LocalGet local ]
+                                @ managedRetainCode typ parameter.Span.Start
+                                @ [ LocalSet local ]
+                            )
+
+                            managedScopes.[0].Add(local, typ)
+
                 let rec returns statements =
                     statements
                     |> List.exists (fun s ->
@@ -1217,6 +1494,15 @@ module WasmCompiler =
                     abort "E114" "Not all function paths return a value" main.Span.Start
 
                 let _, offset, code, data = block parameters startOffset [] None main.Body
+
+                let functionCleanup =
+                    if automatic then
+                        let scope = popManagedScope ()
+                        releaseLocalsCode scope main.Span.Start
+                    else
+                        []
+
+                let code = List.ofSeq prologue @ code @ functionCleanup
 
                 let body =
                     if returnType = Ty.Void then
@@ -1258,11 +1544,18 @@ module WasmCompiler =
 
     /// Stage 4: lower every function body. Functions are lowered independently,
     /// so a type error in one body does not hide errors in the others.
-    let private lowerPackages (packages: Map<string, WasmPackage>) source (report: string -> unit) : Result<WasmModule, Diagnostic list> =
+    let private lowerPackages
+        (packages: Map<string, WasmPackage>)
+        source
+        (report: string -> unit)
+        : Result<WasmModule, Diagnostic list> =
         report "parse"
+
         Parser.parse source
         |> Result.bind (fun syntax ->
+            let mode = ownershipMode syntax
             report "resolve"
+
             findEntry syntax
             |> Result.bind (fun (functions, main) ->
                 resolveBindings packages syntax
@@ -1293,6 +1586,7 @@ module WasmCompiler =
                                                     signatureMap
                                                     bindings
                                                     None
+                                                    mode
                                                     true
                                                     index
                                                     offset
@@ -1323,6 +1617,7 @@ module WasmCompiler =
                                                     Map.empty
                                                     (Map.empty, Set.singleton reference)
                                                     (Some reference)
+                                                    mode
                                                     false
                                                     call.Index
                                                     offset

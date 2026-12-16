@@ -79,6 +79,7 @@ native object output {
     method write(message: string): void @host "host" "write";
 }
 native enum Mode { First; Second; }
+native type ManagedHandle @managed { }
 native type Counter {
     property Value: int @get "host" "counter_get" @set "host" "counter_set";
     method Add(amount: int): int @host "host" "counter_add";
@@ -99,6 +100,10 @@ native function create(): Counter @host "host" "counter_create";
   reference. Table/native values are i32 references/handles. See [ABI](embedding.md).
 - Opaque type declarations may have empty bodies. User-defined classes or generic
   package types are not implemented. `table<T>` is a built-in type constructor.
+- `@managed` marks a native type whose values are managed by the compiler in
+  `@ AutomaticOwnershipManagment` mode. The package must also declare
+  `retain`, `release`, `adopt`, and `publish` native functions; in manual mode
+  the type remains an ordinary opaque handle.
 - `system`, `math`, `json`, and module namespace `__yenscript` are reserved.
 
 At instantiation the embedder must provide the declared host imports, including

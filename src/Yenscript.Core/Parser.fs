@@ -389,11 +389,25 @@ module Parser =
             getPosition
             (fun start n finish -> ImportAll(n, span start finish))
 
+    let private ownershipDirective =
+        let mode =
+            (keyword "ManualOwnershipManagment" >>% ManualOwnership)
+            <|> (keyword "ManualOwnershipManagement" >>% ManualOwnership)
+            <|> (keyword "AutomaticOwnershipManagment" >>% AutomaticOwnership)
+            <|> (keyword "AutomaticOwnershipManagement" >>% AutomaticOwnership)
+
+        pipe3 getPosition (symbol "@" >>. mode .>> symbol ";") getPosition (fun start mode finish ->
+            OwnershipDirective(mode, span start finish))
+
     let private compilationUnit =
-        whitespace
-        >>. many (usingPackage <|> importAll <|> functionDeclaration <|> (statement |>> Statement))
+        whitespace >>. opt ownershipDirective
+        .>>. many (usingPackage <|> importAll <|> functionDeclaration <|> (statement |>> Statement))
         .>> eof
-        |>> fun members -> { Members = members }
+        |>> fun (directive, members) ->
+            { Members =
+                (match directive with
+                 | Some d -> d :: members
+                 | None -> members) }
 
     let parse source : Result<CompilationUnit, Diagnostic list> =
         runDiagnostic "E020" compilationUnit source

@@ -19,7 +19,8 @@ type NativeProperty =
 type NativeTypeInfo =
     { Methods: HostSignature list
       Properties: NativeProperty list
-      Statics: HostSignature list }
+      Statics: HostSignature list
+      Managed: bool }
 
 type WasmPackage =
     {
@@ -105,25 +106,30 @@ module WasmPackages =
                        (between (symbol "{") (symbol "}") (many (keyword "method" >>. signature)))
                        (fun n m -> Object(n, m))
                    keyword "type"
-                   >>. pipe2 identifier (between (symbol "{") (symbol "}") (many nativeMember)) (fun n members ->
-                       Native(
-                           n,
-                           { Methods =
-                               members
-                               |> List.choose (function
-                                   | Choice1Of3 m -> Some m
-                                   | _ -> None)
-                             Properties =
-                               members
-                               |> List.choose (function
-                                   | Choice2Of3 p -> Some p
-                                   | _ -> None)
-                             Statics =
-                               members
-                               |> List.choose (function
-                                   | Choice3Of3 s -> Some s
-                                   | _ -> None) }
-                       ))
+                   >>. pipe3
+                       identifier
+                       (opt (symbol "@" >>. keyword "managed" >>% true))
+                       (between (symbol "{") (symbol "}") (many nativeMember))
+                       (fun n managed members ->
+                           Native(
+                               n,
+                               { Methods =
+                                   members
+                                   |> List.choose (function
+                                       | Choice1Of3 m -> Some m
+                                       | _ -> None)
+                                 Properties =
+                                   members
+                                   |> List.choose (function
+                                       | Choice2Of3 p -> Some p
+                                       | _ -> None)
+                                 Statics =
+                                   members
+                                   |> List.choose (function
+                                       | Choice3Of3 s -> Some s
+                                       | _ -> None)
+                                 Managed = defaultArg managed false }
+                           ))
                    keyword "enum"
                    >>. pipe2
                        identifier

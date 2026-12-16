@@ -41,6 +41,49 @@ registered with `using package` before a `from ... import *;` for it.
 - `export fn` additionally exposes a function to the host under its own name.
 - A file with package imports is self-contained; imports do not leak into other files.
 
+## Ownership directives
+
+An optional directive at the very beginning of a source file selects the ownership
+mode for that compilation unit. It must appear before package imports and any
+declarations. Both spellings with `Managment` and `Management` are accepted.
+
+```yenscript
+@ AutomaticOwnershipManagment;
+```
+
+- `@ ManualOwnershipManagment;` is the default: ownership uses the current explicit
+  model. AOM handles are ordinary native values and the program/host controls
+  their lifetime.
+- `@ AutomaticOwnershipManagment;` makes the compiler manage native values whose
+  package type is declared with `@managed`. The compiler inserts ownership
+  operations automatically, uses deterministic reference counting, and never
+  uses a garbage collector.
+
+In automatic mode, a `@managed` native type must be supplied by a package that
+also declares these host operations:
+
+```text
+native function retain(value: Handle): Handle @host "aom" "retain";
+native function release(value: Handle): void @host "aom" "release";
+native function adopt(value: Handle): Handle @host "aom" "adopt";
+native function publish(value: Handle): Handle @host "aom" "publish";
+```
+
+The compiler-generated behavior is:
+
+- managed function parameters are borrowed, then retained for the function body;
+- local managed variables own one reference and are released when their scope
+  exits, including `break`, `continue`, and `return` paths;
+- copies/reads retain, reassignment releases the previous value;
+- managed results of calls are adopted into the caller's ownership;
+- returned managed values are published for the caller or host to receive;
+- `null`/handle `0` is a no-op for ownership operations.
+
+Managed values cannot currently be stored in `table<T>` in automatic mode.
+Strong cycles remain rejected by AOM; use weak fields for cyclic graphs.
+Ordinary Yenscript strings and tables are unchanged and remain in linear memory.
+The complete host ABI and ownership rules are in the Yenrun AOM documentation.
+
 ## Lexical rules
 
 - Names are case-sensitive, except built-in package API names (see
@@ -98,6 +141,10 @@ interchangeable, even when both are represented as i32.
 There are no implicit conversions between `int`, `float`, `bool`, and `string`. `null`
 is accepted only for tables and opaque native types, not for `int`, `float`, `bool`,
 `string`, or enums. An empty table literal gets its element type from its expected type.
+
+A native package type may be marked `@managed` by its package. In automatic
+ownership mode the compiler manages values of that type; in manual mode it is
+an ordinary opaque handle.
 
 `void` is valid only as a function result (explicitly or by omitting the result type) and
 is rejected for variables, parameters, table elements, and host parameters (`E104`).
@@ -463,6 +510,8 @@ Not implemented in the language or current built-in packages:
 - filesystem, network, process, clock, or random APIs;
 - WASI, direct pointer operations, threads, async functions;
 - garbage collection (allocations live until the host releases the instance);
+- automatic ownership of ordinary strings/tables (only `@managed` native types
+  are managed automatically);
 - automatic table resizing and JSON deletion/pretty-printing.
 
 The roadmap records planned language and package work. The embedding host controls

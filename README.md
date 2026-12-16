@@ -113,6 +113,20 @@ A package declares a host API through native declarations (the host links their 
 imports) and may also contain Yenscript functions, which are compiled into the module
 that imports the package.
 
+## Ownership modes
+
+An optional directive at the very beginning of a file selects ownership:
+
+```yenscript
+@ AutomaticOwnershipManagment;
+```
+
+`@ ManualOwnershipManagment;` is the default explicit model. In automatic mode,
+the compiler inserts deterministic `retain`/`release`/`adopt`/`publish` operations
+for native package types marked `@managed`; it does not use GC. Ordinary strings
+and tables remain in linear memory. See [Language reference](docs/language.md)
+and [Packages](docs/packages.md).
+
 ## Execution and embedding
 
 Modules export `memory`, `alloc(i32)->i32`, `free(i32,i32)`, and `_start()`.

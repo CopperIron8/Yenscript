@@ -56,7 +56,12 @@ type FunctionDeclaration =
         Span: SourceSpan
     }
 
+type OwnershipMode =
+    | ManualOwnership
+    | AutomaticOwnership
+
 type TopLevel =
+    | OwnershipDirective of mode: OwnershipMode * span: SourceSpan
     | UsingPackage of packageName: string * alias: string option * span: SourceSpan
     | ImportAll of packageName: string * span: SourceSpan
     | Function of FunctionDeclaration
