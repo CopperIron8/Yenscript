@@ -14,6 +14,12 @@ compiler; see [roadmap.md](roadmap.md).
 
 ### Added
 
+- String interpolation: `$"text {expression}"` with `{{`/`}}` escapes. Holes accept
+  `string`, `int`, `bool`, and `float` expressions (scalars are stringified via the
+  built-in `convert` functions); other types are rejected with E105. Lowers to
+  `strings:concat` chains, works without imports, and participates in automatic
+  ownership. Covered by the `interpolation` runtime fixture.
+
 - `math:random()`, `math:randomInt(min, max)`, `math:fixedRandomInt(min, max)`,
   `math:seedRandom(seed)`, and `math:randomBits()` backed by a splitmix64 generator in
   the portable WASM runtime. Every module imports `env.random_bits() -> i32`;

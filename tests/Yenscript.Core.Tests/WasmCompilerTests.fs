@@ -472,3 +472,41 @@ module WasmCompilerTests =
         match WasmCompiler.compile ("using package math; from math import *; " + source) with
         | Error [ d ] -> Assert.Equal(code, d.Code)
         | other -> failwithf "%A" other
+
+    [<Theory>]
+    [<InlineData("fn main() { var text: string = \"x\"; var s: string = $\"Это {text}\"; }")>]
+    [<InlineData("fn main() { var n: int = 20; var s: string = $\"Мне {n} лет\"; }")>]
+    [<InlineData("fn main() { var s: string = $\"{true} {1.5} {1 + 2}\"; }")>]
+    [<InlineData("fn main() { var s: string = $\"\"; }")>]
+    [<InlineData("fn main() { var s: string = $\"no holes\"; }")>]
+    [<InlineData("fn main() { var s: string = $\"{{escaped}}\"; }")>]
+    [<InlineData("fn main() { var n: int = 1; var s: string = $\"nested {$\"inner {n}\"} outer\"; }")>]
+    [<InlineData("fn main() { var s: string = $\"no imports {5}\"; }")>]
+    let ``string interpolation compiles`` source =
+        match WasmCompiler.compile source with
+        | Ok _ -> ()
+        | Error errors -> failwithf "%A" errors
+
+    [<Fact>]
+    let ``string interpolation lowers to concat and convert calls`` () =
+        let source =
+            "fn main() { var n: int = 1; var b: bool = true; var f: float = 1.5; var t: string = \"x\"; var s: string = $\"{t}{n}{b}{f}\"; }"
+
+        match WasmCompiler.compile source with
+        | Ok wat ->
+            Assert.Contains("call $builtin_concat", wat)
+            Assert.Contains("call $builtin_int_to_string", wat)
+            Assert.Contains("call $builtin_bool_to_string", wat)
+            Assert.Contains("call $builtin_float_to_string", wat)
+        | Error errors -> failwithf "%A" errors
+
+    [<Theory>]
+    [<InlineData("fn main() { var s: string = $\"{null}\"; }", "E105")>]
+    [<InlineData("fn main() { var t: table<int> = {1}; var s: string = $\"{t}\"; }", "E105")>]
+    [<InlineData("fn main() { var s: string = $\"unterminated", "E020")>]
+    [<InlineData("fn main() { var s: string = $\"bad } brace\"; }", "E020")>]
+    [<InlineData("fn main() { var s: string = $\"empty {} hole\"; }", "E020")>]
+    let ``string interpolation errors are diagnosed`` source code =
+        match WasmCompiler.compile source with
+        | Error [ d ] -> Assert.Equal(code, d.Code)
+        | other -> failwithf "%A" other

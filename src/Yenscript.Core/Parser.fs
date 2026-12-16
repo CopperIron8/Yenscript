@@ -108,9 +108,25 @@ module Parser =
             .>> notFollowedBy (satisfy (fun c -> System.Char.IsLetterOrDigit c || c = '_'))
         )
 
+    let private interpolationPart: Parser<InterpolationPart, ParserState> =
+        choice
+            [ attempt (pstring "{{" >>% LiteralPart "{")
+              attempt (pstring "}}" >>% LiteralPart "}")
+              (nested (between (pchar '{') (pchar '}') expression) |>> HolePart)
+              (many1Satisfy (fun c -> c <> '"' && c <> '\\' && c <> '{' && c <> '}' && c <> '\n' && c <> '\r')
+               |>> LiteralPart)
+              (escapedChar |>> (string >> LiteralPart)) ]
+
+    let private interpolatedString: Parser<ExprKind, ParserState> =
+        lexeme (
+            pchar '$' >>. pchar '"' >>. many interpolationPart .>> pchar '"'
+            |>> Interpolated
+        )
+
     let private atom =
         choice
             [ nested (between (symbol "(") (symbol ")") expression)
+              locatedExpr interpolatedString
               locatedExpr (stringLiteral |>> ExprKind.Text)
               locatedExpr (keyword "true" >>% Boolean true)
               locatedExpr (keyword "false" >>% Boolean false)

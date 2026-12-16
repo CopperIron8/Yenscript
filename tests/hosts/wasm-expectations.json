@@ -329,6 +329,40 @@
         "6"
       ]
     ],
+    "interpolation": [
+      [
+        "print",
+        "Это Строка"
+      ],
+      [
+        "print",
+        "Мне 20 лет"
+      ],
+      [
+        "print",
+        "bool=true float=1.5"
+      ],
+      [
+        "print",
+        "{escaped} 3"
+      ],
+      [
+        "print",
+        ""
+      ],
+      [
+        "print",
+        "no holes"
+      ],
+      [
+        "print",
+        "СтрокаСтрока"
+      ],
+      [
+        "print",
+        "nested inner 20 outer"
+      ]
+    ],
     "package-code": [
       [
         "print",

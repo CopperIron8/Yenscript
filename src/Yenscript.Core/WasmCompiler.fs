@@ -818,6 +818,92 @@ module WasmCompiler =
                 match expr.Kind with
                 | Null -> Ty.Null, [ i32 0 ]
                 | Text text -> Ty.String, [ i32 (stringLiteral text) ]
+                | Interpolated parts ->
+                    let systemReference =
+                        packageReferenceFor "system"
+                        |> Option.defaultWith (fun () ->
+                            abort "E204" "The system package is not loaded" expr.Span.Start)
+
+                    let builtinCall name =
+                        findSignature hostSignatures systemReference name
+                        |> Option.map (fun (call, _, _) -> call)
+                        |> Option.defaultWith (fun () ->
+                            abort "E204" ("Missing built-in function: " + name) expr.Span.Start)
+
+                    let concatCall = builtinCall "strings.concat"
+
+                    let partValue part =
+                        match part with
+                        | LiteralPart text -> [ i32 (stringLiteral text) ], false
+                        | HolePart hole ->
+                            let ty, code = expression locals hole
+
+                            let converted =
+                                match ty with
+                                | Ty.String -> code
+                                | Ty.Int -> code @ [ HostFunctionCall(builtinCall "convert.intToString") ]
+                                | Ty.Bool -> code @ [ HostFunctionCall(builtinCall "convert.boolToString") ]
+                                | Ty.Float -> code @ [ HostFunctionCall(builtinCall "convert.floatToString") ]
+                                | _ ->
+                                    abort
+                                        "E105"
+                                        ("Cannot interpolate " + format ty + "; expected string, int, bool, or float")
+                                        hole.Span.Start
+
+                            let borrowed =
+                                match hole.Kind with
+                                | Name n when ty = Ty.String && Map.containsKey n locals -> true
+                                | _ -> false
+
+                            converted, not borrowed
+
+                    let values = parts |> List.map partValue
+
+                    let releaseTemp temp =
+                        [ LocalGet temp ] @ managedReleaseCode Ty.String expr.Span.Start
+
+                    let rec join acc accOwned remaining =
+                        match remaining with
+                        | [] -> acc, accOwned
+                        | (nextCode, nextOwned) :: rest ->
+                            let leftTemp =
+                                if automatic && accOwned then
+                                    Some(allocateLocal ValType.I32)
+                                else
+                                    None
+
+                            let rightTemp =
+                                if automatic && nextOwned then
+                                    Some(allocateLocal ValType.I32)
+                                else
+                                    None
+
+                            let stage code temp =
+                                match temp with
+                                | Some t -> code @ [ LocalSet t; LocalGet t ]
+                                | None -> code
+
+                            let cleanup =
+                                (match rightTemp with
+                                 | Some t -> releaseTemp t
+                                 | None -> [])
+                                @ (match leftTemp with
+                                   | Some t -> releaseTemp t
+                                   | None -> [])
+
+                            join
+                                (stage acc leftTemp
+                                 @ stage nextCode rightTemp
+                                 @ [ HostFunctionCall concatCall ]
+                                 @ cleanup)
+                                true
+                                rest
+
+                    match values with
+                    | [] -> Ty.String, [ i32 (stringLiteral "") ]
+                    | (firstCode, firstOwned) :: rest ->
+                        let code, _ = join firstCode firstOwned rest
+                        Ty.String, code
                 | Table elements ->
                     let values = elements |> List.map (expression locals)
 

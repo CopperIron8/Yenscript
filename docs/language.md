@@ -387,6 +387,27 @@ fn main() {
   `convert:stringToInt`, `convert:stringToFloat`, and `convert:stringToBool` parse
   strings strictly and trap on invalid input.
 
+### Interpolation
+
+A `$` before a string literal interpolates expressions in `{...}` holes:
+
+```yenscript
+var text: string = "Строка";
+console:print($"Это {text}");            // Это Строка
+var age: int = 20;
+console:print($"Мне {age} лет");         // Мне 20 лет
+console:print($"{1 + 2} {true} {1.5}");  // 3 true 1.5
+```
+
+- Holes accept any expression of type `string`, `int`, `bool`, or `float`; scalars are
+  stringified with the matching `convert` function. Other types are a compile error
+  (E105). No imports are required — interpolation lowers to the built-in runtime.
+- `{{` and `}}` produce literal `{` and `}`; a lone `}` in literal text is a parse error.
+- The same escapes as ordinary strings apply (`\"`, `\\`, `\n`, `\r`, `\t`); raw line
+  breaks are rejected in literal parts. Holes may contain nested interpolated strings.
+- `$""` is the empty string; interpolation allocates a new string like `strings:concat`
+  and participates in automatic ownership when enabled.
+
 ## Packages and imports
 
 ```yenscript

@@ -116,18 +116,21 @@ module Lexer =
             )
         )
 
-    let stringLiteral: Parser<string, ParserState> =
-        let escaped =
-            pchar '\\' >>. anyOf "\"\\nrt"
-            |>> function
-                | 'n' -> '\n'
-                | 'r' -> '\r'
-                | 't' -> '\t'
-                | c -> c
+    let escapedChar: Parser<char, ParserState> =
+        pchar '\\' >>. anyOf "\"\\nrt"
+        |>> function
+            | 'n' -> '\n'
+            | 'r' -> '\r'
+            | 't' -> '\t'
+            | c -> c
 
+    let stringLiteral: Parser<string, ParserState> =
         lexeme (
             between
                 (pchar '"')
                 (pchar '"')
-                (manyChars (escaped <|> satisfy (fun c -> c <> '"' && c <> '\\' && c <> '\n' && c <> '\r')))
+                (manyChars (
+                    escapedChar
+                    <|> satisfy (fun c -> c <> '"' && c <> '\\' && c <> '\n' && c <> '\r')
+                ))
         )

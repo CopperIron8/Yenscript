@@ -1,0 +1,15 @@
+using package system;
+from system import *;
+
+fn main() {
+    var text: string = "Строка";
+    console:print($"Это {text}");
+    var age: int = 20;
+    console:print($"Мне {age} лет");
+    console:print($"bool={true} float={1.5}");
+    console:print($"{{escaped}} {1 + 2}");
+    console:print($"");
+    console:print($"no holes");
+    console:print($"{text}{text}");
+    console:print($"nested {$"inner {age}"} outer");
+}

@@ -22,6 +22,12 @@ and ExprKind =
     | Table of elements: Expr list
     | Binary of operator: string * left: Expr * right: Expr
     | Unary of operator: string * operand: Expr
+    /// `$"text {expression}"`; scalar holes are stringified via `convert`.
+    | Interpolated of parts: InterpolationPart list
+
+and InterpolationPart =
+    | LiteralPart of string
+    | HolePart of Expr
 
 type Statement =
     { Kind: StatementKind
