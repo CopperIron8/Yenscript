@@ -522,7 +522,8 @@ Not implemented in the language or current built-in packages:
   exceptions;
 - named imports, string interpolation, and `?:`;
 - string indexing/slicing/iteration;
-- filesystem, network, process, clock, or random APIs;
+- filesystem, network, process, or clock APIs (randomness is a deterministic seeded
+  PRNG in `math`, not host entropy);
 - WASI, direct pointer operations, threads, async functions;
 - garbage collection (automatic mode uses deterministic reference counting;
   manual mode leaves allocations to the host/instance lifetime);

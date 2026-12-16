@@ -173,9 +173,23 @@ language cannot express directly, such as `abs(-2147483648)`).
 Float operations follow IEEE-754 f32. Float division by zero produces infinity or NaN
 instead of trapping; see [Language](language.md) for NaN comparison rules.
 
+### Random functions
+
+| Function | Signature | Behavior |
+| --- | --- | --- |
+| `random()` | `(): float` | Uniform f32 in `[0, 1)` with 2⁻²⁴ granularity |
+| `randomInt(min, max)` | `(min: int, max: int): int` | Uniform integer in `[min, max]`, both ends inclusive; traps if `min > max`; the full int range is supported |
+| `seedRandom(seed)` | `(seed: int): void` | Resets the generator; the same seed reproduces the same sequence |
+
+The generator is splitmix64 in the portable WASM runtime with module-local state. It is
+deterministic: without `seedRandom`, every execution starts from the same fixed state
+(`0`). It is not cryptographic and draws no entropy from the host. `random` and
+`randomInt` advance the shared state; `seedRandom` resets it.
+
 Transcendental functions (`sin`, `cos`, `tan`, `log`, `exp`, and float `pow`) are not
 provided. WASM has no core opcode for them; adding them would require an explicit host or
-software implementation. `math` functions have no side effects and no host imports.
+software implementation. The arithmetic functions have no side effects; the random
+functions share the module-local generator state. No math function requires host imports.
 
 ```yenscript
 using package math;
@@ -338,7 +352,8 @@ fn main() {
 
 ## Built-in package limits
 
-The built-in packages intentionally provide no filesystem, network, process, clock,
-thread, or random capability. Programs that need such APIs must declare native functions
+The built-in packages intentionally provide no filesystem, network, process, clock, or
+thread capability. Programs that need such APIs must declare native functions
 in an external `.ysp` and have the host link them. There is no garbage collector, no
-string indexing/iteration, and no transcendental math function.
+string indexing/iteration, and no transcendental math function. Randomness is a
+deterministic, explicitly seeded PRNG (`math:random`), not host entropy.

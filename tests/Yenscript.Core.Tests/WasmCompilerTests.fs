@@ -395,3 +395,45 @@ module WasmCompilerTests =
         match WasmCompiler.compile ("using package system; from system import *; " + source) with
         | Error [ d ] -> Assert.Equal(code, d.Code)
         | other -> failwithf "%A" other
+
+    [<Theory>]
+    [<InlineData("fn main() { var x: float = random(); }")>]
+    [<InlineData("fn main() { var n: int = randomInt(1, 6); }")>]
+    [<InlineData("fn main() { seedRandom(42); }")>]
+    let ``math random functions compile`` source =
+        match WasmCompiler.compile ("using package math; from math import *; " + source) with
+        | Ok _ -> ()
+        | Error errors -> failwithf "%A" errors
+
+    [<Fact>]
+    let ``math random calls the portable runtime`` () =
+        let source =
+            "using package math; from math import *; fn main() { seedRandom(1); var x: float = random(); var n: int = randomInt(0, 10); }"
+
+        match WasmCompiler.compile source with
+        | Ok wat ->
+            Assert.Contains("call $builtin_seed_random", wat)
+            Assert.Contains("call $builtin_random", wat)
+            Assert.Contains("call $builtin_random_int", wat)
+            Assert.Contains("(global $rng_state (mut i64)", wat)
+        | Error errors -> failwithf "%A" errors
+
+    [<Fact>]
+    let ``math random names are case-insensitive`` () =
+        let source =
+            "using package math; from math import *; fn main() { math:SEEDRANDOM(1); var x: float = Random(); var n: int = math:RandomInt(0, 10); }"
+
+        match WasmCompiler.compile source with
+        | Ok _ -> ()
+        | Error errors -> failwithf "%A" errors
+
+    [<Theory>]
+    [<InlineData("fn main() { var x: int = random(); }", "E105")>]
+    [<InlineData("fn main() { var n: int = randomInt(1.0, 6); }", "E105")>]
+    [<InlineData("fn main() { seedRandom(\"x\"); }", "E105")>]
+    [<InlineData("fn main() { var n: int = randomInt(1); }", "E110")>]
+    [<InlineData("fn main() { var x: float = random(1); }", "E110")>]
+    let ``math random types and arity are checked`` source code =
+        match WasmCompiler.compile ("using package math; from math import *; " + source) with
+        | Error [ d ] -> Assert.Equal(code, d.Code)
+        | other -> failwithf "%A" other

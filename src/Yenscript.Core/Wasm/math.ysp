@@ -19,6 +19,9 @@ native function fclamp(value: float, low: float, high: float): float @host "__ye
 native function copysign(magnitude: float, sign: float): float @host "__yenscript" "copysign";
 native function pi(): float @host "__yenscript" "pi";
 native function e(): float @host "__yenscript" "e";
+native function random(): float @host "__yenscript" "random";
+native function randomInt(min: int, max: int): int @host "__yenscript" "random_int";
+native function seedRandom(seed: int): void @host "__yenscript" "seed_random";
 
 // Implemented in Yenscript and compiled with the importing module.
 // Negative input traps; signed overflow traps as integer overflow.

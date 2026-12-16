@@ -4,7 +4,8 @@
     "null",
     "trap",
     "float-trap",
-    "convert-trap"
+    "convert-trap",
+    "random-trap"
   ],
   "outputs": {
     "control": [
@@ -287,6 +288,32 @@
       [
         "print",
         "roundtrip-big"
+      ]
+    ],
+    "random": [
+      [
+        "print",
+        "random-ok"
+      ],
+      [
+        "print",
+        "deterministic"
+      ],
+      [
+        "print",
+        "seed-ok"
+      ],
+      [
+        "print",
+        "range-ok"
+      ],
+      [
+        "print",
+        "wide-ok"
+      ],
+      [
+        "print",
+        "zero-ok"
       ]
     ],
     "package-code": [
