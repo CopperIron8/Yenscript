@@ -4,7 +4,7 @@ using package json;
 from json import *;
 
 fn main() {
-    var doc: Json = json:parse("{\"name\":\"Yen\",\"values\":[1,2.5,true,null],\"nested\":{\"ok\":false}}");
+    const doc: Json = json:parse("{\"name\":\"Yen\",\"values\":[1,2.5,true,null],\"nested\":{\"ok\":false}}");
 
     if (doc == null) {
         console:print("parse-failed");
@@ -13,7 +13,7 @@ fn main() {
 
     console:print(doc:Get("name"):AsString());
 
-    var values: Json = doc:Get("values");
+    const values: Json = doc:Get("values");
     console:print(convert:intToString(values.Length));
     console:print(convert:intToString(values:At(0):AsInt()));
 
@@ -26,9 +26,9 @@ fn main() {
     console:print(doc:Get("nested"):Key(0));
     console:print(json:stringify(doc));
 
-    var out: Json = json:newObject();
+    const out: Json = json:newObject();
     json:set(out, "text", json:newString("a\"b"));
-    var items: Json = json:newArray();
+    const items: Json = json:newArray();
     json:push(items, json:newInt(7));
     json:push(items, json:newNumber("1.25"));
     json:push(items, json:newBool(true));
@@ -36,9 +36,9 @@ fn main() {
     json:set(out, "list", items);
     console:print(json:stringify(out));
 
-    var bad: Json = json:parse("{bad");
+    const bad: Json = json:parse("{bad");
     if (bad == null) { console:print("invalid"); }
 
-    var unicode: Json = json:parse("\"\\u00e9\\ud83d\\ude00\"");
+    const unicode: Json = json:parse("\"\\u00e9\\ud83d\\ude00\"");
     console:print(unicode:AsString());
 }

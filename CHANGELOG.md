@@ -14,6 +14,12 @@ compiler; see [roadmap.md](roadmap.md).
 
 ### Added
 
+- `const name: Type = value;` immutable bindings (required initializer; assignment,
+  compound assignment, and `++`/`--` on a const are rejected with E218). A `var` that
+  is never reassigned in its function is now a compile error (E217) — declare it
+  `const`. All fixtures, tests, examples, and built-in packages migrated accordingly.
+  Const binds the name, not deep contents: table elements remain mutable.
+
 - Zig-style `switch` as a statement and an expression: `switch (x) { 1 => arm, 2, 3 =>
   arm, else => arm }` with int/bool/string/enum discriminants, constant multi-value
   cases, no fallthrough, and exhaustiveness without `else` for enums and bool. New

@@ -47,7 +47,7 @@ fn main() {
     console:print(convert:intToString(k));
 
     var grade: int = 0;
-    var score: int = 75;
+    const score: int = 75;
 
     if (score >= 90) { grade = 3; }
     else if (score >= 70) { grade = 2; }

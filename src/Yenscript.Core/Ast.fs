@@ -44,6 +44,8 @@ type Statement =
 
 and StatementKind =
     | Variable of name: string * variableType: TypeRef * initialValue: Expr option
+    /// `const name: type = value;` — immutable binding; the initializer is required.
+    | Constant of name: string * variableType: TypeRef * initialValue: Expr
     | Assignment of target: Expr * value: Expr
     /// `target op= value`; arithmetic is int-only.
     | CompoundAssignment of target: Expr * operator: string * value: Expr

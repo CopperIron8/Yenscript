@@ -168,17 +168,24 @@ is rejected for variables, parameters, table elements, and host parameters (`E10
 ```yenscript
 fn main() {
     var count: int = 0;
-    var label: string;
+    const label: string = "ready";
     count = 3;
     count += 2;
     count++;
     ++count;
-    var total: int = count + 1;
+    const total: int = count + 1;
 }
 ```
 
 - Declarations use `var name: Type;` or `var name: Type = expression;`. The initializer
   must be compatible with the declared type.
+- `const name: Type = expression;` declares an immutable binding with a required
+  initializer. Assigning, compound-assigning, or `++`/`--` on a const is rejected
+  (`E218`). Const binds the name, not the value's contents: table elements and object
+  properties reachable through a const can still be mutated.
+- A `var` that is never reassigned anywhere in its function is rejected (`E217`):
+  declare it `const` instead. Loop counters and accumulators that are assigned stay
+  `var`.
 - An omitted initializer uses the default in the table above.
 - Blocks introduce lexical scopes. An inner block may shadow an outer variable;
   duplicate declarations in the same block, duplicate parameters, and a body-level
@@ -577,6 +584,8 @@ function body, and code generation does not start while any diagnostic is presen
 | `E214` | Switch requires an else arm (not exhaustive) |
 | `E215` | Duplicate switch case |
 | `E216` | Switch case is not a constant |
+| `E217` | A var is never reassigned; declare it const |
+| `E218` | Assignment to a const binding |
 
 Source positions are one-based. Metadata maps runtime instructions to statement starts,
 not individual expressions; native/runtime helper traps may have no direct mapping, in

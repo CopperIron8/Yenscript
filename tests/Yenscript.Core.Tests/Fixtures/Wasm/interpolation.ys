@@ -2,9 +2,9 @@ using package system;
 from system import *;
 
 fn main() {
-    var text: string = "Строка";
+    const text: string = "Строка";
     console:print($"Это {text}");
-    var age: int = 20;
+    const age: int = 20;
     console:print($"Мне {age} лет");
     console:print($"bool={true} float={1.5}");
     console:print($"{{escaped}} {1 + 2}");

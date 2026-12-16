@@ -10,7 +10,7 @@ fn classify(n: int): string {
 }
 
 fn main() {
-    var x: int = 2;
+    const x: int = 2;
     switch (x) {
         1 => { console:print("one"); }
         2, 3 => { console:print("few"); }
@@ -19,22 +19,22 @@ fn main() {
     console:print(classify(1));
     console:print(classify(3));
     console:print(classify(9));
-    var s: string = switch (x) {
+    const s: string = switch (x) {
         2 => "two",
         else => "other"
     };
     console:print(s);
-    var label: string = "b";
+    const label: string = "b";
     switch (label) {
         "a" => { console:print("alpha"); }
         "b" => { console:print("beta"); }
         else => { console:print("unknown"); }
     }
-    var neg: int = -5;
+    const neg: int = -5;
     console:print(convert:intToString(switch (neg) { -5 => 50, else => 0 }));
-    var flag: bool = true;
+    const flag: bool = true;
     console:print(switch (flag) { true => "yes", false => "no" });
-    var nested: int = switch (x) {
+    const nested: int = switch (x) {
         2 => switch (neg) { -5 => 100, else => 1 },
         else => 0
     };

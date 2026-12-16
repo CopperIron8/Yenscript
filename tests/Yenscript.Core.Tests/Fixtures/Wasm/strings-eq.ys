@@ -2,8 +2,8 @@ using package system;
 from system import *;
 
 fn main() {
-    var a: string = "alpha";
-    var b: string = strings:concat("al", "pha");
+    const a: string = "alpha";
+    const b: string = strings:concat("al", "pha");
 
     if (a == b) { console:print("equal"); }
     if (a != "beta") { console:print("different"); }

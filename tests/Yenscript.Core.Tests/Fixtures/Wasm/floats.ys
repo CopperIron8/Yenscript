@@ -2,29 +2,29 @@ using package system;
 from system import *;
 
 fn main() {
-    var x: float = 1.5;
-    var y: float = 2.0;
+    const x: float = 1.5;
+    const y: float = 2.0;
 
     if (x + y == 3.5) { console:print("add"); }
     if (y * 3.0 - x == 4.5) { console:print("mul"); }
     if (1.0 / 2.0 == 0.5) { console:print("div"); }
 
-    var zero: float = 0.0;
-    var nan: float = zero / zero;
+    const zero: float = 0.0;
+    const nan: float = zero / zero;
     if (nan != nan) { console:print("nan-ne"); }
     if (nan == nan) { console:print("bad"); } else { console:print("nan-eq-false"); }
     if (1.0 / zero > 1000000.0) { console:print("inf"); }
 
-    var values: table<float> = {1.0, 2.5};
+    const values: table<float> = {1.0, 2.5};
     values:Set(1, 3.5);
     if (values:Get(1) == 3.5) { console:print("table"); }
 
-    var truncated: int = convert:floatToInt(3.9);
+    const truncated: int = convert:floatToInt(3.9);
     if (truncated == 3) { console:print("trunc"); }
-    var converted: float = convert:intToFloat(-2);
+    const converted: float = convert:intToFloat(-2);
     if (converted == -2.0) { console:print("conv"); }
 
-    var negative: float = -x;
+    const negative: float = -x;
     if (negative == -1.5) { console:print("neg"); }
     if (x < y && y >= 2.0 && x <= 1.5 && y > x) { console:print("cmp"); }
 }

@@ -5,8 +5,8 @@ from math import *;
 
 fn main() {
     seedRandom(42);
-    var a: float = random();
-    var b: float = random();
+    const a: float = random();
+    const b: float = random();
     if (a >= 0.0 && a < 1.0 && b >= 0.0 && b < 1.0 && a != b) {
         console:print("random-ok");
     }
@@ -21,13 +21,13 @@ fn main() {
     seedRandom(7);
     var ok: bool = true;
     for (var i: int = 0; i < 1000; i = i + 1) {
-        var n: int = randomInt(3, 9);
+        const n: int = randomInt(3, 9);
         if (n < 3 || n > 9) { ok = false; }
     }
     if (ok && randomInt(5, 5) == 5) {
         console:print("range-ok");
     }
-    var wide: int = randomInt(-2147483648, 2147483647);
+    const wide: int = randomInt(-2147483648, 2147483647);
     if (wide >= -2147483648 && wide <= 2147483647) {
         console:print("wide-ok");
     }

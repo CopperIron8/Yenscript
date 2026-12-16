@@ -1,5 +1,5 @@
 using package math;
 from math import *;
 fn main() {
-    var n: int = randomInt(9, 3);
+    const n: int = randomInt(9, 3);
 }

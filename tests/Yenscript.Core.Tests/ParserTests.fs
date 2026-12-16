@@ -9,9 +9,9 @@ module ParserTests =
     [<InlineData("using package system; from system import *; fn main() {}")>]
     [<InlineData("using package \"../packages/host.ysp\" as h; fn main() { h:run(); }")>]
     [<InlineData("using package (\"C:/packages/host.ysp\") as h; fn main() {}")>]
-    [<InlineData("fn twice(x: int): int { return x * 2; } fn main() { var x: int = twice(3); }")>]
+    [<InlineData("fn twice(x: int): int { return x * 2; } fn main() { const x: int = twice(3); }")>]
     [<InlineData("fn main() { if (true) { var x: int; } else {} while (false) {} for (var i: int=0; i<3; i=i+1) {} }")>]
-    [<InlineData("fn main() { var a: table<table<int>> = {{1}, {2}}; var x: string = \"hello\\n\"; }")>]
+    [<InlineData("fn main() { const a: table<table<int>> = {{1}, {2}}; const x: string = \"hello\\n\"; }")>]
     let ``language syntax parses`` source =
         Assert.True(Parser.parse source |> Result.isOk)
 
@@ -22,7 +22,7 @@ module ParserTests =
         Assert.True(Parser.parse source |> Result.isOk)
 
     [<Theory>]
-    [<InlineData("fn main() { var export: int = 1; }")>]
+    [<InlineData("fn main() { const export: int = 1; }")>]
     let ``export is a reserved keyword`` source =
         match Parser.parse source with
         | Error [ d ] -> Assert.Equal("E020", d.Code)
@@ -38,7 +38,7 @@ module ParserTests =
 
     [<Theory>]
     [<InlineData("fn main() { break }")>]
-    [<InlineData("fn main() { var break: int = 1; }")>]
+    [<InlineData("fn main() { const break: int = 1; }")>]
     [<InlineData("fn main() { var x: int = 1; x++ + 2; }")>]
     let ``invalid M1.3 syntax reports a diagnostic`` source =
         match Parser.parse source with
@@ -47,10 +47,10 @@ module ParserTests =
 
     [<Theory>]
     [<InlineData("fn main() { var x = 1; }")>]
-    [<InlineData("fn main() { var x: int = 1 }")>]
+    [<InlineData("fn main() { const x: int = 1 }")>]
     [<InlineData("from system import console;")>]
     [<InlineData("fn main() { while true {} }")>]
-    [<InlineData("fn main() { var x: table<int> = {1,}; }")>]
+    [<InlineData("fn main() { const x: table<int> = {1,}; }")>]
     [<InlineData("/* unclosed")>]
     let ``invalid source reports syntax position`` source =
         match Parser.parse source with
@@ -66,14 +66,14 @@ module ParserTests =
         | _ -> false
 
     [<Theory>]
-    [<InlineData("fn main() { var x: float = 1.5; var y: float = 2e-3; var z: float = -2.5; }")>]
+    [<InlineData("fn main() { const x: float = 1.5; const y: float = 2e-3; const z: float = -2.5; }")>]
     [<InlineData("export fn twice(value: float): float { return value * 2.0; } fn main() {}")>]
     let ``float literals and types parse`` source =
         Assert.True(Parser.parse source |> Result.isOk)
 
     [<Theory>]
-    [<InlineData("fn main() { var x: float = 1.; }")>]
-    [<InlineData("fn main() { var x: float = 1.5f; }")>]
+    [<InlineData("fn main() { const x: float = 1.; }")>]
+    [<InlineData("fn main() { const x: float = 1.5f; }")>]
     let ``invalid float literals are rejected`` source =
         match Parser.parse source with
         | Error [ d ] -> Assert.Equal("E020", d.Code)

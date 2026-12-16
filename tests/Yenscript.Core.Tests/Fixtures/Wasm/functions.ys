@@ -15,6 +15,6 @@ fn report(ok: bool) {
 }
 
 fn main() {
-    var value: int = factorial(5);
+    const value: int = factorial(5);
     report(value == 120);
 }

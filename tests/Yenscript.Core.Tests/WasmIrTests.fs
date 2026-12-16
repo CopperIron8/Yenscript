@@ -58,7 +58,7 @@ module WasmIrTests =
             | TableGet typ
             | TableSet typ
             | IfValue(typ, _, _) -> Assert.True(typ = ValType.I32 || typ = ValType.F32)
-            | Constant value -> Assert.True(value.Type = ValType.I32 || value.Type = ValType.F32)
+            | WasmInstruction.Constant value -> Assert.True(value.Type = ValType.I32 || value.Type = ValType.F32)
             | SourcePoint _
             | StringEqual
             | ManagedRetain
@@ -236,7 +236,7 @@ module WasmIrTests =
                 []
                 [ ValType.F32 ]
                 [ local ]
-                [ Constant(WasmConstant.F32 1.5f)
+                [ WasmInstruction.Constant(WasmConstant.F32 1.5f)
                   LocalSet local
                   LocalGet local
                   Numeric(ValType.F32, NumericOp.Negate)
@@ -247,7 +247,7 @@ module WasmIrTests =
         Assert.Contains("f32.const 1.5", wat)
         Assert.Contains("f32.neg", wat)
 
-        match WasmCompiler.compile "fn main() { var x: float; }" with
+        match WasmCompiler.compile "fn main() { var x: float; x = 2.0; }" with
         | Ok wat -> Assert.Contains("(local f32)", wat)
         | Error diagnostics -> failwithf "%A" diagnostics
 
@@ -268,10 +268,10 @@ module WasmIrTests =
                 []
                 [ typ ]
                 []
-                [ Constant(WasmConstant.I32 1024)
-                  Constant value
+                [ WasmInstruction.Constant(WasmConstant.I32 1024)
+                  WasmInstruction.Constant value
                   Store(typ, 0)
-                  Constant(WasmConstant.I32 1024)
+                  WasmInstruction.Constant(WasmConstant.I32 1024)
                   Load(typ, 0) ]
 
         Assert.Contains(name + ".store offset=0", wat)
@@ -328,10 +328,14 @@ module WasmIrTests =
                 []
                 [ ValType.F32 ]
                 [ temp ]
-                [ NewTable(temp, ValType.F32, [ [ Constant(WasmConstant.F32 1.0f) ] ])
+                [ NewTable(temp, ValType.F32, [ [ WasmInstruction.Constant(WasmConstant.F32 1.0f) ] ])
                   Drop ValType.I32
-                  Constant(WasmConstant.I32 1)
-                  IfValue(ValType.F32, [ Constant(WasmConstant.F32 2.0f) ], [ Constant(WasmConstant.F32 3.0f) ]) ]
+                  WasmInstruction.Constant(WasmConstant.I32 1)
+                  IfValue(
+                      ValType.F32,
+                      [ WasmInstruction.Constant(WasmConstant.F32 2.0f) ],
+                      [ WasmInstruction.Constant(WasmConstant.F32 3.0f) ]
+                  ) ]
 
         Assert.Contains("f32.store offset=8", wat)
         Assert.Contains("if (result f32)", wat)

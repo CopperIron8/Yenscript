@@ -29,7 +29,7 @@ native function randomBits(): int @host "env" "random_bits";
 // Negative input traps; signed overflow traps as integer overflow.
 fn factorial(value: int): int {
     if (value < 0) {
-        var zero: int = 0;
+        const zero: int = 0;
         return value / zero;
     }
     var result: int = 1;

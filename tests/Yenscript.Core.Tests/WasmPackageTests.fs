@@ -17,7 +17,7 @@ module WasmPackageTests =
     [<Fact>]
     let ``external declarations become typed host imports`` () =
         let source =
-            "using package \"../host.ysp\" as h; from h import *; fn main() { var x: int = h:add(1,2); var y: int = add(x,3); }"
+            "using package \"../host.ysp\" as h; from h import *; fn main() { const x: int = h:add(1,2); const y: int = add(x,3); }"
 
         let wat =
             WasmCompiler.compileWithPackages (Map.ofList [ "../host.ysp", host ]) source
@@ -37,7 +37,7 @@ module WasmPackageTests =
     let ``custom package functions remain case-sensitive`` () =
         let package = "package helpers; version \"1.0.0\"; fn lower(): int { return 1; }"
 
-        let source = "using package helpers as h; fn main() { var x: int = h:Lower(); }"
+        let source = "using package helpers as h; fn main() { const x: int = h:Lower(); }"
 
         match WasmCompiler.compileWithPackages (Map.ofList [ "helpers", package ]) source with
         | Error [ d ] -> Assert.Equal("E108", d.Code)
@@ -50,7 +50,7 @@ module WasmPackageTests =
         Assert.False(math.Functions |> List.exists (fun f -> f.Name = "factorial"))
 
         let wat =
-            WasmCompiler.compile "using package math; from math import *; fn main() { var n: int = factorial(5); }"
+            WasmCompiler.compile "using package math; from math import *; fn main() { const n: int = factorial(5); }"
             |> TestHelpers.unwrap
 
         Assert.Contains("call $f", wat)
@@ -92,7 +92,7 @@ module WasmPackageTests =
             "package objects; version \"1\"; native enum Mode { First; Second; } native type Box { property Value: int @get \"host\" \"get\" @set \"host\" \"set\"; method Add(n: int): int @host \"host\" \"add\"; static Default: Box @host \"host\" \"default\"; }"
 
         let source =
-            "using package objects as o; from o import *; fn main() { var b: Box = Box.Default; b.Value = 2; var n: int = b:Add(1); var m: Mode = o.Mode.Second; }"
+            "using package objects as o; from o import *; fn main() { const b: Box = Box.Default; b.Value = 2; const n: int = b:Add(1); const m: Mode = o.Mode.Second; }"
 
         Assert.True(
             WasmCompiler.compileWithPackages (Map.ofList [ "objects", package ]) source
@@ -110,7 +110,7 @@ module WasmPackageTests =
     [<Fact>]
     let ``portable system library functions compile`` () =
         let source =
-            "using package system; from system import *; using package math; from math import *; fn main() { var x: int = math:pow(2,3); console:print(strings:concat(\"x=\", convert:intToString(x))); }"
+            "using package system; from system import *; using package math; from math import *; fn main() { const x: int = math:pow(2,3); console:print(strings:concat(\"x=\", convert:intToString(x))); }"
 
         let wat = WasmCompiler.compile source |> TestHelpers.unwrap
         Assert.Contains("call $builtin_pow", wat)
@@ -118,7 +118,7 @@ module WasmPackageTests =
     [<Fact>]
     let ``built-in math and json packages compile`` () =
         let source =
-            "using package system; from system import *; using package math; from math import *; using package json; from json import *; fn main() { var x: float = math:sqrt(9.0); var doc: Json = json:newObject(); var s: string = json:stringify(doc); }"
+            "using package system; from system import *; using package math; from math import *; using package json; from json import *; fn main() { const x: float = math:sqrt(9.0); const doc: Json = json:newObject(); const s: string = json:stringify(doc); }"
 
         let wat = WasmCompiler.compile source |> TestHelpers.unwrap
         Assert.Contains("call $builtin_sqrt", wat)
@@ -141,7 +141,7 @@ module WasmPackageTests =
             "package calc; version \"1.0.0\"; native function add(a: int, b: int): int @host \"host\" \"add\"; fn square(x: int): int { return x * x; } fn combine(a: int, b: int): int { return square(add(a, b)); }"
 
         let source =
-            "using package calc as c; from c import *; fn main() { var x: int = c:combine(2, 3); var y: int = square(4); }"
+            "using package calc as c; from c import *; fn main() { const x: int = c:combine(2, 3); const y: int = square(4); }"
 
         match WasmCompiler.compileWithPackages (Map.ofList [ "calc", package ]) source with
         | Ok wat ->
@@ -155,7 +155,7 @@ module WasmPackageTests =
             "package helpers; version \"1.0.0\"; native object acc { method add(value: int): int @host \"host\" \"acc_add\"; } native enum Mode { First; Second; } native type Box { property Value: int @get \"host\" \"box_get\" @set \"host\" \"box_set\"; } fn bump(b: Box, m: Mode): int { b.Value += 1; if (m == Mode.Second) { return b.Value + acc:add(2); } else { return b.Value; } }"
 
         let source =
-            "using package helpers as h; from h import *; fn main() { var b: Box = null; var m: Mode = Mode.Second; var n: int = h:bump(b, m); }"
+            "using package helpers as h; from h import *; fn main() { const b: Box = null; const m: Mode = Mode.Second; const n: int = h:bump(b, m); }"
 
         match WasmCompiler.compileWithPackages (Map.ofList [ "helpers", package ]) source with
         | Ok _ -> ()

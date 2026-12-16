@@ -46,28 +46,28 @@ module WasmCompilerTests =
     [<Fact>]
     let ``string equality lowers to bytewise comparison`` () =
         let source =
-            "fn main() { var a: string = \"x\"; var b: bool = a == \"x\"; var c: bool = a != \"y\"; }"
+            "fn main() { const a: string = \"x\"; const b: bool = a == \"x\"; const c: bool = a != \"y\"; }"
 
         match WasmCompiler.compile source with
         | Ok wat -> Assert.Contains("call $builtin_string_equal", wat)
         | Error errors -> failwithf "%A" errors
 
     [<Theory>]
-    [<InlineData("fn main() { var b: bool = \"a\" < \"b\"; }")>]
-    [<InlineData("fn main() { var b: bool = \"a\" + \"b\"; }")>]
-    [<InlineData("fn main() { var b: bool = \"a\" * \"b\"; }")>]
+    [<InlineData("fn main() { const b: bool = \"a\" < \"b\"; }")>]
+    [<InlineData("fn main() { const b: bool = \"a\" + \"b\"; }")>]
+    [<InlineData("fn main() { const b: bool = \"a\" * \"b\"; }")>]
     let ``string ordering and arithmetic are rejected`` source =
         match WasmCompiler.compile source with
         | Error [ d ] -> Assert.Equal("E105", d.Code)
         | other -> failwithf "%A" other
 
     [<Theory>]
-    [<InlineData("using package system; from system import *; fn main() { var s: string = CONVERT:INTTOSTRING(5); }")>]
-    [<InlineData("using package system; from system import *; fn main() { var s: string = convert:IntToString(5); console:PRINT(s); }")>]
-    [<InlineData("using package math; from math import *; fn main() { var n: int = math:FACTORIAL(5); var p: int = math:PoW(2, 3); var r: float = math:SQRT(9.0); }")>]
-    [<InlineData("using package json; from json import *; fn main() { var doc: JSON = json:PARSE(\"null\"); var ok: bool = doc:ISNULL(); var s: string = json:STRINGIFY(doc); }")>]
-    [<InlineData("using package json; from json import *; fn main() { var doc: Json = json:NewObject(); var n: int = doc.LENGTH; var s: string = json:Stringify(doc); }")>]
-    [<InlineData("fn main() { var a: table<int> = {1,2,3}; var x: int = a:GET(0); a:set(1,4); var n: int = a.length; var s: string = \"abc\"; var l: int = s.length; }")>]
+    [<InlineData("using package system; from system import *; fn main() { const s: string = CONVERT:INTTOSTRING(5); }")>]
+    [<InlineData("using package system; from system import *; fn main() { const s: string = convert:IntToString(5); console:PRINT(s); }")>]
+    [<InlineData("using package math; from math import *; fn main() { const n: int = math:FACTORIAL(5); const p: int = math:PoW(2, 3); const r: float = math:SQRT(9.0); }")>]
+    [<InlineData("using package json; from json import *; fn main() { const doc: JSON = json:PARSE(\"null\"); const ok: bool = doc:ISNULL(); const s: string = json:STRINGIFY(doc); }")>]
+    [<InlineData("using package json; from json import *; fn main() { const doc: Json = json:NewObject(); const n: int = doc.LENGTH; const s: string = json:Stringify(doc); }")>]
+    [<InlineData("fn main() { const a: table<int> = {1,2,3}; const x: int = a:GET(0); a:set(1,4); const n: int = a.length; const s: string = \"abc\"; const l: int = s.length; }")>]
     let ``built-in package functions and members are case-insensitive`` source =
         match WasmCompiler.compile source with
         | Ok _ -> ()
@@ -75,7 +75,7 @@ module WasmCompilerTests =
 
     [<Fact>]
     let ``user-defined functions remain case-sensitive`` () =
-        match WasmCompiler.compile "fn helper(): int { return 1; } fn main() { var x: int = Helper(); }" with
+        match WasmCompiler.compile "fn helper(): int { return 1; } fn main() { const x: int = Helper(); }" with
         | Error [ d ] -> Assert.Equal("E100", d.Code)
         | other -> failwithf "%A" other
 
@@ -83,7 +83,7 @@ module WasmCompilerTests =
     let ``distinct user function casing is preserved`` () =
         match
             WasmCompiler.compile
-                "fn helper(): int { return 1; } fn Helper(): int { return 2; } fn main() { var a: int = helper(); var b: int = Helper(); }"
+                "fn helper(): int { return 1; } fn Helper(): int { return 2; } fn main() { const a: int = helper(); const b: int = Helper(); }"
         with
         | Ok _ -> ()
         | Error errors -> failwithf "%A" errors
@@ -91,7 +91,7 @@ module WasmCompilerTests =
     [<Fact>]
     let ``strings equals is available from the system package`` () =
         let source =
-            "using package system; from system import *; fn main() { var b: bool = strings:equals(\"a\", \"a\"); }"
+            "using package system; from system import *; fn main() { const b: bool = strings:equals(\"a\", \"a\"); }"
 
         match WasmCompiler.compile source with
         | Ok wat -> Assert.Contains("call $builtin_string_equal", wat)
@@ -120,7 +120,7 @@ module WasmCompilerTests =
     [<Fact>]
     let ``arithmetic precedence and control flow lower to WASM IR`` () =
         let source =
-            "using package system; from system import *; fn main() { var x: int = 1 + 2 * 3; var ok: bool = x == 7; if (ok) { console:print(\"yes\"); } else { console:error(\"bad\"); } while (x > 0) { x = x - 1; } }"
+            "using package system; from system import *; fn main() { var x: int = 1 + 2 * 3; const ok: bool = x == 7; if (ok) { console:print(\"yes\"); } else { console:error(\"bad\"); } while (x > 0) { x = x - 1; } }"
 
         match WasmCompiler.compile source with
         | Ok wat ->
@@ -132,7 +132,7 @@ module WasmCompilerTests =
     [<Fact>]
     let ``integer arithmetic uses checked overflow helpers`` () =
         let source =
-            "fn main() { var x: int = 1 + 2 * 3; var y: int = x - 1; var z: int = -y; x += 2; x++; }"
+            "fn main() { var x: int = 1 + 2 * 3; const y: int = x - 1; const z: int = -y; x += 2; x++; }"
 
         match WasmCompiler.compile source with
         | Ok wat ->
@@ -146,7 +146,7 @@ module WasmCompilerTests =
 
     [<Fact>]
     let ``float arithmetic keeps floating-point opcodes`` () =
-        match WasmCompiler.compile "fn main() { var x: float = 1.0 + 2.0 * 3.0; }" with
+        match WasmCompiler.compile "fn main() { const x: float = 1.0 + 2.0 * 3.0; }" with
         | Ok wat ->
             Assert.Contains("f32.add", wat)
             Assert.Contains("f32.mul", wat)
@@ -155,7 +155,7 @@ module WasmCompilerTests =
     [<Fact>]
     let ``math factorial uses checked integer multiplication`` () =
         let source =
-            "using package math; from math import *; fn main() { var n: int = factorial(5); }"
+            "using package math; from math import *; fn main() { const n: int = factorial(5); }"
 
         match WasmCompiler.compile source with
         | Ok wat ->
@@ -173,7 +173,7 @@ module WasmCompilerTests =
 
     [<Fact>]
     let ``cyrillic parameter names are rejected`` () =
-        match WasmCompiler.compile "fn f(n\u0438: int): int { return n\u0438; } fn main() { var x: int = f(1); }" with
+        match WasmCompiler.compile "fn f(n\u0438: int): int { return n\u0438; } fn main() { const x: int = f(1); }" with
         | Error [ diagnostic ] ->
             Assert.Equal("E213", diagnostic.Code)
             Assert.Contains("Cyrillic", diagnostic.Message)
@@ -181,7 +181,7 @@ module WasmCompilerTests =
 
     [<Fact>]
     let ``cyrillic text and comments remain allowed`` () =
-        let source = "// привет\nfn main() { var s: string = \"привет\"; }"
+        let source = "// привет\nfn main() { const s: string = \"привет\"; }"
 
         match WasmCompiler.compile source with
         | Ok _ -> ()
@@ -189,23 +189,23 @@ module WasmCompilerTests =
 
     [<Theory>]
     [<InlineData("fn main() { var x: int = 1; if (true) { var x: bool = false; } x = 2; }")>]
-    [<InlineData("fn main() { for (var i: int = 0; i < 3; i = i + 1) { var j: int = i; } }")>]
-    [<InlineData("fn main() { var b: bool = false && (1 / 0 == 0); var c: bool = true || (1 / 0 == 0); }")>]
-    [<InlineData("fn main() { var x: int = 3; var y: int = -x * 2; var z: int = -(x + 2); }")>]
-    [<InlineData("fn main() { var x: int = -2147483648; }")>]
+    [<InlineData("fn main() { for (var i: int = 0; i < 3; i = i + 1) { const j: int = i; } }")>]
+    [<InlineData("fn main() { const b: bool = false && (1 / 0 == 0); const c: bool = true || (1 / 0 == 0); }")>]
+    [<InlineData("fn main() { const x: int = 3; const y: int = -x * 2; const z: int = -(x + 2); }")>]
+    [<InlineData("fn main() { const x: int = -2147483648; }")>]
     let ``scopes for loops and short circuit compile`` source =
         match WasmCompiler.compile source with
         | Ok _ -> ()
         | Error errors -> failwithf "%A" errors
 
     [<Theory>]
-    [<InlineData("fn identity(s: string): string { return s; } fn main() { var s: string = identity(\"hello\"); }")>]
-    [<InlineData("fn main() { var a: table<int> = {1,2,3}; var n: int = a.Length; }")>]
-    [<InlineData("fn main() { var a: table<table<int>> = {{1},{2,3}}; }")>]
-    [<InlineData("fn main() { var a: table<int> = {}; var s: string; }")>]
+    [<InlineData("fn identity(s: string): string { return s; } fn main() { const s: string = identity(\"hello\"); }")>]
+    [<InlineData("fn main() { const a: table<int> = {1,2,3}; const n: int = a.Length; }")>]
+    [<InlineData("fn main() { const a: table<table<int>> = {{1},{2,3}}; }")>]
+    [<InlineData("fn main() { const a: table<int> = {}; var s: string; s = \"x\"; }")>]
     [<InlineData("fn accept(a: table<int>) {} fn main() { accept({}); var a: table<int> = {1}; a = {}; a = null; }")>]
-    [<InlineData("fn main() { var a: table<table<int>> = {{},{}}; }")>]
-    [<InlineData("fn main() { var a: table<table<int>> = {{},{1}}; var b: table<int> = a:Get(1); b:Set(0,2); }")>]
+    [<InlineData("fn main() { const a: table<table<int>> = {{},{}}; }")>]
+    [<InlineData("fn main() { const a: table<table<int>> = {{},{1}}; const b: table<int> = a:Get(1); b:Set(0,2); }")>]
     let ``string and table values use linear memory`` source =
         match WasmCompiler.compile source with
         | Ok wat ->
@@ -214,21 +214,21 @@ module WasmCompilerTests =
         | Error errors -> failwithf "%A" errors
 
     [<Theory>]
-    [<InlineData("fn main() { var a: table<int> = {1,true}; }", "E107")>]
-    [<InlineData("fn main() { var s: string = 1; }", "E105")>]
+    [<InlineData("fn main() { const a: table<int> = {1,true}; }", "E107")>]
+    [<InlineData("fn main() { const s: string = 1; }", "E105")>]
     [<InlineData("fn main() { var a: table<void>; }", "E104")>]
-    [<InlineData("fn main() { var a: int = null; }", "E105")>]
-    [<InlineData("fn main() { var a: string = null; }", "E105")>]
-    [<InlineData("fn main() { var a: table<int> = {1}; a:Set(0,true); }", "E105")>]
-    [<InlineData("fn main() { var a: table<int> = {1}; var x: int = a:Get(false); }", "E105")>]
+    [<InlineData("fn main() { const a: int = null; }", "E105")>]
+    [<InlineData("fn main() { const a: string = null; }", "E105")>]
+    [<InlineData("fn main() { const a: table<int> = {1}; a:Set(0,true); }", "E105")>]
+    [<InlineData("fn main() { const a: table<int> = {1}; const x: int = a:Get(false); }", "E105")>]
     let ``memory value type errors are diagnosed`` source code =
         match WasmCompiler.compile source with
         | Error [ d ] -> Assert.Equal(code, d.Code)
         | other -> failwithf "%A" other
 
     [<Theory>]
-    [<InlineData("fn sum(a: int, b: int): int { return a + b; } fn main() { var x: int = sum(2,3); }")>]
-    [<InlineData("fn main() { var x: int = fact(5); } fn fact(n: int): int { if (n <= 1) { return 1; } else { return n * fact(n - 1); } }")>]
+    [<InlineData("fn sum(a: int, b: int): int { return a + b; } fn main() { const x: int = sum(2,3); }")>]
+    [<InlineData("fn main() { const x: int = fact(5); } fn fact(n: int): int { if (n <= 1) { return 1; } else { return n * fact(n - 1); } }")>]
     [<InlineData("fn helper() {} fn main() { helper(); }")>]
     let ``runtime functions parameters forward calls and recursion compile`` source =
         match WasmCompiler.compile source with
@@ -246,20 +246,20 @@ module WasmCompilerTests =
     [<InlineData("fn main() { for (var i: int = 0; i < 2; i = i + 1) {} i = 0; }", "E100")>]
     [<InlineData("fn main() { var x: int; var x: bool; }", "E112")>]
     [<InlineData("fn main() { if (true) { var x: int; var x: int; } }", "E112")>]
-    [<InlineData("fn main() { var b: bool = true && 1; }", "E105")>]
+    [<InlineData("fn main() { const b: bool = true && 1; }", "E105")>]
     [<InlineData("fn main() { for (var i: int = 0; 1; i = i + 1) {} }", "E105")>]
     [<InlineData("fn main() { if (1) {} }", "E105")>]
     [<InlineData("fn main() { while (1) {} }", "E105")>]
-    [<InlineData("fn main() { var x: int = true + 1; }", "E105")>]
+    [<InlineData("fn main() { const x: int = true + 1; }", "E105")>]
     [<InlineData("using package console; fn main() {}", "E101")>]
     [<InlineData("from system import *; fn main() {}", "E101")>]
     [<InlineData("fn main() { console:print(\"hello\"); }", "E100")>]
     [<InlineData("", "E201")>]
-    [<InlineData("var x: int = 1;", "E200")>]
+    [<InlineData("const x: int = 1;", "E200")>]
     [<InlineData("fn main(x: int) {}", "E203")>]
     [<InlineData("fn main(): int { return 1; }", "E203")>]
     [<InlineData("fn main() {} fn main() {}", "E202")>]
-    [<InlineData("fn main() { var x: int = true; }", "E105")>]
+    [<InlineData("fn main() { const x: int = true; }", "E105")>]
     let ``unsupported programs are never silently discarded`` source code =
         match WasmCompiler.compile source with
         | Error [ d ] -> Assert.Equal(code, d.Code)
@@ -309,7 +309,7 @@ module WasmCompilerTests =
     [<Fact>]
     let ``float arithmetic lowers to f32 instructions`` () =
         let source =
-            "fn main() { var x: float = 1.5; var y: float = x * 2.0 + 1.0; var less: bool = y < 4.0; var neg: float = -y; }"
+            "fn main() { const x: float = 1.5; const y: float = x * 2.0 + 1.0; const less: bool = y < 4.0; const neg: float = -y; }"
 
         match WasmCompiler.compile source with
         | Ok wat ->
@@ -322,7 +322,7 @@ module WasmCompilerTests =
     [<Fact>]
     let ``float functions and table<float> use f32 machine types`` () =
         let source =
-            "fn twice(value: float): float { return value * 2.0; } fn main() { var x: float = twice(1.25); var values: table<float> = {x, 2.0}; values:Set(1, 3.5); }"
+            "fn twice(value: float): float { return value * 2.0; } fn main() { const x: float = twice(1.25); const values: table<float> = {x, 2.0}; values:Set(1, 3.5); }"
 
         match WasmCompiler.compile source with
         | Ok wat ->
@@ -334,7 +334,7 @@ module WasmCompilerTests =
     [<Fact>]
     let ``float conversions compile through the system package`` () =
         let source =
-            "using package system; from system import *; fn main() { var i: int = convert:floatToInt(1.75); var f: float = convert:intToFloat(i); }"
+            "using package system; from system import *; fn main() { const i: int = convert:floatToInt(1.75); const f: float = convert:intToFloat(i); }"
 
         match WasmCompiler.compile source with
         | Ok wat ->
@@ -343,21 +343,21 @@ module WasmCompilerTests =
         | Error errors -> failwithf "%A" errors
 
     [<Theory>]
-    [<InlineData("fn main() { var x: float = 1 + 2.0; }", "E105")>]
-    [<InlineData("fn main() { var x: int = 1.5; }", "E105")>]
-    [<InlineData("fn main() { var x: float = 1.0 % 2.0; }", "E105")>]
-    [<InlineData("fn main() { var x: float = -true; }", "E105")>]
-    [<InlineData("fn main() { var x: float = null; }", "E105")>]
+    [<InlineData("fn main() { const x: float = 1 + 2.0; }", "E105")>]
+    [<InlineData("fn main() { const x: int = 1.5; }", "E105")>]
+    [<InlineData("fn main() { const x: float = 1.0 % 2.0; }", "E105")>]
+    [<InlineData("fn main() { const x: float = -true; }", "E105")>]
+    [<InlineData("fn main() { const x: float = null; }", "E105")>]
     let ``float type errors are diagnosed`` source code =
         match WasmCompiler.compile source with
         | Error [ d ] -> Assert.Equal(code, d.Code)
         | other -> failwithf "%A" other
 
     [<Theory>]
-    [<InlineData("fn main() { var n: int = convert:stringToInt(\"123\"); }")>]
-    [<InlineData("fn main() { var f: float = convert:stringToFloat(\"1.5\"); }")>]
-    [<InlineData("fn main() { var b: bool = convert:stringToBool(\"true\"); }")>]
-    [<InlineData("fn main() { var s: string = convert:floatToString(1.5); }")>]
+    [<InlineData("fn main() { const n: int = convert:stringToInt(\"123\"); }")>]
+    [<InlineData("fn main() { const f: float = convert:stringToFloat(\"1.5\"); }")>]
+    [<InlineData("fn main() { const b: bool = convert:stringToBool(\"true\"); }")>]
+    [<InlineData("fn main() { const s: string = convert:floatToString(1.5); }")>]
     let ``string and float conversions compile through the system package`` source =
         match WasmCompiler.compile ("using package system; from system import *; " + source) with
         | Ok _ -> ()
@@ -366,7 +366,7 @@ module WasmCompilerTests =
     [<Fact>]
     let ``string and float conversions call the portable runtime`` () =
         let source =
-            "using package system; from system import *; fn main() { var n: int = convert:stringToInt(\"1\"); var f: float = convert:stringToFloat(\"1.0\"); var b: bool = convert:stringToBool(\"true\"); var s: string = convert:floatToString(f); }"
+            "using package system; from system import *; fn main() { const n: int = convert:stringToInt(\"1\"); const f: float = convert:stringToFloat(\"1.0\"); const b: bool = convert:stringToBool(\"true\"); const s: string = convert:floatToString(f); }"
 
         match WasmCompiler.compile source with
         | Ok wat ->
@@ -379,26 +379,26 @@ module WasmCompilerTests =
     [<Fact>]
     let ``string and float conversion names are case-insensitive`` () =
         let source =
-            "using package system; from system import *; fn main() { var n: int = CONVERT:STRINGTOINT(\"1\"); var f: float = Convert:StringToFloat(\"1.0\"); var b: bool = convert:STRINGTOBOOL(\"true\"); var s: string = CONVERT:FloatToString(f); }"
+            "using package system; from system import *; fn main() { const n: int = CONVERT:STRINGTOINT(\"1\"); const f: float = Convert:StringToFloat(\"1.0\"); const b: bool = convert:STRINGTOBOOL(\"true\"); const s: string = CONVERT:FloatToString(f); }"
 
         match WasmCompiler.compile source with
         | Ok _ -> ()
         | Error errors -> failwithf "%A" errors
 
     [<Theory>]
-    [<InlineData("fn main() { var n: int = convert:stringToInt(5); }", "E105")>]
-    [<InlineData("fn main() { var f: float = convert:stringToFloat(1.5); }", "E105")>]
-    [<InlineData("fn main() { var b: bool = convert:stringToBool(true); }", "E105")>]
-    [<InlineData("fn main() { var s: string = convert:floatToString(1); }", "E105")>]
-    [<InlineData("fn main() { var n: int = convert:stringToBool(\"true\"); }", "E105")>]
+    [<InlineData("fn main() { const n: int = convert:stringToInt(5); }", "E105")>]
+    [<InlineData("fn main() { const f: float = convert:stringToFloat(1.5); }", "E105")>]
+    [<InlineData("fn main() { const b: bool = convert:stringToBool(true); }", "E105")>]
+    [<InlineData("fn main() { const s: string = convert:floatToString(1); }", "E105")>]
+    [<InlineData("fn main() { const n: int = convert:stringToBool(\"true\"); }", "E105")>]
     let ``string and float conversion types are checked`` source code =
         match WasmCompiler.compile ("using package system; from system import *; " + source) with
         | Error [ d ] -> Assert.Equal(code, d.Code)
         | other -> failwithf "%A" other
 
     [<Theory>]
-    [<InlineData("fn main() { var x: float = random(); }")>]
-    [<InlineData("fn main() { var n: int = randomInt(1, 6); }")>]
+    [<InlineData("fn main() { const x: float = random(); }")>]
+    [<InlineData("fn main() { const n: int = randomInt(1, 6); }")>]
     [<InlineData("fn main() { seedRandom(42); }")>]
     let ``math random functions compile`` source =
         match WasmCompiler.compile ("using package math; from math import *; " + source) with
@@ -408,7 +408,7 @@ module WasmCompilerTests =
     [<Fact>]
     let ``math random calls the portable runtime`` () =
         let source =
-            "using package math; from math import *; fn main() { seedRandom(1); var x: float = random(); var n: int = randomInt(0, 10); }"
+            "using package math; from math import *; fn main() { seedRandom(1); const x: float = random(); const n: int = randomInt(0, 10); }"
 
         match WasmCompiler.compile source with
         | Ok wat ->
@@ -421,18 +421,18 @@ module WasmCompilerTests =
     [<Fact>]
     let ``math random names are case-insensitive`` () =
         let source =
-            "using package math; from math import *; fn main() { math:SEEDRANDOM(1); var x: float = Random(); var n: int = math:RandomInt(0, 10); }"
+            "using package math; from math import *; fn main() { math:SEEDRANDOM(1); const x: float = Random(); const n: int = math:RandomInt(0, 10); }"
 
         match WasmCompiler.compile source with
         | Ok _ -> ()
         | Error errors -> failwithf "%A" errors
 
     [<Theory>]
-    [<InlineData("fn main() { var x: int = random(); }", "E105")>]
-    [<InlineData("fn main() { var n: int = randomInt(1.0, 6); }", "E105")>]
+    [<InlineData("fn main() { const x: int = random(); }", "E105")>]
+    [<InlineData("fn main() { const n: int = randomInt(1.0, 6); }", "E105")>]
     [<InlineData("fn main() { seedRandom(\"x\"); }", "E105")>]
-    [<InlineData("fn main() { var n: int = randomInt(1); }", "E110")>]
-    [<InlineData("fn main() { var x: float = random(1); }", "E110")>]
+    [<InlineData("fn main() { const n: int = randomInt(1); }", "E110")>]
+    [<InlineData("fn main() { const x: float = random(1); }", "E110")>]
     let ``math random types and arity are checked`` source code =
         match WasmCompiler.compile ("using package math; from math import *; " + source) with
         | Error [ d ] -> Assert.Equal(code, d.Code)
@@ -441,7 +441,7 @@ module WasmCompilerTests =
     [<Fact>]
     let ``fixedRandomInt compiles and calls the fixed-stream runtime`` () =
         let source =
-            "using package math; from math import *; fn main() { var n: int = fixedRandomInt(0, 10); var m: int = FIXEDRANDOMINT(-5, 5); }"
+            "using package math; from math import *; fn main() { const n: int = fixedRandomInt(0, 10); const m: int = FIXEDRANDOMINT(-5, 5); }"
 
         match WasmCompiler.compile source with
         | Ok wat ->
@@ -452,9 +452,9 @@ module WasmCompilerTests =
     [<Fact>]
     let ``start seeds the random generator from host entropy`` () =
         let withMath =
-            WasmCompiler.compile "using package math; from math import *; fn main() { var x: float = random(); }"
+            WasmCompiler.compile "using package math; from math import *; fn main() { const x: float = random(); }"
 
-        let withoutMath = WasmCompiler.compile "fn main() { var x: int = 1; }"
+        let withoutMath = WasmCompiler.compile "fn main() { const x: int = 1; }"
 
         match withMath, withoutMath with
         | Ok watMath, Ok watPlain ->
@@ -465,23 +465,23 @@ module WasmCompilerTests =
         | other -> failwithf "%A" other
 
     [<Theory>]
-    [<InlineData("fn main() { var n: int = fixedRandomInt(1.0, 6); }", "E105")>]
-    [<InlineData("fn main() { var n: int = fixedRandomInt(1); }", "E110")>]
-    [<InlineData("fn main() { var n: float = fixedRandomInt(1, 6); }", "E105")>]
+    [<InlineData("fn main() { const n: int = fixedRandomInt(1.0, 6); }", "E105")>]
+    [<InlineData("fn main() { const n: int = fixedRandomInt(1); }", "E110")>]
+    [<InlineData("fn main() { const n: float = fixedRandomInt(1, 6); }", "E105")>]
     let ``fixedRandomInt types and arity are checked`` source code =
         match WasmCompiler.compile ("using package math; from math import *; " + source) with
         | Error [ d ] -> Assert.Equal(code, d.Code)
         | other -> failwithf "%A" other
 
     [<Theory>]
-    [<InlineData("fn main() { var text: string = \"x\"; var s: string = $\"Это {text}\"; }")>]
-    [<InlineData("fn main() { var n: int = 20; var s: string = $\"Мне {n} лет\"; }")>]
-    [<InlineData("fn main() { var s: string = $\"{true} {1.5} {1 + 2}\"; }")>]
-    [<InlineData("fn main() { var s: string = $\"\"; }")>]
-    [<InlineData("fn main() { var s: string = $\"no holes\"; }")>]
-    [<InlineData("fn main() { var s: string = $\"{{escaped}}\"; }")>]
-    [<InlineData("fn main() { var n: int = 1; var s: string = $\"nested {$\"inner {n}\"} outer\"; }")>]
-    [<InlineData("fn main() { var s: string = $\"no imports {5}\"; }")>]
+    [<InlineData("fn main() { const text: string = \"x\"; const s: string = $\"Это {text}\"; }")>]
+    [<InlineData("fn main() { const n: int = 20; const s: string = $\"Мне {n} лет\"; }")>]
+    [<InlineData("fn main() { const s: string = $\"{true} {1.5} {1 + 2}\"; }")>]
+    [<InlineData("fn main() { const s: string = $\"\"; }")>]
+    [<InlineData("fn main() { const s: string = $\"no holes\"; }")>]
+    [<InlineData("fn main() { const s: string = $\"{{escaped}}\"; }")>]
+    [<InlineData("fn main() { const n: int = 1; const s: string = $\"nested {$\"inner {n}\"} outer\"; }")>]
+    [<InlineData("fn main() { const s: string = $\"no imports {5}\"; }")>]
     let ``string interpolation compiles`` source =
         match WasmCompiler.compile source with
         | Ok _ -> ()
@@ -490,7 +490,7 @@ module WasmCompilerTests =
     [<Fact>]
     let ``string interpolation lowers to concat and convert calls`` () =
         let source =
-            "fn main() { var n: int = 1; var b: bool = true; var f: float = 1.5; var t: string = \"x\"; var s: string = $\"{t}{n}{b}{f}\"; }"
+            "fn main() { const n: int = 1; const b: bool = true; const f: float = 1.5; const t: string = \"x\"; const s: string = $\"{t}{n}{b}{f}\"; }"
 
         match WasmCompiler.compile source with
         | Ok wat ->
@@ -501,26 +501,26 @@ module WasmCompilerTests =
         | Error errors -> failwithf "%A" errors
 
     [<Theory>]
-    [<InlineData("fn main() { var s: string = $\"{null}\"; }", "E105")>]
-    [<InlineData("fn main() { var t: table<int> = {1}; var s: string = $\"{t}\"; }", "E105")>]
-    [<InlineData("fn main() { var s: string = $\"unterminated", "E020")>]
-    [<InlineData("fn main() { var s: string = $\"bad } brace\"; }", "E020")>]
-    [<InlineData("fn main() { var s: string = $\"empty {} hole\"; }", "E020")>]
+    [<InlineData("fn main() { const s: string = $\"{null}\"; }", "E105")>]
+    [<InlineData("fn main() { const t: table<int> = {1}; const s: string = $\"{t}\"; }", "E105")>]
+    [<InlineData("fn main() { const s: string = $\"unterminated", "E020")>]
+    [<InlineData("fn main() { const s: string = $\"bad } brace\"; }", "E020")>]
+    [<InlineData("fn main() { const s: string = $\"empty {} hole\"; }", "E020")>]
     let ``string interpolation errors are diagnosed`` source code =
         match WasmCompiler.compile source with
         | Error [ d ] -> Assert.Equal(code, d.Code)
         | other -> failwithf "%A" other
 
     [<Theory>]
-    [<InlineData("fn main() { var x: int = if (true) 1 else 2; }")>]
-    [<InlineData("fn main() { var s: string = if (false) \"a\" else \"b\"; }")>]
-    [<InlineData("fn main() { var x: int = if (true) 1 else if (false) 2 else 3; }")>]
-    [<InlineData("fn main() { var f: float = if (true) 1.5 else 2.5; }")>]
-    [<InlineData("fn main() { var b: bool = if (true) true else false; }")>]
-    [<InlineData("fn main() { var x: int = 1; var y: int = if (x > 0) x * 2 else 0; }")>]
-    [<InlineData("fn main() { var s: string = if (true) $\"v={1}\" else \"no\"; }")>]
+    [<InlineData("fn main() { const x: int = if (true) 1 else 2; }")>]
+    [<InlineData("fn main() { const s: string = if (false) \"a\" else \"b\"; }")>]
+    [<InlineData("fn main() { const x: int = if (true) 1 else if (false) 2 else 3; }")>]
+    [<InlineData("fn main() { const f: float = if (true) 1.5 else 2.5; }")>]
+    [<InlineData("fn main() { const b: bool = if (true) true else false; }")>]
+    [<InlineData("fn main() { const x: int = 1; const y: int = if (x > 0) x * 2 else 0; }")>]
+    [<InlineData("fn main() { const s: string = if (true) $\"v={1}\" else \"no\"; }")>]
     [<InlineData("fn f(): int { return if (true) 1 else 2; } fn main() {}")>]
-    [<InlineData("fn main() { var t: table<int> = if (true) null else {1}; }")>]
+    [<InlineData("fn main() { const t: table<int> = if (true) null else {1}; }")>]
     let ``if expressions compile`` source =
         match WasmCompiler.compile source with
         | Ok _ -> ()
@@ -528,31 +528,31 @@ module WasmCompilerTests =
 
     [<Fact>]
     let ``if expressions lower to a typed if value`` () =
-        match WasmCompiler.compile "fn main() { var x: int = if (true) 1 else 2; }" with
+        match WasmCompiler.compile "fn main() { const x: int = if (true) 1 else 2; }" with
         | Ok wat -> Assert.Contains("if (result i32)", wat)
         | Error errors -> failwithf "%A" errors
 
     [<Theory>]
-    [<InlineData("fn main() { var x: int = if (true) 1; }", "E020")>]
-    [<InlineData("fn main() { var x: int = if (1) 1 else 2; }", "E105")>]
-    [<InlineData("fn main() { var x: int = if (true) 1 else \"s\"; }", "E107")>]
-    [<InlineData("fn main() { var s: string = if (true) null else \"x\"; }", "E107")>]
+    [<InlineData("fn main() { const x: int = if (true) 1; }", "E020")>]
+    [<InlineData("fn main() { const x: int = if (1) 1 else 2; }", "E105")>]
+    [<InlineData("fn main() { const x: int = if (true) 1 else \"s\"; }", "E107")>]
+    [<InlineData("fn main() { const s: string = if (true) null else \"x\"; }", "E107")>]
     let ``if expression errors are diagnosed`` source code =
         match WasmCompiler.compile source with
         | Error [ d ] -> Assert.Equal(code, d.Code)
         | other -> failwithf "%A" other
 
     [<Theory>]
-    [<InlineData("fn main() { var x: int = switch (1) { 1 => 10, else => 20 }; }")>]
-    [<InlineData("fn main() { var x: int = switch (1) { 1, 2 => 10, else => 20 }; }")>]
-    [<InlineData("fn main() { var x: int = switch (-5) { -5 => 50, else => 0 }; }")>]
-    [<InlineData("fn main() { var s: string = switch (\"a\") { \"a\" => \"x\", else => \"y\" }; }")>]
-    [<InlineData("fn main() { var s: string = switch (true) { true => \"y\", false => \"n\" }; }")>]
-    [<InlineData("fn main() { switch (1) { 1 => { var x: int = 1; } else => { var y: int = 2; } } }")>]
-    [<InlineData("fn main() { switch (1) { 1 => { var x: int = 1; } 2 => { var y: int = 2; } else => {} } }")>]
-    [<InlineData("fn main() { var x: int = switch (1) { 1 => switch (2) { 2 => 5, else => 6 }, else => 7 }; }")>]
-    [<InlineData("fn main() { var x: int = switch (1) { else => 20 }; }")>]
-    [<InlineData("fn main() { var x: int = switch (1) { 1 => 10, else => 20, }; }")>]
+    [<InlineData("fn main() { const x: int = switch (1) { 1 => 10, else => 20 }; }")>]
+    [<InlineData("fn main() { const x: int = switch (1) { 1, 2 => 10, else => 20 }; }")>]
+    [<InlineData("fn main() { const x: int = switch (-5) { -5 => 50, else => 0 }; }")>]
+    [<InlineData("fn main() { const s: string = switch (\"a\") { \"a\" => \"x\", else => \"y\" }; }")>]
+    [<InlineData("fn main() { const s: string = switch (true) { true => \"y\", false => \"n\" }; }")>]
+    [<InlineData("fn main() { switch (1) { 1 => { const x: int = 1; } else => { const y: int = 2; } } }")>]
+    [<InlineData("fn main() { switch (1) { 1 => { const x: int = 1; } 2 => { const y: int = 2; } else => {} } }")>]
+    [<InlineData("fn main() { const x: int = switch (1) { 1 => switch (2) { 2 => 5, else => 6 }, else => 7 }; }")>]
+    [<InlineData("fn main() { const x: int = switch (1) { else => 20 }; }")>]
+    [<InlineData("fn main() { const x: int = switch (1) { 1 => 10, else => 20, }; }")>]
     let ``switch forms compile`` source =
         match WasmCompiler.compile source with
         | Ok _ -> ()
@@ -563,21 +563,49 @@ module WasmCompilerTests =
         let package = "package p; version \"1\"; native enum Color { Red; Green; Blue; }"
 
         let source =
-            "using package p; from p import *; fn main() { var c: Color = Color.Red; var n: int = switch (c) { Color.Red => 1, Color.Green => 2, Color.Blue => 3 }; }"
+            "using package p; from p import *; fn main() { const c: Color = Color.Red; const n: int = switch (c) { Color.Red => 1, Color.Green => 2, Color.Blue => 3 }; }"
 
         match WasmCompiler.compileWithPackages (Map.ofList [ "p", package ]) source with
         | Ok _ -> ()
         | Error errors -> failwithf "%A" errors
 
     [<Theory>]
-    [<InlineData("fn main() { var x: int = switch (1) { 1 => 10 }; }", "E214")>]
-    [<InlineData("fn main() { var x: int = switch (1) { 1 => 10, 1 => 20, else => 0 }; }", "E215")>]
-    [<InlineData("fn main() { var x: int = switch (1) { 1 => 10, 1 + 1 => 20, else => 0 }; }", "E216")>]
-    [<InlineData("fn main() { var x: int = switch (1) { \"s\" => 10, else => 0 }; }", "E105")>]
-    [<InlineData("fn main() { var x: int = switch (1) { 1 => \"s\", else => 0 }; }", "E107")>]
-    [<InlineData("fn main() { var x: int = switch (1.5) { 1.5 => 1, else => 0 }; }", "E105")>]
-    [<InlineData("fn main() { var x: int = switch (1) { else => 0, 1 => 10 }; }", "E020")>]
+    [<InlineData("fn main() { const x: int = switch (1) { 1 => 10 }; }", "E214")>]
+    [<InlineData("fn main() { const x: int = switch (1) { 1 => 10, 1 => 20, else => 0 }; }", "E215")>]
+    [<InlineData("fn main() { const x: int = switch (1) { 1 => 10, 1 + 1 => 20, else => 0 }; }", "E216")>]
+    [<InlineData("fn main() { const x: int = switch (1) { \"s\" => 10, else => 0 }; }", "E105")>]
+    [<InlineData("fn main() { const x: int = switch (1) { 1 => \"s\", else => 0 }; }", "E107")>]
+    [<InlineData("fn main() { const x: int = switch (1.5) { 1.5 => 1, else => 0 }; }", "E105")>]
+    [<InlineData("fn main() { const x: int = switch (1) { else => 0, 1 => 10 }; }", "E020")>]
     let ``switch errors are diagnosed`` source code =
         match WasmCompiler.compile source with
         | Error [ d ] -> Assert.Equal(code, d.Code)
         | other -> failwithf "%A" other
+
+    [<Theory>]
+    [<InlineData("fn main() { const speed: int = 100; console:print(convert:intToString(speed)); }")>]
+    [<InlineData("fn main() { const s: string = \"x\"; const t: table<int> = {1}; }")>]
+    [<InlineData("fn main() { const x: int = 1; if (true) { const x: int = 2; } }")>]
+    [<InlineData("fn f(): int { const base: int = 10; return base * 2; } fn main() {}")>]
+    let ``const declarations compile`` source =
+        match WasmCompiler.compile ("using package system; from system import *; " + source) with
+        | Ok _ -> ()
+        | Error errors -> failwithf "%A" errors
+
+    [<Theory>]
+    [<InlineData("fn main() { const x: int = 1; x = 2; }", "E218")>]
+    [<InlineData("fn main() { const x: int = 1; x += 1; }", "E218")>]
+    [<InlineData("fn main() { const x: int = 1; x++; }", "E218")>]
+    [<InlineData("fn main() { const x: int = 1; --x; }", "E218")>]
+    [<InlineData("fn main() { var x: int = 1; }", "E217")>]
+    [<InlineData("fn main() { var x: int = 1; if (true) { var y: int = 2; } }", "E217")>]
+    let ``const immutability and unused var are diagnosed`` source code =
+        match WasmCompiler.compile source with
+        | Error errors -> Assert.Contains(code, errors |> List.map (fun d -> d.Code))
+        | other -> failwithf "%A" other
+
+    [<Fact>]
+    let ``reassigned var stays valid`` () =
+        match WasmCompiler.compile "fn main() { var x: int = 0; x = x + 1; x++; x += 2; }" with
+        | Ok _ -> ()
+        | Error errors -> failwithf "%A" errors

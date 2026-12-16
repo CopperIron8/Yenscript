@@ -2,6 +2,6 @@ using package system;
 from system import *;
 
 fn main() {
-    var nan: float = 0.0 / 0.0;
-    var value: int = convert:floatToInt(nan);
+    const nan: float = 0.0 / 0.0;
+    const value: int = convert:floatToInt(nan);
 }

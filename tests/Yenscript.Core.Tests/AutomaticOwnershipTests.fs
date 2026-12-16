@@ -97,8 +97,8 @@ using package "aomauto.ysp" as aom;
 from aom import *;
 
 export fn makePair(): AomHandle {
-    var root: AomHandle = aom:newObject();
-    var child: AomHandle = aom:newObject();
+    const root: AomHandle = aom:newObject();
+    const child: AomHandle = aom:newObject();
     aom:setField(root, 0, child);
     return root;
 }
@@ -122,8 +122,8 @@ using package "aomauto.ysp" as aom;
 from aom import *;
 
 export fn makePair(): AomHandle {
-    var root: AomHandle = aom:newObject();
-    var child: AomHandle = aom:newObject();
+    const root: AomHandle = aom:newObject();
+    const child: AomHandle = aom:newObject();
     aom:setField(root, 0, child);
     return root;
 }
@@ -148,7 +148,7 @@ using package "aomauto.ysp" as aom;
 from aom import *;
 
 fn main() {
-    var values: table<AomHandle> = {aom:newObject(), aom:newObject()};
+    const values: table<AomHandle> = {aom:newObject(), aom:newObject()};
 }
 """
 
@@ -164,8 +164,8 @@ fn main() {
 @AutomaticOwnershipManagment;
 
 export fn useTable(): int {
-    var values: table<int> = {1, 2, 3};
-    var text: string = "hello";
+    const values: table<int> = {1, 2, 3};
+    const text: string = "hello";
     return values:Get(1) + text.Length;
 }
 
@@ -186,8 +186,8 @@ fn main() {}
         let source =
             """
 export fn useTable(): int {
-    var values: table<int> = {1, 2, 3};
-    var text: string = "hello";
+    const values: table<int> = {1, 2, 3};
+    const text: string = "hello";
     return values:Get(1) + text.Length;
 }
 
@@ -208,7 +208,7 @@ using package system;
 from system import *;
 
 fn main() {
-    var line: string = console:read();
+    const line: string = console:read();
     console:print(line);
 }
 """

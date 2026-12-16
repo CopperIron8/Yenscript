@@ -14,7 +14,7 @@ module MultiDiagnosticTests =
     [<Fact>]
     let ``body errors from several functions are all reported`` () =
         let source =
-            "fn first() { var x: int = true; } fn second() { var y: bool = 1; } fn main() {}"
+            "fn first() { const x: int = true; } fn second() { const y: bool = 1; } fn main() {}"
 
         Assert.Equal<string list>([ "E105"; "E105" ], WasmCompiler.lower source |> codes)
 
@@ -47,5 +47,5 @@ native function second(y: void): int @host "h" "second";
 
     [<Fact>]
     let ``a single independent error still yields one diagnostic`` () =
-        let source = "fn first() { var x: int = true; } fn main() {}"
+        let source = "fn first() { const x: int = true; } fn main() {}"
         Assert.Equal<string list>([ "E105" ], WasmCompiler.lower source |> codes)

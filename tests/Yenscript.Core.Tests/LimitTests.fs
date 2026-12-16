@@ -17,7 +17,7 @@ module LimitTests =
     [<InlineData(2000)>]
     let ``deeply nested parentheses are rejected without crashing`` depth =
         let source =
-            "fn main() { var x: int = "
+            "fn main() { const x: int = "
             + String.replicate depth "("
             + "1"
             + String.replicate depth ")"
@@ -32,7 +32,7 @@ module LimitTests =
         let source =
             "fn main() { "
             + String.replicate depth "if (true) { "
-            + "var x: int = 1;"
+            + "const x: int = 1;"
             + String.replicate depth "} "
             + "}"
 
@@ -53,7 +53,7 @@ module LimitTests =
 
     [<Fact>]
     let ``long operator chains are rejected by the lowering guard`` () =
-        let source = "fn main() { var x: int = 1" + String.replicate 5000 " + 1" + "; }"
+        let source = "fn main() { const x: int = 1" + String.replicate 5000 " + 1" + "; }"
         expectCode "E206" source
 
     [<Fact>]
@@ -65,7 +65,7 @@ module LimitTests =
     [<Fact>]
     let ``nesting below the limit still compiles`` () =
         let source =
-            "fn main() { var x: int = "
+            "fn main() { const x: int = "
             + String.replicate 100 "("
             + "1"
             + String.replicate 100 ")"
@@ -78,7 +78,7 @@ module LimitTests =
     [<Fact>]
     let ``parser state is isolated between compilations`` () =
         let deep =
-            "fn main() { var x: int = "
+            "fn main() { const x: int = "
             + String.replicate 2000 "("
             + "1"
             + String.replicate 2000 ")"

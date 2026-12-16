@@ -638,6 +638,7 @@ module WasmCompiler =
                 | _ -> abort "E103" ("Ambiguous imported function: " + name) pos
 
             let nextLocal = ref main.Parameters.Length
+            let constNames = ResizeArray<string>()
             let allocatedLocals = ResizeArray<WasmLocal>()
 
             // Bounds the recursive lowering stages. The parser already rejects
@@ -1582,6 +1583,7 @@ module WasmCompiler =
                     |> List.choose (fun s ->
                         match s.Kind with
                         | Variable(n, _, _) -> Some(n, s.Span.Start)
+                        | StatementKind.Constant(n, _, _) -> Some(n, s.Span.Start)
                         | _ -> None)
 
                 declarations
@@ -1824,6 +1826,34 @@ module WasmCompiler =
                         addManagedLocal index t
 
                     Map.add n (index, t) locals, offset, code @ value @ [ LocalSet index ], data
+                | StatementKind.Constant(n, typeRef, initial) ->
+                    if containsCyrillic n then
+                        abort
+                            "E213"
+                            ("Cyrillic characters are not allowed in constant names: " + n)
+                            statement.Span.Start
+
+                    let t = primitive statement.Span.Start typeRef
+
+                    if t = Ty.Void then
+                        abort "E104" "A constant cannot have type void" statement.Span.Start
+
+                    let actual, value =
+                        if automatic && isManaged t then
+                            managedExpression locals initial
+                        else
+                            expression locals initial
+
+                    if not (compatible t actual) then
+                        abort "E105" ("Expected " + format t + ", got " + format actual) statement.Span.Start
+
+                    let index = allocateLocal (storageType t)
+
+                    if automatic && isManaged t then
+                        addManagedLocal index t
+
+                    constNames.Add n
+                    Map.add n (index, t) locals, offset, code @ value @ [ LocalSet index ], data
                 | CompoundAssignment(target, operator, rhs) ->
                     match compoundNumericOp operator with
                     | None -> abort "E204" ("Unsupported compound assignment: " + operator) statement.Span.Start
@@ -1833,6 +1863,9 @@ module WasmCompiler =
                             match Map.tryFind n locals with
                             | None -> abort "E100" ("Unknown variable '" + n + "'") statement.Span.Start
                             | Some(index, t) ->
+                                if constNames.Contains n then
+                                    abort "E218" ("Cannot assign to const '" + n + "'") statement.Span.Start
+
                                 if t <> Ty.Int then
                                     abort "E105" "Compound assignment requires an int variable" target.Span.Start
 
@@ -1904,6 +1937,9 @@ module WasmCompiler =
                     match Map.tryFind n locals with
                     | None -> abort "E100" ("Unknown variable '" + n + "'") statement.Span.Start
                     | Some(index, t) ->
+                        if constNames.Contains n then
+                            abort "E218" ("Cannot assign to const '" + n + "'") statement.Span.Start
+
                         let actual, value =
                             if automatic && isManaged t then
                                 managedExpression locals rhs
@@ -2016,6 +2052,8 @@ module WasmCompiler =
                     match s.Kind with
                     | Variable(n, _, _) when Map.containsKey n parameters ->
                         abort "E112" "Variable duplicates a parameter" s.Span.Start
+                    | StatementKind.Constant(n, _, _) when Map.containsKey n parameters ->
+                        abort "E112" "Constant duplicates a parameter" s.Span.Start
                     | _ -> ()
 
                 let prologue = ResizeArray<WasmInstruction>()
@@ -2047,6 +2085,45 @@ module WasmCompiler =
                     abort "E114" "Not all function paths return a value" main.Span.Start
 
                 let _, offset, code, data = block parameters startOffset [] None main.Body
+
+                let rec assignedList statements =
+                    statements
+                    |> List.collect (fun s ->
+                        match s.Kind with
+                        | Assignment({ Kind = Name n }, _) -> [ n ]
+                        | CompoundAssignment({ Kind = Name n }, _, _) -> [ n ]
+                        | If(_, yes, no) -> assignedList yes @ assignedList no
+                        | While(_, body) -> assignedList body
+                        | For(init, _, incr, body) ->
+                            assignedList [ init ] @ assignedList [ incr ] @ assignedList body
+                        | Switch(_, cases, defaultBody) ->
+                            (cases |> List.collect (fun c -> assignedList c.Arm))
+                            @ (defaultBody |> Option.map assignedList |> Option.defaultValue [])
+                        | _ -> [])
+
+                let rec unmodifiedVars statements assigned =
+                    statements
+                    |> List.collect (fun s ->
+                        match s.Kind with
+                        | Variable(n, _, _) when not (Set.contains n assigned) ->
+                            [ diagnostic "E217" ("var '" + n + "' is never reassigned; use const") s.Span.Start ]
+                        | If(_, yes, no) -> unmodifiedVars yes assigned @ unmodifiedVars no assigned
+                        | While(_, body) -> unmodifiedVars body assigned
+                        | For(init, _, incr, body) ->
+                            unmodifiedVars [ init ] assigned
+                            @ unmodifiedVars [ incr ] assigned
+                            @ unmodifiedVars body assigned
+                        | Switch(_, cases, defaultBody) ->
+                            (cases |> List.collect (fun c -> unmodifiedVars c.Arm assigned))
+                            @ (defaultBody
+                               |> Option.map (fun body -> unmodifiedVars body assigned)
+                               |> Option.defaultValue [])
+                        | _ -> [])
+
+                let violations = unmodifiedVars main.Body (Set.ofList (assignedList main.Body))
+
+                if not violations.IsEmpty then
+                    abortAll violations
 
                 let functionCleanup =
                     if automatic then

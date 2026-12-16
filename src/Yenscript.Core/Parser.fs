@@ -20,6 +20,7 @@ module Parser =
               "from"
               "import"
               "var"
+              "const"
               "fn"
               "export"
               "return"
@@ -296,6 +297,10 @@ module Parser =
         keyword "var"
         >>. pipe3 (name .>> symbol ":") typeRef (opt (symbol "=" >>. expression)) (fun n t v -> Variable(n, t, v))
 
+    let private constant =
+        keyword "const"
+        >>. pipe3 (name .>> symbol ":") typeRef (symbol "=" >>. expression) (fun n t v -> Constant(n, t, v))
+
     let private compoundOperator: Parser<string, ParserState> =
         choice
             [ symbol "+=" >>% "+"
@@ -415,7 +420,7 @@ module Parser =
         <|> (keyword "for"
              >>. symbol "("
              >>. pipe4
-                 (headerStatement (variable <|> expressionStatement) .>> symbol ";")
+                 (headerStatement (variable <|> constant <|> expressionStatement) .>> symbol ";")
                  (expression .>> symbol ";")
                  (headerStatement expressionStatement .>> symbol ")")
                  body
@@ -428,6 +433,7 @@ module Parser =
                   Span = span start finish })
             <|> locatedStatement (
                 variable
+                <|> constant
                 <|> (keyword "return" >>. opt expression |>> Return)
                 <|> (keyword "break" >>% Break)
                 <|> (keyword "continue" >>% Continue)

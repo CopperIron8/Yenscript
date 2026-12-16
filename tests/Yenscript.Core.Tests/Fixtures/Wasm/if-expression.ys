@@ -6,15 +6,15 @@ fn pick(n: int): string {
 }
 
 fn main() {
-    var x: int = if (true) 10 else 20;
+    const x: int = if (true) 10 else 20;
     console:print(convert:intToString(x));
-    var y: int = if (x > 5) x * 2 else 0;
+    const y: int = if (x > 5) x * 2 else 0;
     console:print(convert:intToString(y));
     console:print(pick(2));
     console:print(if (false) "a" else "b");
-    var t: string = if (x == 10) $"x={x}" else "no";
+    const t: string = if (x == 10) $"x={x}" else "no";
     console:print(t);
     console:print(convert:intToString(if (1 < 2) 100 else 200));
-    var f: float = if (x == 10) 1.5 else 2.5;
+    const f: float = if (x == 10) 1.5 else 2.5;
     console:print(convert:floatToString(f));
 }

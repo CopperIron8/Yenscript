@@ -24,7 +24,7 @@ fn main() {
     console:print(convert:floatToString(1000000000.0));
     console:print(convert:floatToString(0.0009765625));
     console:print(convert:floatToString(1.0 / 1048576.0));
-    var zero: float = 0.0;
+    const zero: float = 0.0;
     console:print(convert:floatToString(zero));
     console:print(convert:floatToString(-zero));
     console:print(convert:floatToString(1.0 / zero));
@@ -33,11 +33,11 @@ fn main() {
     if (convert:stringToFloat(convert:floatToString(3.1415927)) == 3.1415927) {
         console:print("roundtrip-ok");
     }
-    var tiny: float = 1.1754944e-38;
+    const tiny: float = 1.1754944e-38;
     if (convert:stringToFloat(convert:floatToString(tiny)) == tiny) {
         console:print("roundtrip-tiny");
     }
-    var big: float = 3.4028235e38;
+    const big: float = 3.4028235e38;
     if (convert:stringToFloat(convert:floatToString(big)) == big) {
         console:print("roundtrip-big");
     }
