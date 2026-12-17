@@ -143,7 +143,8 @@ use `convert` explicitly.
 `math` is a package of top-level functions. After `from math import *;` they can be called
 unqualified; `math:name(...)` works through the package alias. Integer and float functions
 do not overload one name: int versions keep the short names (`abs`, `min`, `max`, `clamp`,
-`pow`) and float versions use `fabs`, `fmin`, `fmax`, `fclamp`, plus `sqrt`/`floor`/etc.
+`pow`, `sign`) and float versions use `fabs`, `fmin`, `fmax`, `fclamp`, `fpow`, `fsign`,
+plus `sqrt`/`floor`/etc.
 
 ### Integer functions
 
@@ -155,11 +156,12 @@ do not overload one name: int versions keep the short names (`abs`, `min`, `max`
 | `clamp(value, low, high)` | `(value: int, low: int, high: int): int` | Limits to `[low, high]`; traps if `low > high` |
 | `pow(value, exponent)` | `(value: int, exponent: int): int` | Integer exponentiation; negative exponent traps; exponent zero returns `1`; signed overflow traps as integer overflow |
 | `factorial(value)` | `(value: int): int` | Iterative product `1 * 2 * ... * value`; `0` and `1` return `1`; negative input traps; signed overflow traps as integer overflow |
+| `sign(value)` | `(value: int): int` | Returns `-1`, `0`, or `1` |
 
-`factorial` is not a native host import: it is an ordinary Yenscript `fn` in the
-embedded `math.ysp` and is compiled into the importing module. The remaining math
-functions are native bindings to core WASM/float operations (or traps that the current
-language cannot express directly, such as `abs(-2147483648)`).
+`factorial`, `sign`, and the transcendental functions below are ordinary Yenscript
+`fn`s in the embedded `math.ysp` and are compiled into the importing module. The
+remaining math functions are native bindings to core WASM/float operations (or traps
+that the current language cannot express directly, such as `abs(-2147483648)`).
 
 ### Float functions
 
@@ -177,6 +179,17 @@ language cannot express directly, such as `abs(-2147483648)`).
 | `copysign(magnitude, sign)` | `(magnitude: float, sign: float): float` | Magnitude with the sign bit of `sign` |
 | `pi()` | `(): float` | f32 approximation of π (`3.1415927`) |
 | `e()` | `(): float` | f32 approximation of e (`2.7182817`) |
+| `sin(value)`, `cos(value)`, `tan(value)` | `(value: float): float` | Trigonometric functions |
+| `asin(value)`, `acos(value)`, `atan(value)` | `(value: float): float` | Inverse trigonometric functions |
+| `atan2(y, x)` | `(y: float, x: float): float` | Quadrant-aware arctangent |
+| `sinh(value)`, `cosh(value)`, `tanh(value)` | `(value: float): float` | Hyperbolic functions |
+| `asinh(value)`, `acosh(value)`, `atanh(value)` | `(value: float): float` | Inverse hyperbolic functions |
+| `exp(value)` | `(value: float): float` | Exponential |
+| `log(value)`, `log2(value)`, `log10(value)` | `(value: float): float` | Natural, base-2, and base-10 logarithms |
+| `fpow(base, exponent)` | `(base: float, exponent: float): float` | Float power; `pow` remains the integer version |
+| `hypot(x, y)` | `(x: float, y: float): float` | Scaled `sqrt(x*x + y*y)` |
+| `cbrt(value)` | `(value: float): float` | Cube root |
+| `fsign(value)` | `(value: float): float` | Float sign: `-1`, `0`, `1`, or NaN |
 
 Float operations follow IEEE-754 f32. Float division by zero produces infinity or NaN
 instead of trapping; see [Language](language.md) for NaN comparison rules.
@@ -201,11 +214,12 @@ connected), and `_start` seeds the generator from it before `main` runs, so
 identical on every execution and independent of `seedRandom`. The generator is not
 cryptographic. `random`/`randomInt` advance the shared state; `seedRandom` resets it.
 
-Transcendental functions (`sin`, `cos`, `tan`, `log`, `exp`, and float `pow`) are not
-provided. WASM has no core opcode for them; adding them would require an explicit host or
-software implementation. The arithmetic functions have no side effects; the random
-functions share the module-local generator state. Apart from `env.random_bits`, no math
-function requires host imports.
+Transcendental functions are implemented in Yenscript over f32 operations, so they add
+no host imports. They follow f32 precision and IEEE edge behavior for NaN/infinity
+(for example `log(0)` is `-inf`, `log(-1)` is NaN, and `exp` saturates at the f32
+range). The arithmetic functions have no side effects; the random functions share the
+module-local generator state. Apart from `env.random_bits`, no math function requires
+host imports.
 
 ```yenscript
 using package math;
@@ -371,6 +385,6 @@ fn main() {
 The built-in packages intentionally provide no filesystem, network, process, clock, or
 thread capability. Programs that need such APIs must declare native functions
 in an external `.ysp` and have the host link them. There is no garbage collector, no
-string indexing/iteration, and no transcendental math function. Randomness uses host
+string indexing/iteration, and no host math capability. Randomness uses host
 entropy (`env.random_bits`) to seed a deterministic PRNG; `math:fixedRandomInt` is the
 fully deterministic variant.

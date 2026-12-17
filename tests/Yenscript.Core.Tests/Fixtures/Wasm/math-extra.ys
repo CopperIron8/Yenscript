@@ -1,0 +1,28 @@
+using package system;
+from system import *;
+using package math;
+from math import *;
+
+fn main() {
+    console:print(convert:floatToString(sin(0.5)));
+    console:print(convert:floatToString(cos(0.5)));
+    console:print(convert:floatToString(tan(0.5)));
+    console:print(convert:floatToString(asin(0.5)));
+    console:print(convert:floatToString(acos(0.5)));
+    console:print(convert:floatToString(atan(1.0)));
+    console:print(convert:floatToString(atan2(1.0, -1.0)));
+    console:print(convert:floatToString(exp(1.0)));
+    console:print(convert:floatToString(log(2.7182817)));
+    console:print(convert:floatToString(log2(8.0)));
+    console:print(convert:floatToString(log10(1000.0)));
+    console:print(convert:floatToString(fpow(2.0, 10.0)));
+    console:print(convert:floatToString(sinh(1.0)));
+    console:print(convert:floatToString(cosh(1.0)));
+    console:print(convert:floatToString(tanh(1.0)));
+    console:print(convert:floatToString(hypot(3.0, 4.0)));
+    console:print(convert:floatToString(cbrt(27.0)));
+    console:print(convert:floatToString(asinh(1.0)));
+    console:print(convert:floatToString(acosh(2.0)));
+    console:print(convert:floatToString(atanh(0.5)));
+    console:print(convert:intToString(sign(-7)));
+}

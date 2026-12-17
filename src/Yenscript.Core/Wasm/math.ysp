@@ -38,3 +38,395 @@ fn factorial(value: int): int {
     }
     return result;
 }
+
+// Transcendental functions are implemented in Yenscript (using the portable
+// f32 operations above) so they need no additional host imports.
+fn _reduceAngle(value: float): float {
+    const rounded: float = floor(value / 6.283185307179586 + 0.5);
+    return value - rounded * 6.283185307179586;
+}
+
+fn _sinSeries(value: float): float {
+    const squared: float = value * value;
+    var term: float = value;
+    var sum: float = value;
+    var k: float = 1.0;
+    while (k <= 9.0) {
+        term = -term * squared / ((2.0 * k) * (2.0 * k + 1.0));
+        sum = sum + term;
+        k = k + 1.0;
+    }
+    return sum;
+}
+
+fn _cosSeries(value: float): float {
+    const squared: float = value * value;
+    var term: float = 1.0;
+    var sum: float = 1.0;
+    var k: float = 1.0;
+    while (k <= 10.0) {
+        term = -term * squared / ((2.0 * k - 1.0) * (2.0 * k));
+        sum = sum + term;
+        k = k + 1.0;
+    }
+    return sum;
+}
+
+fn sin(value: float): float {
+    return _sinSeries(_reduceAngle(value));
+}
+
+fn cos(value: float): float {
+    return _cosSeries(_reduceAngle(value));
+}
+
+fn tan(value: float): float {
+    const angle: float = _reduceAngle(value);
+    return _sinSeries(angle) / _cosSeries(angle);
+}
+
+fn _atanCore(value: float): float {
+    var x: float = value;
+    var scale: float = 1.0;
+    while (x > 0.1) {
+        x = x / (1.0 + sqrt(1.0 + x * x));
+        scale = scale * 2.0;
+    }
+    const squared: float = x * x;
+    var term: float = x;
+    var sum: float = x;
+    var k: float = 1.0;
+    while (k <= 6.0) {
+        term = -term * squared;
+        sum = sum + term / (2.0 * k + 1.0);
+        k = k + 1.0;
+    }
+    return sum * scale;
+}
+
+fn atan(value: float): float {
+    if (value != value) {
+        return value;
+    }
+    const negative: bool = value < 0.0;
+    const magnitude: float = fabs(value);
+    var result: float = 0.0;
+    if (magnitude > 1.0) {
+        if (magnitude == 1.0 / 0.0) {
+            result = 1.5707963267948966;
+        } else {
+            result = 1.5707963267948966 - _atanCore(1.0 / magnitude);
+        }
+    } else {
+        result = _atanCore(magnitude);
+    }
+    if (negative) {
+        result = -result;
+    }
+    return result;
+}
+
+fn atan2(y: float, x: float): float {
+    if (y != y || x != x) {
+        return 0.0 / 0.0;
+    }
+    const inf: float = 1.0 / 0.0;
+    if (x == inf) {
+        if (y == inf) {
+            return 0.7853981633974483;
+        }
+        if (y == -inf) {
+            return -0.7853981633974483;
+        }
+        return 0.0;
+    }
+    if (x == -inf) {
+        if (y == inf) {
+            return 2.356194490192345;
+        }
+        if (y == -inf) {
+            return -2.356194490192345;
+        }
+        if (y >= 0.0) {
+            return 3.141592653589793;
+        }
+        return -3.141592653589793;
+    }
+    if (y == inf) {
+        return 1.5707963267948966;
+    }
+    if (y == -inf) {
+        return -1.5707963267948966;
+    }
+    if (x > 0.0) {
+        return atan(y / x);
+    }
+    if (x < 0.0) {
+        if (y >= 0.0) {
+            return atan(y / x) + 3.141592653589793;
+        }
+        return atan(y / x) - 3.141592653589793;
+    }
+    if (y > 0.0) {
+        return 1.5707963267948966;
+    }
+    if (y < 0.0) {
+        return -1.5707963267948966;
+    }
+    return 0.0;
+}
+
+fn asin(value: float): float {
+    if (value != value) {
+        return value;
+    }
+    if (value < -1.0 || value > 1.0) {
+        return 0.0 / 0.0;
+    }
+    if (value == 1.0) {
+        return 1.5707963267948966;
+    }
+    if (value == -1.0) {
+        return -1.5707963267948966;
+    }
+    return atan(value / sqrt(1.0 - value * value));
+}
+
+fn acos(value: float): float {
+    if (value != value) {
+        return value;
+    }
+    if (value < -1.0 || value > 1.0) {
+        return 0.0 / 0.0;
+    }
+    return atan2(sqrt(1.0 - value * value), value);
+}
+
+fn _expCore(value: float): float {
+    const exponent: float = floor(value / 0.6931471805599453);
+    const remainder: float = value - exponent * 0.6931471805599453;
+    var term: float = 1.0;
+    var sum: float = 1.0;
+    var i: float = 1.0;
+    while (i <= 14.0) {
+        term = term * remainder / i;
+        sum = sum + term;
+        i = i + 1.0;
+    }
+    var scale: float = 1.0;
+    var j: float = 0.0;
+    if (exponent >= 0.0) {
+        while (j < exponent) {
+            scale = scale * 2.0;
+            j = j + 1.0;
+        }
+    } else {
+        while (j < -exponent) {
+            scale = scale * 0.5;
+            j = j + 1.0;
+        }
+    }
+    return sum * scale;
+}
+
+fn exp(value: float): float {
+    if (value != value) {
+        return value;
+    }
+    if (value > 88.72284) {
+        return 1.0 / 0.0;
+    }
+    if (value < -103.97208) {
+        return 0.0;
+    }
+    return _expCore(value);
+}
+
+fn log(value: float): float {
+    if (value != value) {
+        return value;
+    }
+    if (value == 0.0) {
+        return -1.0 / 0.0;
+    }
+    if (value < 0.0) {
+        return 0.0 / 0.0;
+    }
+    if (value == 1.0 / 0.0) {
+        return 1.0 / 0.0;
+    }
+    var mantissa: float = value;
+    var exponent: float = 0.0;
+    while (mantissa >= 2.0) {
+        mantissa = mantissa * 0.5;
+        exponent = exponent + 1.0;
+    }
+    while (mantissa < 1.0) {
+        mantissa = mantissa * 2.0;
+        exponent = exponent - 1.0;
+    }
+    const z: float = (mantissa - 1.0) / (mantissa + 1.0);
+    const squared: float = z * z;
+    var term: float = z;
+    var sum: float = z;
+    var i: float = 1.0;
+    while (i <= 10.0) {
+        term = term * squared;
+        sum = sum + term / (2.0 * i + 1.0);
+        i = i + 1.0;
+    }
+    return exponent * 0.6931471805599453 + 2.0 * sum;
+}
+
+fn log2(value: float): float {
+    return log(value) / 0.6931471805599453;
+}
+
+fn log10(value: float): float {
+    return log(value) / 2.302585092994046;
+}
+
+fn sinh(value: float): float {
+    const positive: float = exp(value);
+    const negative: float = exp(-value);
+    return (positive - negative) * 0.5;
+}
+
+fn cosh(value: float): float {
+    const positive: float = exp(value);
+    const negative: float = exp(-value);
+    return (positive + negative) * 0.5;
+}
+
+fn tanh(value: float): float {
+    if (value > 20.0) {
+        return 1.0;
+    }
+    if (value < -20.0) {
+        return -1.0;
+    }
+    const positive: float = exp(value);
+    const negative: float = exp(-value);
+    return (positive - negative) / (positive + negative);
+}
+
+fn fpow(base: float, exponent: float): float {
+    if (exponent == 0.0) {
+        return 1.0;
+    }
+    if (base == 1.0) {
+        return 1.0;
+    }
+    if (base != base || exponent != exponent) {
+        return 0.0 / 0.0;
+    }
+    if (base == 0.0) {
+        if (exponent > 0.0) {
+            return 0.0;
+        }
+        return 1.0 / 0.0;
+    }
+    if (base > 0.0) {
+        return exp(exponent * log(base));
+    }
+    const integerExponent: float = floor(exponent);
+    if (integerExponent != exponent) {
+        return 0.0 / 0.0;
+    }
+    const parity: float = exponent - 2.0 * floor(exponent * 0.5);
+    const magnitude: float = exp(exponent * log(-base));
+    if (parity != 0.0) {
+        return -magnitude;
+    }
+    return magnitude;
+}
+
+fn hypot(x: float, y: float): float {
+    const ax: float = fabs(x);
+    const ay: float = fabs(y);
+    if (ax == 0.0) {
+        return ay;
+    }
+    if (ay == 0.0) {
+        return ax;
+    }
+    const largest: float = fmax(ax, ay);
+    if (largest == 1.0 / 0.0) {
+        return 1.0 / 0.0;
+    }
+    const a: float = ax / largest;
+    const b: float = ay / largest;
+    return largest * sqrt(a * a + b * b);
+}
+
+fn cbrt(value: float): float {
+    if (value == 0.0) {
+        return value;
+    }
+    if (value < 0.0) {
+        return -exp(log(-value) / 3.0);
+    }
+    return exp(log(value) / 3.0);
+}
+
+fn fsign(value: float): float {
+    if (value != value) {
+        return 0.0 / 0.0;
+    }
+    if (value > 0.0) {
+        return 1.0;
+    }
+    if (value < 0.0) {
+        return -1.0;
+    }
+    return 0.0;
+}
+
+fn asinh(value: float): float {
+    if (value != value) {
+        return value;
+    }
+    const negative: bool = value < 0.0;
+    const magnitude: float = fabs(value);
+    const result: float = log(magnitude + sqrt(magnitude * magnitude + 1.0));
+    if (negative) {
+        return -result;
+    }
+    return result;
+}
+
+fn acosh(value: float): float {
+    if (value != value) {
+        return value;
+    }
+    if (value < 1.0) {
+        return 0.0 / 0.0;
+    }
+    return log(value + sqrt(value * value - 1.0));
+}
+
+fn atanh(value: float): float {
+    if (value != value) {
+        return value;
+    }
+    if (value == 1.0) {
+        return 1.0 / 0.0;
+    }
+    if (value == -1.0) {
+        return -1.0 / 0.0;
+    }
+    if (value < -1.0 || value > 1.0) {
+        return 0.0 / 0.0;
+    }
+    return 0.5 * log((1.0 + value) / (1.0 - value));
+}
+
+fn sign(value: int): int {
+    if (value > 0) {
+        return 1;
+    }
+    if (value < 0) {
+        return -1;
+    }
+    return 0;
+}

@@ -14,6 +14,12 @@ compiler; see [roadmap.md](roadmap.md).
 
 ### Added
 
+- Full f32 transcendental functions in the embedded `math` package: `sin`, `cos`, `tan`,
+  `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`,
+  `exp`, `log`, `log2`, `log10`, `fpow`, `hypot`, `cbrt`, `fsign`, and integer `sign`.
+  Implemented as Yenscript functions compiled with the importing module (no new host
+  imports); covered by the `math-extra` runtime fixture.
+
 - Records (structs) with value semantics and flat typed tables: `record Vec2 { x: float;
   y: float; }`, named-field construction `Vec2 { x: 1.0, y: 2.0 }`, field get/set,
   deep copies on init/assignment/return/argument passing/record literals/table
