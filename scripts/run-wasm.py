@@ -91,6 +91,11 @@ def run(filename, fuel, max_memory_mib):
         console_colors["background"] = value
         sys.stdout.write("\x1b[" + str(color_background[value]) + "m")
         sys.stdout.flush()
+    def reset_color():
+        console_colors["text"] = 7
+        console_colors["background"] = 0
+        sys.stdout.write("\x1b[0m")
+        sys.stdout.flush()
     linker.define_func("env", "console_get_text_color",
                        wasmtime.FuncType([], [wasmtime.ValType.i32()]), get_text_color)
     linker.define_func("env", "console_set_text_color",
@@ -99,6 +104,8 @@ def run(filename, fuel, max_memory_mib):
                        wasmtime.FuncType([], [wasmtime.ValType.i32()]), get_background_color)
     linker.define_func("env", "console_set_background_color",
                        wasmtime.FuncType([wasmtime.ValType.i32()], []), set_background_color)
+    linker.define_func("env", "console_reset_color",
+                       wasmtime.FuncType([], []), reset_color)
     def random_bits():
         value = random.getrandbits(32)
         return value - (1 << 32) if value >= (1 << 31) else value

@@ -16,8 +16,8 @@ compiler; see [roadmap.md](roadmap.md).
 
 - Console colors: `console.color` enum (16 `ConsoleColor` values),
   `console.BackgroundColor`, and `console.TextColor` / `console.ForegroundColor`
-  read/write properties, with case-insensitive built-in names and host color
-  imports.
+  read/write properties plus `console:resetColor()`, with case-insensitive
+  built-in names and host color imports.
 
 - Full f32 transcendental functions in the embedded `math` package: `sin`, `cos`, `tan`,
   `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`,

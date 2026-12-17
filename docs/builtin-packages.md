@@ -122,15 +122,18 @@ for the built-in `system` package.
 | --- | --- |
 | `console.BackgroundColor` | `env.console_get_background_color()`, `env.console_set_background_color(color)` |
 | `console.TextColor` (alias `console.ForegroundColor`) | `env.console_get_text_color()`, `env.console_set_text_color(color)` |
+| `console:resetColor()` | `env.console_reset_color()` |
 
 ```yenscript
 console.BackgroundColor = console.color.green;
 console.TextColor = console.color.green;
 console.ForegroundColor = console.color.white;
+console:resetColor();
 ```
 
 The properties are read/write and return the current color. Invalid color indices
-trap in the host. Yenrun emits ANSI SGR color sequences; other hosts may map the
+trap in the host. `console:resetColor()` restores text to `gray` (7) and
+background to `black` (0) and emits the terminal reset sequence. Yenrun emits ANSI SGR color sequences; other hosts may map the
 same numeric colors to their own console API.
 
 ### `strings`

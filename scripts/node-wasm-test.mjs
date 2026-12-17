@@ -84,6 +84,11 @@ function runFixture(wasmPath) {
     consoleColors.background = value;
     process.stdout.write(`\x1b[${colorBackground[value]}m`);
   };
+  env.console_reset_color = () => {
+    consoleColors.text = 7;
+    consoleColors.background = 0;
+    process.stdout.write("\x1b[0m");
+  };
 
   const host = {};
   if (stem === "external") {

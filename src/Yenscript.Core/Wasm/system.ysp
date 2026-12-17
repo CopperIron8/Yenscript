@@ -31,6 +31,7 @@ native object console {
     method _setBackgroundColor(value: color): void @host "env" "console_set_background_color";
     method _getTextColor(): color @host "env" "console_get_text_color";
     method _setTextColor(value: color): void @host "env" "console_set_text_color";
+    method resetColor(): void @host "env" "console_reset_color";
     // Internal bridge used by console:read; writes UTF-8 bytes into module
     // memory and returns the number of bytes written.
     method _readRaw(buffer: int, capacity: int): int @host "env" "console_read";

@@ -134,6 +134,15 @@ fn run() -> Result<bool> {
             Ok(())
         },
     )?;
+    let text = text_color.clone();
+    let background = background_color.clone();
+    linker.func_wrap("env", "console_reset_color", move || -> Result<()> {
+        text.store(7, Ordering::Relaxed);
+        background.store(0, Ordering::Relaxed);
+        print!("\x1b[0m");
+        std::io::stdout().flush()?;
+        Ok(())
+    })?;
     linker.func_wrap("env", "random_bits", || -> i32 {
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

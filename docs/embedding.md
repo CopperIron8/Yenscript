@@ -31,7 +31,7 @@ once to seed the random generator before `main` runs.
 Color properties use `env.console_get_background_color() -> i32`,
 `env.console_set_background_color(i32) -> ()`,
 `env.console_get_text_color() -> i32`, and
-`env.console_set_text_color(i32) -> ()`.
+`env.console_set_text_color(i32) -> ()`, and `env.console_reset_color() -> ()`.
 Native declarations in resolved packages are linked as imports, not executable plugins.
 Yenscript functions declared in packages are compiled into the module instead.
 Portable built-in math, JSON, string, and conversion routines do not import host
@@ -84,7 +84,7 @@ Not standardized and supplied by the host:
 - `env.console_print`, `env.console_warning`, `env.console_error`,
   `env.console_read`, `env.console_beep`, `env.console_get_background_color`,
   `env.console_set_background_color`, `env.console_get_text_color`,
-  `env.console_set_text_color`, `env.random_bits`, and any package
+  `env.console_set_text_color`, `env.console_reset_color`, `env.random_bits`, and any package
   imports declared by the module;
 - fuel or time limits, memory ceilings, stack size, and trap/error reporting;
 - the `alloc`/`free` ownership policy and the instance lifetime.
@@ -370,6 +370,7 @@ fn main() -> anyhow::Result<()> {
     linker.func_wrap("env", "console_get_text_color", || -> i32 { 7 })?;
     linker.func_wrap("env", "console_set_background_color", |_value: i32| -> anyhow::Result<()> { Ok(()) })?;
     linker.func_wrap("env", "console_set_text_color", |_value: i32| -> anyhow::Result<()> { Ok(()) })?;
+    linker.func_wrap("env", "console_reset_color", || -> anyhow::Result<()> { Ok(()) })?;
     let mut store = Store::new(&engine, ());
     store.set_fuel(1_000_000)?;
     let instance = linker.instantiate(&mut store, &module)?;
