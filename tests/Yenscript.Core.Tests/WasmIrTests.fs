@@ -18,6 +18,12 @@ module WasmIrTests =
                 | ForBlock(condition, body, step) -> flatten condition @ flatten body @ flatten step
                 | NewTable(_, _, elements) -> elements |> List.collect flatten
                 | NewManagedTable(_, _, elements) -> elements |> List.collect flatten
+                | NewRecord(_, fields)
+                | NewManagedRecord(_, fields) -> fields |> List.collect (fun (_, code) -> flatten code)
+                | NewRecordTable(_, _, elements)
+                | NewManagedRecordTable(_, _, elements) ->
+                    elements
+                    |> List.collect (fun fields -> fields |> List.collect (fun (_, code) -> flatten code))
                 | _ -> []))
 
     let private checkFunction (ir: WasmModule) (fn: WasmFunction) =
@@ -44,6 +50,12 @@ module WasmIrTests =
                 Assert.Equal(ValType.I32, temp.Type)
                 Assert.Equal(locals.[temp.Index], temp.Type)
                 Assert.True(elementType = ValType.I32 || elementType = ValType.F32)
+            | NewRecord(temp, _)
+            | NewManagedRecord(temp, _)
+            | NewRecordTable(temp, _, _)
+            | NewManagedRecordTable(temp, _, _) ->
+                Assert.Equal(ValType.I32, temp.Type)
+                Assert.Equal(locals.[temp.Index], temp.Type)
             | FunctionCall target ->
                 let called = ir.Functions |> List.find (fun f -> f.Index = target.Index)
                 Assert.Equal(called.Signature, target.Signature)

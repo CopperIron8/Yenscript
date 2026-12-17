@@ -35,6 +35,12 @@ native function publish(value: AomHandle): AomHandle @host "aom" "publish";
                     | ForBlock(condition, body, step) -> flatten condition @ flatten body @ flatten step
                     | NewTable(_, _, elements)
                     | NewManagedTable(_, _, elements) -> elements |> List.collect flatten
+                    | NewRecord(_, fields)
+                    | NewManagedRecord(_, fields) -> fields |> List.collect (fun (_, code) -> flatten code)
+                    | NewRecordTable(_, _, elements)
+                    | NewManagedRecordTable(_, _, elements) ->
+                        elements
+                        |> List.collect (fun fields -> fields |> List.collect (fun (_, code) -> flatten code))
                     | _ -> []))
 
         moduleFile.Hosts

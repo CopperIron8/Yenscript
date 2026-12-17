@@ -621,6 +621,35 @@ module WasmCompilerTests =
             Assert.Contains("i32.eq", wat)
         | Error errors -> failwithf "%A" errors
 
+    [<Theory>]
+    [<InlineData("record V { x: float; y: float; } fn main() { const a: V = V { x: 1.0, y: 2.0 }; }")>]
+    [<InlineData("record V { x: int; } fn main() { const a: V = V { x: 1 }; const b: V = a; }")>]
+    [<InlineData("record V { x: int; } fn f(v: V): int { return v.x; } fn main() { const n: int = f(V { x: 5 }); }")>]
+    [<InlineData("record V { x: int; } fn main() { const t: table<V> = { V { x: 1 }, V { x: 2 } }; const a: V = t:Get(0); t:Set(1, a); }")>]
+    [<InlineData("record Inner { x: int; } record Outer { inner: Inner; } fn main() { const o: Outer = Outer { inner: Inner { x: 1 } }; }")>]
+    [<InlineData("record V { x: int; } fn main() { const a: V = V { x: 1 }; if (a == V { x: 1 }) {} }")>]
+    [<InlineData("record V { s: string; } fn main() { const a: V = V { s: \"x\" }; }")>]
+    let ``records compile`` source =
+        match WasmCompiler.compile source with
+        | Ok _ -> ()
+        | Error errors -> failwithf "%A" errors
+
+    [<Theory>]
+    [<InlineData("record V { x: int; } fn main() { const a: V = V { }; }", "E219")>]
+    [<InlineData("record V { x: int; y: int; } fn main() { const a: V = V { x: 1 }; }", "E219")>]
+    [<InlineData("record V { x: int; } fn main() { const a: V = V { x: 1, x: 2 }; }", "E219")>]
+    [<InlineData("record V { x: int; } fn main() { const a: V = V { x: 1, y: 2 }; }", "E219")>]
+    [<InlineData("record V { x: int; } fn main() { const a: V = V { x: 1 }; const n: int = a.y; }", "E106")>]
+    [<InlineData("fn main() { const a: Missing = Missing { x: 1 }; }", "E102")>]
+    [<InlineData("record V { x: int; } record V { y: int; } fn main() {}", "E112")>]
+    [<InlineData("record V { x: int; x: int; } fn main() {}", "E112")>]
+    [<InlineData("record V { x: int; } fn main() { const t: table<V> = { null }; }", "E105")>]
+    [<InlineData("record V { x: int; } fn main() { const a: V = V { x: 1 }; a = V { x: 2 }; }", "E218")>]
+    let ``record errors are diagnosed`` source code =
+        match WasmCompiler.compile source with
+        | Error errors -> Assert.Contains(code, errors |> List.map (fun d -> d.Code))
+        | other -> failwithf "%A" other
+
     [<Fact>]
     let ``folded constants emit no locals or stores in main`` () =
         let source =
