@@ -206,6 +206,9 @@ module WasmCompilerTests =
     [<InlineData("fn accept(a: table<int>) {} fn main() { accept({}); var a: table<int> = {1}; a = {}; a = null; }")>]
     [<InlineData("fn main() { const a: table<table<int>> = {{},{}}; }")>]
     [<InlineData("fn main() { const a: table<table<int>> = {{},{1}}; const b: table<int> = a:Get(1); b:Set(0,2); }")>]
+    [<InlineData("fn main() { const a: table<int> = {1,2}; a:APPEND(3); a:resize(5); a:Resize(1); }")>]
+    [<InlineData("fn main() { const a: table<float> = {1.0}; a:Append(2.0); a:Resize(2); }")>]
+    [<InlineData("record V { x: int; name: string; } fn main() { const t: table<V> = { V { x: 1, name: \"a\" } }; t:Append(V { x: 2, name: \"b\" }); t:Resize(3); }")>]
     let ``string and table values use linear memory`` source =
         match WasmCompiler.compile source with
         | Ok wat ->
@@ -220,6 +223,9 @@ module WasmCompilerTests =
     [<InlineData("fn main() { const a: int = null; }", "E105")>]
     [<InlineData("fn main() { const a: string = null; }", "E105")>]
     [<InlineData("fn main() { const a: table<int> = {1}; a:Set(0,true); }", "E105")>]
+    [<InlineData("fn main() { const a: table<int> = {1}; a:Append(true); }", "E105")>]
+    [<InlineData("fn main() { const a: table<int> = {1}; a:Resize(true); }", "E105")>]
+    [<InlineData("record V { x: int; } fn main() { const a: table<V> = { V { x: 1 } }; a:Append(null); }", "E105")>]
     [<InlineData("fn main() { const a: table<int> = {1}; const x: int = a:Get(false); }", "E105")>]
     let ``memory value type errors are diagnosed`` source code =
         match WasmCompiler.compile source with
@@ -328,7 +334,7 @@ module WasmCompilerTests =
         | Ok wat ->
             Assert.Contains("(param f32)", wat)
             Assert.Contains("(result f32)", wat)
-            Assert.Contains("f32.store offset=8", wat)
+            Assert.Contains("f32.store offset=16", wat)
         | Error errors -> failwithf "%A" errors
 
     [<Fact>]

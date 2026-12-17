@@ -43,7 +43,7 @@ module WasmRuntime =
     (global.set $heap (local.get $end))
     (i32.add (local.get $node) (i32.const 16))
   )
-  (func (export "free") (param $ptr i32) (param $size i32) (local $node i32)
+  (func $free (export "free") (param $ptr i32) (param $size i32) (local $node i32)
     (if (i32.lt_s (local.get $size) (i32.const 0)) (then unreachable))
     (if (i32.and (local.get $ptr) (i32.const 7)) (then unreachable))
     (if (i32.lt_u (local.get $ptr) (i32.const PAYLOAD_START)) (then unreachable))
@@ -55,6 +55,8 @@ module WasmRuntime =
     (i32.store offset=4 (local.get $node) (global.get $free_head))
     (global.set $free_head (local.get $node))
   )
+  (func $raw_alloc (param $size i32) (result i32)
+    (call $alloc (local.get $size)))
 """
          |> fun text -> text.Replace("HEAP_START", string heapStart).Replace("PAYLOAD_START", string (heapStart + 16)))
 

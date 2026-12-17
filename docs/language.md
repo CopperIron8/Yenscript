@@ -432,10 +432,20 @@ fn main() {
 - `values.Length` is the element count. `values:Get(index)` and
   `values:Set(index, value)` use zero-based indices. Negative or out-of-range indices
   trap; reading `Length`/`Get`/`Set` on a null table traps.
+- `values:Append(value)` adds one element at the end, growing the backing storage
+  geometrically when needed. `values:Resize(newLength)` changes the element count:
+  it keeps the existing prefix, grows capacity when needed, and initializes new
+  elements with their type's default value. Negative lengths trap.
+- Growing initializes new slots as zero values (`0`, `0.0`, `false`, enum ordinal
+  `0`, null table/native/record references) and empty strings. Shrinking preserves
+  the prefix. In automatic ownership mode, shrinking releases removed managed
+  elements; newly grown strings are empty immutable strings.
 - Tables are mutable and shared by reference: assigning a table or passing it to a
   function copies the reference, not the elements. Strings inside tables are immutable.
-- There is currently no `Append`, `Resize`, delete, iteration syntax, or keyed-table
-  API. The storage is not garbage-collected; see allocation ownership in the
+- `table<Record>` uses the same `Append`/`Resize` operations with flat, inline record
+  slots; record arguments are copied by value. There is currently no delete,
+  iteration syntax, or keyed-table API. The storage is not garbage-collected; see
+  allocation ownership in the
   [ABI documentation](embedding.md).
 
 ## Records

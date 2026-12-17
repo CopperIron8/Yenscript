@@ -1,0 +1,52 @@
+@AutomaticOwnershipManagment;
+using package system;
+from system import *;
+
+record Item { name: string; count: int; }
+
+fn main() {
+    const ints: table<int> = {1, 2};
+    ints:Append(3);
+    ints:Resize(5);
+    if (ints.Length == 5 && ints:Get(2) == 3 && ints:Get(4) == 0) {
+        console:print("int-resize-ok");
+    }
+    ints:Resize(1);
+    ints:Append(9);
+    if (ints.Length == 2 && ints:Get(1) == 9) {
+        console:print("int-shrink-ok");
+    }
+
+    const words: table<string> = {"a"};
+    words:Append(strings:concat("b", "c"));
+    words:Resize(3);
+    if (words.Length == 3 && words:Get(1) == "bc" && words:Get(2) == "") {
+        console:print("string-resize-ok");
+    }
+    words:Resize(1);
+    words:Append("z");
+    if (words:Get(1) == "z") {
+        console:print("string-shrink-ok");
+    }
+
+    const items: table<Item> = { Item { name: "a", count: 1 } };
+    items:Append(Item { name: strings:concat("b", "c"), count: 2 });
+    items:Resize(3);
+    if (items.Length == 3 && items:Get(1).name == "bc" && items:Get(2).count == 0 && items:Get(2).name == "") {
+        console:print("record-resize-ok");
+    }
+    items:Resize(1);
+    items:Resize(2);
+    if (items:Get(1).name == "") {
+        console:print("record-regrow-ok");
+    }
+
+    for (var i: int = 0; i < 200; i++) {
+        const s: table<string> = {"a"};
+        s:Append(strings:concat("x", "y"));
+        s:Resize(4);
+        s:Resize(1);
+        s:Append("q");
+    }
+    console:print("churn-ok");
+}

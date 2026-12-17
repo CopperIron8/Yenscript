@@ -79,6 +79,9 @@ type WasmInstruction =
     | Store of valueType: ValType * byteOffset: int
     | TableGet of elementType: ValType
     | TableSet of elementType: ValType
+    | TableGrow of elementSize: int
+    | TableResize of elementSize: int
+    | TableFreePayload of elementSize: int
     | IfBlock of WasmInstruction list * WasmInstruction list
     | IfValue of resultType: ValType * thenBody: WasmInstruction list * elseBody: WasmInstruction list
     | WhileBlock of condition: WasmInstruction list * body: WasmInstruction list

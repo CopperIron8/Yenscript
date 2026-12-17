@@ -50,7 +50,7 @@ little-endian.
 | string inside generated code | pointer to an eight-byte descriptor |
 | string argument to external host | two arguments: payload ptr, byte length |
 | string returned from host | one i32 pointer to a string descriptor |
-| table | i32 pointer to header plus slots |
+| table | i32 pointer to a 16-byte descriptor with a payload pointer |
 | native object | opaque i32 handle owned/validated by the host; 0 means null |
 | enum | i32 ordinal; host must respect its declaration |
 
@@ -60,10 +60,17 @@ to allocate descriptor + UTF-8 bytes, writes the descriptor and payload, and ret
 the descriptor pointer. Never free a returned string while generated code can use it.
 Strings are immutable by language convention, not protected memory regions.
 
-Table layout: `[elementCount: u32, stride: u32=4, elements...]`.
-Each element occupies four bytes: an integer, boolean, enum ordinal, native handle, f32
-float, or reference to a string/nested table. Tables are mutable; aliases share contents.
-`Get`/`Set` trap for null or invalid indices. Length of a string is its byte length.
+Table descriptor (v2): `[elementCount: u32, capacity: u32, payloadPointer: u32,
+reserved: u32]`. Normal tables store four-byte elements at `payloadPointer`: an
+integer, boolean, enum ordinal, native handle, f32 float, or reference to a
+string/nested table. Flat `table<record>` payloads store inline 4-byte record fields
+with a compile-time element stride. A literal allocates its initial payload directly
+after the 16-byte descriptor (`descriptor + 16`); `Append` and `Resize` may allocate a
+separate payload and update the descriptor's pointer, so table aliases remain valid.
+Tables are mutable; aliases share contents. `Get`/`Set` trap for null or invalid
+indices. `Append`/`Resize` are compiler/runtime operations; their payload buffers use
+the raw allocator and are freed with the descriptor in automatic ownership mode.
+Length of a string is its byte length.
 
 ## Portability and required features
 
@@ -179,7 +186,7 @@ checked UTF-8 ranges, no WASI filesystem/network grants, and source-map reportin
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "source": "/absolute/path/main.ys",
   "sourceSha256": "...",
   "wasmSha256": "...",
@@ -198,7 +205,7 @@ checked UTF-8 ranges, no WASI filesystem/network grants, and source-map reportin
 omitted. `functionIndex` uses the binary function index space, which includes imported
 functions and generated runtime helpers. Parameter and result types are not repeated
 in metadata; the host knows them from the source or package declaration. The field is
-additive within metadata version 1, so readers that ignore it remain compatible.
+additive within metadata version 2, so readers that ignore it remain compatible.
 
 Offsets are read from the **actual assembled code section**. The compiler emits
 non-optimizing nop markers for statement starts; WABT's ordinary assembly preserves
@@ -231,9 +238,11 @@ and bools remain i32 references/values. The metadata reader recognizes the f32
 instructions the emitter can produce (`f32.const`, loads/stores, comparisons,
 arithmetic, and numeric conversions).
 
-ABI and metadata **remain version 1**: no string/table/allocation layout changes,
-no new exports, imports, WASI or start-section behavior. The refactor's fixture
-baseline pins WABT 1.0.42 and records WAT/WASM checksums and source-marker counts in
+ABI and metadata are **version 2**. The table descriptor changed from v1's inline
+`[elementCount, stride=4, elements...]` layout to the capacity-aware descriptor above;
+`Append`/`Resize` can move the payload while keeping the descriptor pointer stable.
+String layout, allocation headers, exports, imports, WASI, and start-section behavior
+are unchanged. The fixture baseline pins WABT 1.0.42 and records WAT/WASM checksums and source-marker counts in
 `tests/Yenscript.Core.Tests/Fixtures/Wasm/ir-baseline.json`. Runtime tests assert
 that actual nop instruction boundaries retain their exact one-based source positions.
 An intentional later ABI/layout change requires updating metadata version and tests;

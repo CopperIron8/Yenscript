@@ -815,13 +815,13 @@ module WasmCompiler =
                     let ptr = allocateLocal ValType.I32
                     let count = allocateLocal ValType.I32
                     let fields = recordFields rname position
+                    let elementSize = 4 * fields.Length
 
                     let releaseChildren =
                         if fields |> List.exists (fun f -> isManaged f.Ty) then
                             let length = allocateLocal ValType.I32
                             let index = allocateLocal ValType.I32
                             let address = allocateLocal ValType.I32
-                            let elementSize = 4 * fields.Length
 
                             let fieldReleases =
                                 fields
@@ -840,11 +840,10 @@ module WasmCompiler =
                               WhileBlock(
                                   [ LocalGet index; LocalGet length; Numeric(ValType.I32, NumericOp.LessThan) ],
                                   [ LocalGet ptr
+                                    Load(ValType.I32, 8)
                                     LocalGet index
                                     i32 elementSize
                                     Numeric(ValType.I32, NumericOp.Multiply)
-                                    Numeric(ValType.I32, NumericOp.Add)
-                                    i32 4
                                     Numeric(ValType.I32, NumericOp.Add)
                                     LocalSet address ]
                                   @ fieldReleases
@@ -858,7 +857,11 @@ module WasmCompiler =
                       ManagedDec
                       LocalSet count
                       LocalGet count
-                      IfBlock(releaseChildren @ [ LocalGet ptr; ManagedFree ], []) ]
+                      IfBlock(
+                          releaseChildren
+                          @ [ LocalGet ptr; TableFreePayload elementSize; LocalGet ptr; ManagedFree ],
+                          []
+                      ) ]
                 | Ty.Table element ->
                     let ptr = allocateLocal ValType.I32
                     let count = allocateLocal ValType.I32
@@ -889,7 +892,11 @@ module WasmCompiler =
                       ManagedDec
                       LocalSet count
                       LocalGet count
-                      IfBlock(releaseChildren @ [ LocalGet ptr; ManagedFree ], []) ]
+                      IfBlock(
+                          releaseChildren
+                          @ [ LocalGet ptr; TableFreePayload 4; LocalGet ptr; ManagedFree ],
+                          []
+                      ) ]
                 | _ -> []
 
             let releaseLocalsCode (entries: seq<WasmLocal * Ty>) (position: Position) =
@@ -969,9 +976,7 @@ module WasmCompiler =
 
                 match receiver.Kind with
                 | Name n when not (Map.containsKey n locals) ->
-                    imported
-                    |> Set.toList
-                    |> List.tryPick (fun reference -> matches reference n)
+                    imported |> Set.toList |> List.tryPick (fun reference -> matches reference n)
                 | Member({ Kind = Name alias }, n) when
                     Map.containsKey alias aliases && not (Map.containsKey alias locals)
                     ->
@@ -996,10 +1001,7 @@ module WasmCompiler =
                     let getter =
                         if ignoreCaseEquals name "BackgroundColor" then
                             Some "console._getBackgroundColor"
-                        elif
-                            ignoreCaseEquals name "TextColor"
-                            || ignoreCaseEquals name "ForegroundColor"
-                        then
+                        elif ignoreCaseEquals name "TextColor" || ignoreCaseEquals name "ForegroundColor" then
                             Some "console._getTextColor"
                         else
                             None
@@ -1025,10 +1027,7 @@ module WasmCompiler =
                     let setter =
                         if ignoreCaseEquals name "BackgroundColor" then
                             Some "console._setBackgroundColor"
-                        elif
-                            ignoreCaseEquals name "TextColor"
-                            || ignoreCaseEquals name "ForegroundColor"
-                        then
+                        elif ignoreCaseEquals name "TextColor" || ignoreCaseEquals name "ForegroundColor" then
                             Some "console._setTextColor"
                         else
                             None
@@ -1591,9 +1590,7 @@ module WasmCompiler =
                             Ty.Table elementType, [ NewManagedTable(temp, storageType elementType, valueCodes) ]
                         else
                             Ty.Table elementType, [ NewTable(temp, storageType elementType, valueCodes) ]
-                | Member(receiver, name) when
-                    (tryConsoleColorMember locals receiver name |> Option.isSome)
-                    ->
+                | Member(receiver, name) when (tryConsoleColorMember locals receiver name |> Option.isSome) ->
                     tryConsoleColorMember locals receiver name |> Option.get
                 | Member(receiver, name) when staticType locals receiver |> Option.isSome ->
                     let reference, typ = staticType locals receiver |> Option.get
@@ -1809,11 +1806,10 @@ module WasmCompiler =
                             @ [ LocalGet indexLocal; i32 0; Numeric(ValType.I32, NumericOp.LessThan) ]
                             @ [ IfBlock([ Unreachable ], []) ]
                             @ [ LocalGet tableLocal
+                                Load(ValType.I32, 8)
                                 LocalGet indexLocal
                                 i32 elementSize
                                 Numeric(ValType.I32, NumericOp.Multiply)
-                                Numeric(ValType.I32, NumericOp.Add)
-                                i32 4
                                 Numeric(ValType.I32, NumericOp.Add)
                                 LocalSet addrLocal ]
 
@@ -1895,6 +1891,168 @@ module WasmCompiler =
                             @ fieldOps
                             @ itemRelease
                             @ releaseReceiver ()
+                        | [ itemArg ] when ignoreCaseEquals name "Append" ->
+                            let actualItem, item =
+                                if automatic then
+                                    managedExpression locals itemArg
+                                else
+                                    expression locals itemArg
+
+                            if not (compatible (Ty.Record rname) actualItem) then
+                                abort "E105" "Use table:Append(element) or table:Resize(length)" expr.Span.Start
+
+                            if actualItem = Ty.Null then
+                                abort "E105" "table<record> cannot contain null elements" expr.Span.Start
+
+                            let srcLocal = allocateLocal ValType.I32
+                            let oldLenLocal = allocateLocal ValType.I32
+                            let addressLocal = allocateLocal ValType.I32
+
+                            let fieldOps =
+                                fields
+                                |> List.collect (fun f ->
+                                    let tmp = allocateLocal f.Storage
+                                    let load = [ LocalGet srcLocal; Load(f.Storage, f.Offset) ]
+
+                                    let newVal =
+                                        match f.Ty with
+                                        | Ty.Record sub -> copyRecord sub load expr.Span.Start
+                                        | _ when automatic && isManaged f.Ty ->
+                                            load @ managedRetainCode f.Ty expr.Span.Start
+                                        | _ -> load
+
+                                    newVal
+                                    @ [ LocalSet tmp
+                                        LocalGet addressLocal
+                                        LocalGet tmp
+                                        Store(f.Storage, f.Offset) ])
+
+                            let itemRelease =
+                                if automatic then
+                                    [ LocalGet srcLocal ] @ managedReleaseCode (Ty.Record rname) expr.Span.Start
+                                else
+                                    []
+
+                            Ty.Void,
+                            value
+                            @ [ LocalSet tableLocal ]
+                            @ item
+                            @ [ LocalSet srcLocal
+                                LocalGet tableLocal
+                                Load(ValType.I32, 0)
+                                LocalSet oldLenLocal
+                                LocalGet tableLocal
+                                LocalGet oldLenLocal
+                                i32 1
+                                Numeric(ValType.I32, NumericOp.Add)
+                                TableGrow elementSize
+                                LocalGet tableLocal
+                                Load(ValType.I32, 8)
+                                LocalGet oldLenLocal
+                                i32 elementSize
+                                Numeric(ValType.I32, NumericOp.Multiply)
+                                Numeric(ValType.I32, NumericOp.Add)
+                                LocalSet addressLocal ]
+                            @ fieldOps
+                            @ [ LocalGet tableLocal
+                                LocalGet oldLenLocal
+                                i32 1
+                                Numeric(ValType.I32, NumericOp.Add)
+                                Store(ValType.I32, 0) ]
+                            @ itemRelease
+                            @ releaseReceiver ()
+                        | [ lengthArg ] when ignoreCaseEquals name "Resize" ->
+                            let actualLength, lengthCode = expression locals lengthArg
+
+                            if actualLength <> Ty.Int then
+                                abort "E105" "Use table:Append(element) or table:Resize(length)" expr.Span.Start
+
+                            let newLenLocal = allocateLocal ValType.I32
+                            let oldLenLocal = allocateLocal ValType.I32
+                            let resizeIndex = allocateLocal ValType.I32
+                            let resizeAddress = allocateLocal ValType.I32
+
+                            let boundsCheck =
+                                [ LocalGet newLenLocal; i32 0; Numeric(ValType.I32, NumericOp.LessThan) ]
+                                @ [ IfBlock([ Unreachable ], []) ]
+
+                            let releaseFields =
+                                fields
+                                |> List.collect (fun f ->
+                                    if isManaged f.Ty then
+                                        [ LocalGet resizeAddress; Load(f.Storage, f.Offset) ]
+                                        @ managedReleaseCode f.Ty expr.Span.Start
+                                    else
+                                        [])
+
+                            let releaseRemoved =
+                                if automatic && not releaseFields.IsEmpty then
+                                    [ LocalGet newLenLocal
+                                      LocalSet resizeIndex
+                                      WhileBlock(
+                                          [ LocalGet resizeIndex
+                                            LocalGet oldLenLocal
+                                            Numeric(ValType.I32, NumericOp.LessThan) ],
+                                          [ LocalGet tableLocal
+                                            Load(ValType.I32, 8)
+                                            LocalGet resizeIndex
+                                            i32 elementSize
+                                            Numeric(ValType.I32, NumericOp.Multiply)
+                                            Numeric(ValType.I32, NumericOp.Add)
+                                            LocalSet resizeAddress ]
+                                          @ releaseFields
+                                          @ [ LocalGet resizeIndex
+                                              i32 1
+                                              Numeric(ValType.I32, NumericOp.Add)
+                                              LocalSet resizeIndex ]
+                                      ) ]
+                                else
+                                    []
+
+                            let stringFields = fields |> List.filter (fun f -> f.Ty = Ty.String)
+
+                            let initializeStrings =
+                                if not stringFields.IsEmpty then
+                                    let stringStores =
+                                        stringFields
+                                        |> List.collect (fun f ->
+                                            [ LocalGet resizeAddress
+                                              i32 (stringLiteral "")
+                                              Store(f.Storage, f.Offset) ])
+
+                                    [ LocalGet oldLenLocal
+                                      LocalSet resizeIndex
+                                      WhileBlock(
+                                          [ LocalGet resizeIndex
+                                            LocalGet newLenLocal
+                                            Numeric(ValType.I32, NumericOp.LessThan) ],
+                                          [ LocalGet tableLocal
+                                            Load(ValType.I32, 8)
+                                            LocalGet resizeIndex
+                                            i32 elementSize
+                                            Numeric(ValType.I32, NumericOp.Multiply)
+                                            Numeric(ValType.I32, NumericOp.Add)
+                                            LocalSet resizeAddress ]
+                                          @ stringStores
+                                          @ [ LocalGet resizeIndex
+                                              i32 1
+                                              Numeric(ValType.I32, NumericOp.Add)
+                                              LocalSet resizeIndex ]
+                                      ) ]
+                                else
+                                    []
+
+                            Ty.Void,
+                            value
+                            @ [ LocalSet tableLocal ]
+                            @ lengthCode
+                            @ [ LocalSet newLenLocal ]
+                            @ boundsCheck
+                            @ [ LocalGet tableLocal; Load(ValType.I32, 0); LocalSet oldLenLocal ]
+                            @ releaseRemoved
+                            @ [ LocalGet tableLocal; LocalGet newLenLocal; TableResize elementSize ]
+                            @ initializeStrings
+                            @ releaseReceiver ()
                         | _ -> abort "E105" "Use table:Get(int) or table:Set(int, element)" expr.Span.Start
                     | Some(Ty.Table element, value) ->
                         let managedElement = automatic && isManaged element
@@ -1907,7 +2065,7 @@ module WasmCompiler =
 
                         let tableLocal = allocateLocal ValType.I32
                         let indexLocal = allocateLocal ValType.I32
-                        let itemLocal = allocateLocal ValType.I32
+                        let itemLocal = allocateLocal (storageType element)
                         let oldLocal = allocateLocal ValType.I32
                         let resultLocal = allocateLocal ValType.I32
 
@@ -1998,6 +2156,104 @@ module WasmCompiler =
                                     @ item
                                     @ [ TableSet(storageType element) ]
                                     @ releaseReceiver ()
+                        | [ itemArg ] when ignoreCaseEquals name "Append" ->
+                            let actualItem, item =
+                                if managedElement then
+                                    managedExpression locals itemArg
+                                else
+                                    expression locals itemArg
+
+                            if not (compatible element actualItem) then
+                                abort "E105" "Use table:Append(element) or table:Resize(length)" expr.Span.Start
+
+                            let oldLenLocal = allocateLocal ValType.I32
+
+                            Ty.Void,
+                            value
+                            @ [ LocalSet tableLocal ]
+                            @ item
+                            @ [ LocalSet itemLocal
+                                LocalGet tableLocal
+                                Load(ValType.I32, 0)
+                                LocalSet oldLenLocal
+                                LocalGet tableLocal
+                                LocalGet oldLenLocal
+                                i32 1
+                                Numeric(ValType.I32, NumericOp.Add)
+                                TableGrow 4
+                                LocalGet tableLocal
+                                LocalGet oldLenLocal
+                                i32 1
+                                Numeric(ValType.I32, NumericOp.Add)
+                                Store(ValType.I32, 0)
+                                LocalGet tableLocal
+                                LocalGet oldLenLocal
+                                LocalGet itemLocal
+                                TableSet(storageType element) ]
+                            @ releaseReceiver ()
+                        | [ lengthArg ] when ignoreCaseEquals name "Resize" ->
+                            let actualLength, lengthCode = expression locals lengthArg
+
+                            if actualLength <> Ty.Int then
+                                abort "E105" "Use table:Append(element) or table:Resize(length)" expr.Span.Start
+
+                            let newLenLocal = allocateLocal ValType.I32
+                            let oldLenLocal = allocateLocal ValType.I32
+                            let resizeIndex = allocateLocal ValType.I32
+
+                            let boundsCheck =
+                                [ LocalGet newLenLocal; i32 0; Numeric(ValType.I32, NumericOp.LessThan) ]
+                                @ [ IfBlock([ Unreachable ], []) ]
+
+                            let releaseRemoved =
+                                if managedElement then
+                                    [ LocalGet newLenLocal
+                                      LocalSet resizeIndex
+                                      WhileBlock(
+                                          [ LocalGet resizeIndex
+                                            LocalGet oldLenLocal
+                                            Numeric(ValType.I32, NumericOp.LessThan) ],
+                                          [ LocalGet tableLocal; LocalGet resizeIndex; TableGet ValType.I32 ]
+                                          @ managedReleaseCode element expr.Span.Start
+                                          @ [ LocalGet resizeIndex
+                                              i32 1
+                                              Numeric(ValType.I32, NumericOp.Add)
+                                              LocalSet resizeIndex ]
+                                      ) ]
+                                else
+                                    []
+
+                            let initializeStrings =
+                                if element = Ty.String then
+                                    [ LocalGet oldLenLocal
+                                      LocalSet resizeIndex
+                                      WhileBlock(
+                                          [ LocalGet resizeIndex
+                                            LocalGet newLenLocal
+                                            Numeric(ValType.I32, NumericOp.LessThan) ],
+                                          [ LocalGet tableLocal
+                                            LocalGet resizeIndex
+                                            i32 (stringLiteral "")
+                                            TableSet ValType.I32
+                                            LocalGet resizeIndex
+                                            i32 1
+                                            Numeric(ValType.I32, NumericOp.Add)
+                                            LocalSet resizeIndex ]
+                                      ) ]
+                                else
+                                    []
+
+                            Ty.Void,
+                            value
+                            @ [ LocalSet tableLocal ]
+                            @ lengthCode
+                            @ [ LocalSet newLenLocal ]
+                            @ boundsCheck
+                            @ [ LocalGet tableLocal; Load(ValType.I32, 0); LocalSet oldLenLocal ]
+                            @ releaseRemoved
+                            @ [ LocalGet tableLocal; LocalGet newLenLocal; TableResize 4 ]
+                            @ initializeStrings
+                            @ releaseReceiver ()
                         | _ -> abort "E105" "Use table:Get(int) or table:Set(int, element)" expr.Span.Start
                     | _ ->
                         let reference, memberName, receiverValues =

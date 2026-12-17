@@ -391,11 +391,16 @@ package declaration.
   is `null`.
 - `values.Length` is the element count (`int`).
 - `values:Get(index)` returns an element; `values:Set(index, value)` replaces one.
+- `values:Append(value)` appends one element, growing capacity geometrically.
+- `values:Resize(newLength)` changes the length. Growing zero/default-initializes new
+  elements (empty strings for `string`); shrinking keeps the prefix and, under
+  automatic ownership, releases removed managed elements. Negative lengths trap.
 - Indices are zero-based. Negative/out-of-range indices trap; accessing a null table
   traps.
 - Tables are mutable and shared by reference. Strings and nested tables are stored as
   references/handles. There is no structural equality for tables.
-- There is no `Append`, `Resize`, delete, keyed-table API, or table iteration syntax yet.
+- `table<Record>` supports the same `Append`/`Resize` operations with flat inline
+  record slots. There is no delete, keyed-table API, or table iteration syntax yet.
   Tables are not garbage-collected.
 - Empty literal `{}` needs an expected `table<T>` type; a literal mixing incompatible
   element types is rejected (`E107`).
@@ -404,6 +409,8 @@ package declaration.
 fn main() {
     var values: table<int> = {1, 2, 3};
     values:Set(1, 42);
+    values:Append(4);
+    values:Resize(6);
     var second: int = values:Get(1);
     var count: int = values.Length;
 }

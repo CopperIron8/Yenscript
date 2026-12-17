@@ -160,7 +160,7 @@ public static class WasmMetadata
             cursor = end;
         }
         if (point != points.Length) throw new IOException("WASM source markers do not match WAT");
-        var document = new Document(1, Path.GetFullPath(source),
+        var document = new Document(2, Path.GetFullPath(source),
             Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(sourceText))).ToLowerInvariant(),
             Convert.ToHexString(SHA256.HashData(binary)).ToLowerInvariant(),
             "absolute-byte-offset-and-function-body-relative-offset", mappings, exports);

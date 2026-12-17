@@ -77,6 +77,9 @@ module WasmIrTests =
             | ManagedDec
             | ManagedRelease
             | ManagedFree
+            | TableGrow _
+            | TableResize _
+            | TableFreePayload _
             | IfBlock _
             | WhileBlock _
             | ForBlock _
@@ -349,7 +352,7 @@ module WasmIrTests =
                       [ WasmInstruction.Constant(WasmConstant.F32 3.0f) ]
                   ) ]
 
-        Assert.Contains("f32.store offset=8", wat)
+        Assert.Contains("f32.store offset=16", wat)
         Assert.Contains("if (result f32)", wat)
         Assert.Contains("(local i32)", wat)
 

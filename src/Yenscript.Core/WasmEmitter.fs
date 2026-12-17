@@ -114,6 +114,10 @@ module WasmEmitter =
                 | TableGet ValType.F32 -> "    call $table_address\n    f32.load"
                 | TableSet ValType.I32 -> "    call $table_set"
                 | TableSet ValType.F32 -> "    call $table_set_f32"
+                | TableGrow elementSize -> "    i32.const " + string elementSize + "\n    call $table_grow"
+                | TableResize elementSize -> "    i32.const " + string elementSize + "\n    call $table_resize"
+                | TableFreePayload elementSize ->
+                    "    i32.const " + string elementSize + "\n    call $table_free_payload"
                 | Load(typ, offset) -> "    call $nonnull\n    " + valueType typ + ".load offset=" + string offset
                 | Store(typ, offset) -> "    " + valueType typ + ".store offset=" + string offset
                 | NewTable(temp, elementType, elements) ->
@@ -122,7 +126,7 @@ module WasmEmitter =
 
                     let prefix =
                         "    i32.const "
-                        + string (8 + 4 * elements.Length)
+                        + string (16 + 4 * elements.Length)
                         + "\n    call $alloc\n    local.set "
                         + string temp.Index
                         + "\n    local.get "
@@ -131,7 +135,17 @@ module WasmEmitter =
                         + string elements.Length
                         + "\n    i32.store\n    local.get "
                         + string temp.Index
-                        + "\n    i32.const 4\n    i32.store offset=4\n"
+                        + "\n    i32.const "
+                        + string elements.Length
+                        + "\n    i32.store offset=4\n"
+                        + "    local.get "
+                        + string temp.Index
+                        + "\n    local.get "
+                        + string temp.Index
+                        + "\n    i32.const 16\n    i32.add\n    i32.store offset=8\n"
+                        + "    local.get "
+                        + string temp.Index
+                        + "\n    i32.const 0\n    i32.store offset=12\n"
 
                     let stores =
                         elements
@@ -143,7 +157,7 @@ module WasmEmitter =
                             + "\n    "
                             + valueType elementType
                             + ".store offset="
-                            + string (8 + index * 4))
+                            + string (16 + index * 4))
                         |> String.concat "\n"
 
                     prefix + stores + "\n    local.get " + string temp.Index
@@ -153,7 +167,7 @@ module WasmEmitter =
 
                     let prefix =
                         "    i32.const "
-                        + string (8 + 4 * elements.Length)
+                        + string (16 + 4 * elements.Length)
                         + "\n    call $managed_alloc\n    local.set "
                         + string temp.Index
                         + "\n    local.get "
@@ -162,7 +176,17 @@ module WasmEmitter =
                         + string elements.Length
                         + "\n    i32.store\n    local.get "
                         + string temp.Index
-                        + "\n    i32.const 4\n    i32.store offset=4\n"
+                        + "\n    i32.const "
+                        + string elements.Length
+                        + "\n    i32.store offset=4\n"
+                        + "    local.get "
+                        + string temp.Index
+                        + "\n    local.get "
+                        + string temp.Index
+                        + "\n    i32.const 16\n    i32.add\n    i32.store offset=8\n"
+                        + "    local.get "
+                        + string temp.Index
+                        + "\n    i32.const 0\n    i32.store offset=12\n"
 
                     let stores =
                         elements
@@ -174,7 +198,7 @@ module WasmEmitter =
                             + "\n    "
                             + valueType elementType
                             + ".store offset="
-                            + string (8 + index * 4))
+                            + string (16 + index * 4))
                         |> String.concat "\n"
 
                     prefix + stores + "\n    local.get " + string temp.Index
@@ -218,7 +242,7 @@ module WasmEmitter =
 
                     let prefix =
                         "    i32.const "
-                        + string (4 + elementSize * elements.Length)
+                        + string (16 + elementSize * elements.Length)
                         + "\n    "
                         + allocator
                         + "\n    local.set "
@@ -227,7 +251,19 @@ module WasmEmitter =
                         + string temp.Index
                         + "\n    i32.const "
                         + string elements.Length
-                        + "\n    i32.store"
+                        + "\n    i32.store\n    local.get "
+                        + string temp.Index
+                        + "\n    i32.const "
+                        + string elements.Length
+                        + "\n    i32.store offset=4\n"
+                        + "    local.get "
+                        + string temp.Index
+                        + "\n    local.get "
+                        + string temp.Index
+                        + "\n    i32.const 16\n    i32.add\n    i32.store offset=8\n"
+                        + "    local.get "
+                        + string temp.Index
+                        + "\n    i32.const 0\n    i32.store offset=12\n"
 
                     let stores =
                         elements
@@ -241,7 +277,7 @@ module WasmEmitter =
                                 + "\n    "
                                 + valueType typ
                                 + ".store offset="
-                                + string (4 + elementIndex * elementSize + fieldIndex * 4))
+                                + string (16 + elementIndex * elementSize + fieldIndex * 4))
                             |> String.concat "\n")
                         |> String.concat "\n"
 

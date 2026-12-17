@@ -14,6 +14,12 @@ compiler; see [roadmap.md](roadmap.md).
 
 ### Added
 
+- `table:Append(value)` and `table:Resize(newLength)` for primitive, nested-table,
+  string, and flat `table<Record>` storage. Tables now use a capacity-aware v2
+  descriptor with a movable payload; growing initializes defaults (empty strings),
+  shrinking releases removed managed elements, and metadata is bumped to version 2.
+  Covered by the `tables` and `tables-resize` runtime fixtures.
+
 - Console colors: `console.color` enum (16 `ConsoleColor` values),
   `console.BackgroundColor`, and `console.TextColor` / `console.ForegroundColor`
   read/write properties plus `console:resetColor()`, with case-insensitive

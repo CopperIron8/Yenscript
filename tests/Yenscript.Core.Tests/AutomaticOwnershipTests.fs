@@ -269,3 +269,46 @@ fn main() {
         Assert.Contains("console_set_background_color", hostNames)
         Assert.Contains("console_get_text_color", hostNames)
         Assert.Contains("console_set_text_color", hostNames)
+
+    [<Fact>]
+    let ``console resetColor compiles to a host import`` () =
+        let source =
+            """
+using package system;
+from system import *;
+
+fn main() {
+    console:resetColor();
+}
+"""
+
+        let moduleFile = WasmCompiler.lower source |> TestHelpers.unwrap
+        Assert.Contains(moduleFile.Hosts, fun host -> host.Module = "env" && host.Name = "console_reset_color")
+
+    [<Fact>]
+    let ``automatic table Append and Resize lower to managed table helpers`` () =
+        let source =
+            """
+@AutomaticOwnershipManagment;
+using package system;
+from system import *;
+
+record Item { name: string; count: int; }
+
+fn main() {
+    const ints: table<int> = {1};
+    ints:Append(2);
+    ints:Resize(3);
+    const names: table<string> = {"a"};
+    names:Append("b");
+    names:Resize(2);
+    const items: table<Item> = { Item { name: "a", count: 1 } };
+    items:Append(Item { name: "b", count: 2 });
+    items:Resize(3);
+}
+"""
+
+        let wat = WasmCompiler.compile source |> TestHelpers.unwrap
+        Assert.Contains("call $table_grow", wat)
+        Assert.Contains("call $table_resize", wat)
+        Assert.Contains("call $table_free_payload", wat)

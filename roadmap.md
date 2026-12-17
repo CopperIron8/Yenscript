@@ -44,7 +44,7 @@ work, not a promise that unpublished changes are included in release binaries.
 - [x] M1.3: break/continue with correct for-increment semantics, else-if desugaring,
       compound assignment, increments/decrements and bare void return.
 - [x] M1.4: bytewise string equality and strings.equals.
-- [ ] M1.5: table Append/Resize and capacity-aware header v2; bump metadata for the ABI break.
+- [x] M1.5: table Append/Resize and capacity-aware header v2; bump metadata for the ABI break.
 - [ ] M1.6: typed compile-time const declarations.
 - [ ] M1.7: math.pow traps on overflow instead of wrapping.
 
@@ -52,10 +52,10 @@ work, not a promise that unpublished changes are included in release binaries.
 
 No version of this development line has been released yet. The
 [v0.1 checklist](docs/v0.1-checklist.md) lists the remaining release blockers;
-in short: M1.5 table resize, M1.6 const, M1.7 pow overflow, canonical
+in short: M1.6 const, M1.7 pow overflow, canonical
 package identity and dependency diagnostics, and release engineering. M1.1 floats,
 M1.2 exports, M1.3 control flow, M1.4 string equality, and the default host Yenrun
-are complete.
+are complete; M1.5 table Append/Resize is complete.
 
 ## M2 - after all of M1
 

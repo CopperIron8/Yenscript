@@ -1,12 +1,23 @@
 using package system;
 from system import *;
+record Row { x: int; name: string; }
 fn pass(value: table<int>): table<int> { return value; }
 fn main() {
     const values: table<int> = pass({1, 2, 3});
     const nested: table<table<int>> = {{1, 2}, {3}};
     const empty: table<int> = {};
     const words: table<string> = {"one", "two"};
-    if (values.Length == 3 && nested.Length == 2 && empty.Length == 0 && words.Length == 2) {
+    const grown: table<int> = {1, 2};
+    grown:Append(3);
+    grown:Resize(5);
+    grown:Resize(1);
+    grown:Append(9);
+    const rows: table<Row> = { Row { x: 1, name: "a" } };
+    rows:Append(Row { x: 2, name: "b" });
+    rows:Resize(3);
+    if (values.Length == 3 && nested.Length == 2 && empty.Length == 0 && words.Length == 2
+        && grown.Length == 2 && grown:Get(1) == 9
+        && rows.Length == 3 && rows:Get(1).x == 2 && rows:Get(1).name == "b" && rows:Get(2).name == "") {
         console:print("tables-ok");
     }
 }

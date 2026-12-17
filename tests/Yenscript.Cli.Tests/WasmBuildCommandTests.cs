@@ -164,7 +164,7 @@ public sealed class WasmBuildCommandTests
             10, 10, 1, 8, 0, 0x43, 0, 0, 0, 0, 0x1a, 0x0b
         ];
         using var metadata = JsonDocument.Parse(WasmMetadata.Create(binary, "", "main.ys", ""));
-        Assert.Equal(1, metadata.RootElement.GetProperty("version").GetInt32());
+        Assert.Equal(2, metadata.RootElement.GetProperty("version").GetInt32());
     }
 
     [Fact]
