@@ -24,7 +24,8 @@ Imports normally include `env.console_print`, `env.console_warning`,
 `env.console_error`, each `(i32 ptr, i32 byteLength) -> ()`, plus
 `env.console_read(i32 ptr, i32 capacity) -> i32` for `console:read()`. The read
 import writes at most `capacity` UTF-8 bytes of one input line into linear memory
-and returns the number of bytes written. Every module also imports
+and returns the number of bytes written. `env.console_beep(i32 milliseconds, i32 frequency) -> ()`
+plays a tone for `console:beep(milliseconds, frequency)`. Every module also imports
 `env.random_bits() -> i32` (built-in packages are always connected): `_start` calls it
 once to seed the random generator before `main` runs.
 Native declarations in resolved packages are linked as imports, not executable plugins.
@@ -77,7 +78,7 @@ Required features:
 Not standardized and supplied by the host:
 
 - `env.console_print`, `env.console_warning`, `env.console_error`,
-  `env.console_read`, `env.random_bits`, and any package
+  `env.console_read`, `env.console_beep`, `env.random_bits`, and any package
   imports declared by the module;
 - fuel or time limits, memory ceilings, stack size, and trap/error reporting;
 - the `alloc`/`free` ownership policy and the instance lifetime.
@@ -239,7 +240,7 @@ Yenscript modules. It is a separate MIT repository (F# core on Wasmtime .NET and
 C# CLI):
 
 - `yenrun run program.wasm` links `env.console_print`, `env.console_warning`,
-  `env.console_error`, `env.console_read`, and `env.random_bits`, applies `--fuel` and
+  `env.console_error`, `env.console_read`, `env.console_beep`, and `env.random_bits`, applies `--fuel` and
   `--max-memory-mib`, invokes `_start`
   once, and exits with code 1 on a trap or out-of-fuel condition;
 - `yenrun pack program.wasm -o program.exe` appends the module to a self-contained
@@ -294,7 +295,7 @@ wasmtime = "38"
 ```
 
 ```rust
-use std::io::BufRead;
+use std::io::{BufRead, Write};
 use wasmtime::{Caller, Config, Engine, Linker, Module, Store};
 
 fn main() -> anyhow::Result<()> {
@@ -341,6 +342,20 @@ fn main() -> anyhow::Result<()> {
             memory.data_mut(&mut caller)[start..start + count]
                 .copy_from_slice(&bytes[..count]);
             Ok(count as i32)
+        },
+    )?;
+    linker.func_wrap(
+        "env",
+        "console_beep",
+        move |duration: i32, frequency: i32| -> anyhow::Result<()> {
+            if duration < 0 || !(37..=32767).contains(&frequency) {
+                anyhow::bail!("invalid console beep parameters");
+            }
+            if duration > 0 {
+                print!("\x07");
+                std::io::stdout().flush()?;
+            }
+            Ok(())
         },
     )?;
     let mut store = Store::new(&engine, ());

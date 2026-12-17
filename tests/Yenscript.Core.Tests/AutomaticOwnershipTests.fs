@@ -224,3 +224,25 @@ fn main() {
         let wat = WasmEmitter.emit moduleFile
         Assert.Contains("$builtin_console_read", wat)
         Assert.Contains("$console_read_host", wat)
+
+    [<Fact>]
+    let ``console beep compiles to a two-argument host import`` () =
+        let source =
+            """
+using package system;
+from system import *;
+
+fn main() {
+    console:beep(25, 880);
+}
+"""
+
+        let moduleFile = WasmCompiler.lower source |> TestHelpers.unwrap
+
+        let beep =
+            moduleFile.Hosts
+            |> List.find (fun host -> host.Module = "env" && host.Name = "console_beep")
+
+        Assert.Equal<ValType list>([ ValType.I32; ValType.I32 ], beep.Signature.Parameters)
+        Assert.Empty(beep.Signature.Results)
+        Assert.Equal<ValType list>([ ValType.I32; ValType.I32 ], beep.ImportSignature.Parameters)

@@ -1,5 +1,5 @@
 use anyhow::{Context, Result, anyhow};
-use std::io::BufRead;
+use std::io::{BufRead, Write};
 use std::process::ExitCode;
 use wasmtime::{Caller, Config, Engine, Linker, Module, Store, StoreLimits, StoreLimitsBuilder};
 
@@ -72,6 +72,20 @@ fn run() -> Result<bool> {
                 .ok_or_else(|| anyhow!("Input buffer outside linear memory"))?
                 .copy_from_slice(&bytes[..count]);
             Ok(count as i32)
+        },
+    )?;
+    linker.func_wrap(
+        "env",
+        "console_beep",
+        move |duration: i32, frequency: i32| -> Result<()> {
+            if duration < 0 || !(37..=32767).contains(&frequency) {
+                anyhow::bail!("Invalid console beep parameters");
+            }
+            if duration > 0 {
+                print!("\x07");
+                std::io::stdout().flush()?;
+            }
+            Ok(())
         },
     )?;
     linker.func_wrap("env", "random_bits", || -> i32 {

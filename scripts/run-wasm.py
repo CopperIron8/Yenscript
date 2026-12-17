@@ -55,6 +55,23 @@ def run(filename, fuel, max_memory_mib):
                        wasmtime.FuncType([wasmtime.ValType.i32(), wasmtime.ValType.i32()],
                                          [wasmtime.ValType.i32()]),
                        console_read, access_caller=True)
+    def console_beep(duration, frequency):
+        if duration < 0 or frequency < 37 or frequency > 32767:
+            raise wasmtime.Trap("Invalid console beep parameters")
+        if duration == 0:
+            return
+        if sys.platform == "win32":
+            try:
+                import winsound
+                winsound.Beep(frequency, duration)
+            except (ImportError, RuntimeError):
+                pass
+        else:
+            sys.stdout.write("\a")
+            sys.stdout.flush()
+    linker.define_func("env", "console_beep",
+                       wasmtime.FuncType([wasmtime.ValType.i32(), wasmtime.ValType.i32()], []),
+                       console_beep)
     def random_bits():
         value = random.getrandbits(32)
         return value - (1 << 32) if value >= (1 << 31) else value

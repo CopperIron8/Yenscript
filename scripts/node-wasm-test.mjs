@@ -64,6 +64,11 @@ function runFixture(wasmPath) {
     new Uint8Array(memory.buffer, pointer, bytes.length).set(bytes);
     return bytes.length;
   };
+  env.console_beep = (duration, frequency) => {
+    if (duration < 0 || frequency < 37 || frequency > 32767)
+      fail(`${stem}: invalid console beep parameters`);
+    if (duration > 0) process.stdout.write("\x07");
+  };
 
   const host = {};
   if (stem === "external") {

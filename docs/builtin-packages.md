@@ -72,7 +72,7 @@ fn main() {
 
 `console` is an object in the `system` package. Its methods are backed by host
 imports or the portable string runtime; the embedding host decides how messages are
-rendered and where `read` gets input. Yenrun writes `print` to stdout and
+rendered, where `read` gets input, and whether/how it plays `beep`. Yenrun writes `print` to stdout and
 `warning`/`error` to stderr, one line per call, with `warning: `/`error: ` prefixes.
 
 | Method | Signature | Host import |
@@ -81,6 +81,7 @@ rendered and where `read` gets input. Yenrun writes `print` to stdout and
 | `warning(message)` | `(message: string): void` | `env.console_warning(ptr, len)` |
 | `error(message)` | `(message: string): void` | `env.console_error(ptr, len)` |
 | `read()` | `(): string` | runtime builtin over `env.console_read(ptr, capacity)` |
+| `beep(milliseconds, frequency)` | `(milliseconds: int, frequency: int): void` | `env.console_beep(milliseconds, frequency)` |
 
 The string argument is passed to the host as a pointer and UTF-8 byte length. Error
 logging does not abort the program; only a trap terminates execution. A host that does
@@ -91,7 +92,14 @@ console:print("message");
 console:warning("not fatal");
 console:error("still not a trap");
 var line: string = console:read();
+console:beep(50, 880);
 ```
+
+`console:beep` plays `frequency` Hz for `milliseconds` milliseconds. The frequency
+must be in `37..32767`; duration must be non-negative; invalid values trap in the
+host. Yenrun uses `Console.Beep` on Windows and a terminal bell fallback on other
+platforms; other hosts may choose a different implementation. The order is
+`(milliseconds, frequency)`.
 
 `console:read()` reads one line, excluding its trailing line ending, and returns it as
 a newly allocated string. The host writes at most 4096 UTF-8 bytes into the module's
