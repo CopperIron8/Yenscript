@@ -14,6 +14,17 @@ compiler; see [roadmap.md](roadmap.md).
 
 ### Added
 
+- Records (structs) with value semantics and flat typed tables: `record Vec2 { x: float;
+  y: float; }`, named-field construction `Vec2 { x: 1.0, y: 2.0 }`, field get/set,
+  deep copies on init/assignment/return/argument passing/record literals/table
+  literals/`table:Get`/`table:Set` (nested records deeply; string/table fields by
+  reference), null-safe field-wise `==`/`!=`, inline `table<Record>` storage without
+  per-element descriptors, and automatic ownership for records and flat record tables.
+  Enables ECS-style data-oriented programs (entities + parallel component tables). New
+  diagnostics: E219 (record literal field mismatch); E102/E106/E112/E105/E218 reused.
+  Covered by the `records` and `records-auto` runtime fixtures, including low-memory
+  churn.
+
 - Const-based compile-time optimizations: constant folding of literal/arithmetic/
   comparison/logical expressions and folded-const references (no locals or runtime
   code), constant propagation through const chains, dead-branch elimination for

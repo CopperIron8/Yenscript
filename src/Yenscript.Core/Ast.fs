@@ -28,6 +28,8 @@ and ExprKind =
     | IfExpression of condition: Expr * thenValue: Expr * elseValue: Expr
     /// `switch (x) { 1 => expr, else => expr }`; `else` is required unless an enum is exhaustive.
     | SwitchExpression of discriminant: Expr * cases: SwitchCase<Expr> list * defaultArm: Expr option
+    /// `Vec2 { x: 1.0, y: 2.0 }` — record construction with named fields.
+    | RecordLiteral of name: string * fields: (string * Expr) list
 
 and SwitchCase<'arm> =
     { Values: Expr list
@@ -85,5 +87,11 @@ type TopLevel =
     | ImportAll of packageName: string * span: SourceSpan
     | Function of FunctionDeclaration
     | Statement of Statement
+    | Record of RecordDeclaration
+
+and RecordDeclaration =
+    { Name: string
+      Fields: (string * TypeRef) list
+      Span: SourceSpan }
 
 type CompilationUnit = { Members: TopLevel list }

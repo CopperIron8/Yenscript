@@ -59,6 +59,18 @@ type WasmInstruction =
     | StringEqual
     | NewTable of temporaryLocal: WasmLocal * elementType: ValType * elements: WasmInstruction list list
     | NewManagedTable of temporaryLocal: WasmLocal * elementType: ValType * elements: WasmInstruction list list
+    /// Flat record payload: one 4-byte slot per field, no descriptor header.
+    | NewRecord of temporaryLocal: WasmLocal * fields: (ValType * WasmInstruction list) list
+    | NewManagedRecord of temporaryLocal: WasmLocal * fields: (ValType * WasmInstruction list) list
+    /// Flat table of records: [length][inline element fields...].
+    | NewRecordTable of
+        temporaryLocal: WasmLocal *
+        fieldTypes: ValType list *
+        elements: (ValType * WasmInstruction list) list list
+    | NewManagedRecordTable of
+        temporaryLocal: WasmLocal *
+        fieldTypes: ValType list *
+        elements: (ValType * WasmInstruction list) list list
     | ManagedRetain
     | ManagedDec
     | ManagedRelease

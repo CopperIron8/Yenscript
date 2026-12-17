@@ -414,10 +414,10 @@ parameters are rejected; a `void` result is allowed.
 
 ```yenscript
 fn main() {
-    var data: table<int> = {1, 2, 3};
+    const data: table<int> = {1, 2, 3};
     data:Set(1, 42);
-    var second: int = data:Get(1);
-    var count: int = data.Length;
+    const second: int = data:Get(1);
+    const count: int = data.Length;
 }
 ```
 
@@ -437,6 +437,47 @@ fn main() {
 - There is currently no `Append`, `Resize`, delete, iteration syntax, or keyed-table
   API. The storage is not garbage-collected; see allocation ownership in the
   [ABI documentation](embedding.md).
+
+## Records
+
+```yenscript
+record Vec2 { x: float; y: float; }
+record Particle { pos: Vec2; vel: Vec2; alive: bool; }
+
+fn main() {
+    const a: Vec2 = Vec2 { x: 1.0, y: 2.0 };
+    const b: Vec2 = a;      // deep copy: b is independent of a
+    b.x = 9.0;              // field mutation through a const binding is allowed
+    const t: table<Vec2> = { Vec2 { x: 0.0, y: 0.0 }, a };
+    const v: Vec2 = t:Get(0);   // copies the element out
+    t:Set(1, v);                // copies the value in
+}
+```
+
+- `record Name { field: Type; ... }` declares a flat product type at top level. Fields
+  may be any non-void type; nested records are stored as references in the payload but
+  copied deeply on value transfer.
+- Records have **value semantics**: declaration initialization (`const` and `var`),
+  assignment, return values, argument passing, record literal fields, table literal
+  elements, `table:Get`, and `table:Set` copy the record (nested records deeply).
+  Mutating a copy never affects the source. `string`/`table` fields keep the language's
+  reference semantics (the reference is copied/retained, not the contents).
+- Construction uses named fields: `Vec2 { x: 1.0, y: 2.0 }`. Every field must be
+  initialized exactly once (E219); field order is free.
+- Field access `v.x` reads; `v.x = e` writes (E106 for unknown fields). A `const`
+  record binding forbids rebinding (E218) but allows field mutation, like const tables.
+- `table<Record>` is **flat**: elements are stored inline (no per-element descriptors),
+  cache-friendly for iteration. `Get` copies an element out; `Set` copies in; null
+  elements are rejected (E105). Out-of-range indices trap.
+- `==`/`!=` compare records field-wise (nested records recursively; string/table fields
+  by reference). Null and nested-null record comparisons are safe and return false for
+  null versus non-null. Other operators are not supported on records.
+- Records are null-able references; field access on null traps. In automatic ownership
+  mode records are managed: copies retain managed fields, releases walk them.
+- ECS-style data-oriented code falls out naturally: entities as `table<int>`, components
+  as parallel `table<Component>`, systems as functions iterating indices (see the
+  `records` and `records-auto` fixtures). Records are source-level values; exported
+  record signatures are not yet a stable host ABI.
 
 ## Strings
 

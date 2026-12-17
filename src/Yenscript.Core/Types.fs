@@ -12,6 +12,8 @@ type Ty =
     | Table of element: Ty
     | Native of package: string * name: string
     | Enum of package: string * name: string
+    /// User-declared record (struct); a reference to a flat field payload.
+    | Record of name: string
     /// Element type of an empty table literal. Never valid in a declaration.
     | Unknown
     /// Type of the null literal. Never valid in a declaration.
@@ -29,6 +31,7 @@ module Ty =
         | Ty.Table element -> "table<" + format element + ">"
         | Ty.Native(package, name) -> "native:" + package + "." + name
         | Ty.Enum(package, name) -> "enum:" + package + "." + name
+        | Ty.Record name -> "record:" + name
         | Ty.Unknown -> "?"
         | Ty.Null -> "null"
 
@@ -41,8 +44,10 @@ module Ty =
         || (actual = Ty.Null
             && (match expected with
                 | Ty.Table _
-                | Ty.Native _ -> true
+                | Ty.Native _
+                | Ty.Record _ -> true
                 | _ -> false))
         || (match expected, actual with
+            | Ty.Table(Ty.Record _), Ty.Table Ty.Null -> false
             | Ty.Table expectedElement, Ty.Table actualElement -> compatible expectedElement actualElement
             | _ -> false)

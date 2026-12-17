@@ -1,0 +1,55 @@
+@AutomaticOwnershipManagment;
+using package system;
+from system import *;
+
+record Inner { x: int; }
+record Bag { name: string; inner: Inner; }
+
+fn consume(s: string) { console:print(s); }
+
+fn bump(p: Bag): Bag {
+    const out: Bag = p;
+    out.inner.x = out.inner.x + 1;
+    return out;
+}
+
+fn main() {
+    var r: Bag = Bag { name: strings:concat("a", "b"), inner: Inner { x: 1 } };
+    consume(r.name);
+    if (r.name == "ab") { console:print("field-ok"); }
+
+    var b: Bag = r;
+    b.inner.x = 9;
+    if (r.inner.x == 1) { console:print("var-copy-ok"); }
+
+    const t: table<Bag> = {
+        r,
+        Bag { name: strings:concat("c", "d"), inner: Inner { x: 3 } }
+    };
+    const got: Bag = t:Get(0);
+    got.inner.x = 100;
+    if (t:Get(0).inner.x == 1) { console:print("get-copy-ok"); }
+
+    const item: Bag = Bag { name: strings:concat("e", "f"), inner: Inner { x: 5 } };
+    t:Set(1, item);
+    item.inner.x = 50;
+    item.name = "zz";
+    if (t:Get(1).inner.x == 5) { console:print("set-copy-ok"); }
+    if (t:Get(1).name == "ef") { console:print("string-copy-ok"); }
+
+    for (var i: int = 0; i < 200; i++) {
+        const q: table<Bag> = {
+            Bag { name: strings:concat("x", "y"), inner: Inner { x: i } }
+        };
+    }
+    console:print("loop-ok");
+
+    const n: Bag = null;
+    if (n == null) { console:print("null-ok"); }
+
+    const bumped: Bag = bump(r);
+    if (bumped.inner.x == 2 && r.inner.x == 1) { console:print("return-copy-ok"); }
+
+    r = null;
+    b = r;
+}

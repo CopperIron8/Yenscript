@@ -178,6 +178,74 @@ module WasmEmitter =
                         |> String.concat "\n"
 
                     prefix + stores + "\n    local.get " + string temp.Index
+                | NewRecord(temp, fields)
+                | NewManagedRecord(temp, fields) ->
+                    let allocator =
+                        match ir.AutomaticOwnership with
+                        | true -> "call $managed_alloc"
+                        | false -> "call $alloc"
+
+                    let prefix =
+                        "    i32.const "
+                        + string (4 * fields.Length)
+                        + "\n    "
+                        + allocator
+                        + "\n    local.set "
+                        + string temp.Index
+
+                    let stores =
+                        fields
+                        |> List.mapi (fun index (typ, code) ->
+                            "    local.get "
+                            + string temp.Index
+                            + "\n"
+                            + render code
+                            + "\n    "
+                            + valueType typ
+                            + ".store offset="
+                            + string (index * 4))
+                        |> String.concat "\n"
+
+                    prefix + "\n" + stores + "\n    local.get " + string temp.Index
+                | NewRecordTable(temp, fieldTypes, elements)
+                | NewManagedRecordTable(temp, fieldTypes, elements) ->
+                    let allocator =
+                        match ir.AutomaticOwnership with
+                        | true -> "call $managed_alloc"
+                        | false -> "call $alloc"
+
+                    let elementSize = 4 * fieldTypes.Length
+
+                    let prefix =
+                        "    i32.const "
+                        + string (4 + elementSize * elements.Length)
+                        + "\n    "
+                        + allocator
+                        + "\n    local.set "
+                        + string temp.Index
+                        + "\n    local.get "
+                        + string temp.Index
+                        + "\n    i32.const "
+                        + string elements.Length
+                        + "\n    i32.store"
+
+                    let stores =
+                        elements
+                        |> List.mapi (fun elementIndex fields ->
+                            fields
+                            |> List.mapi (fun fieldIndex (typ, code) ->
+                                "    local.get "
+                                + string temp.Index
+                                + "\n"
+                                + render code
+                                + "\n    "
+                                + valueType typ
+                                + ".store offset="
+                                + string (4 + elementIndex * elementSize + fieldIndex * 4))
+                            |> String.concat "\n")
+                        |> String.concat "\n"
+
+                    prefix + "\n" + stores + "\n    local.get " + string temp.Index
                 | ManagedRetain -> "    call $managed_retain"
                 | ManagedDec -> "    call $managed_dec"
                 | ManagedRelease -> "    call $managed_release"

@@ -206,6 +206,18 @@ module Parser =
                   nested (between (symbol "{") (symbol "}") (sepBy expression (symbol ",")))
                   |>> Table
               )
+              locatedExpr (
+                  nested (
+                      attempt (
+                          name
+                          .>>. between
+                              (symbol "{")
+                              (symbol "}")
+                              (sepEndBy (name .>> symbol ":" .>>. expression) (symbol ","))
+                      )
+                  )
+                  |>> fun (n, fields) -> RecordLiteral(n, fields)
+              )
               locatedExpr (name |>> Name) ]
 
     let private suffix: Parser<Expr -> Expr, ParserState> =
@@ -504,9 +516,30 @@ module Parser =
         pipe3 getPosition (pchar '@' >>. mode .>> symbol ";") getPosition (fun start mode finish ->
             OwnershipDirective(mode, span start finish))
 
+    let private recordDeclaration =
+        pipe3
+            getPosition
+            (keyword "record"
+             >>. pipe2
+                 name
+                 (between (symbol "{") (symbol "}") (sepEndBy (name .>> symbol ":" .>>. typeRef) (symbol ";")))
+                 (fun n fields -> n, fields))
+            getPosition
+            (fun start (n, fields) finish ->
+                Record
+                    { Name = n
+                      Fields = fields
+                      Span = span start finish })
+
     let private compilationUnit =
         whitespace >>. opt ownershipDirective
-        .>>. many (usingPackage <|> importAll <|> functionDeclaration <|> (statement |>> Statement))
+        .>>. many (
+            usingPackage
+            <|> importAll
+            <|> recordDeclaration
+            <|> functionDeclaration
+            <|> (statement |>> Statement)
+        )
         .>> eof
         |>> fun (directive, members) ->
             { Members =

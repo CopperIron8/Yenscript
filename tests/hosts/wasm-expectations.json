@@ -482,6 +482,82 @@
         "not-ok"
       ]
     ],
+    "records": [
+      [
+        "print",
+        "value-ok"
+      ],
+      [
+        "print",
+        "eq-ok"
+      ],
+      [
+        "print",
+        "neq-ok"
+      ],
+      [
+        "print",
+        "copy-arg-ok"
+      ],
+      [
+        "print",
+        "len-ok"
+      ],
+      [
+        "print",
+        "get-copy-ok"
+      ],
+      [
+        "print",
+        "set-ok"
+      ],
+      [
+        "print",
+        "ecs-ok"
+      ],
+      [
+        "print",
+        "4.0"
+      ]
+    ],
+    "records-auto": [
+      [
+        "print",
+        "ab"
+      ],
+      [
+        "print",
+        "field-ok"
+      ],
+      [
+        "print",
+        "var-copy-ok"
+      ],
+      [
+        "print",
+        "get-copy-ok"
+      ],
+      [
+        "print",
+        "set-copy-ok"
+      ],
+      [
+        "print",
+        "string-copy-ok"
+      ],
+      [
+        "print",
+        "loop-ok"
+      ],
+      [
+        "print",
+        "null-ok"
+      ],
+      [
+        "print",
+        "return-copy-ok"
+      ]
+    ],
     "package-code": [
       [
         "print",

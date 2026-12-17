@@ -162,6 +162,13 @@ module WasmCompiler =
             | "float" -> Ty.Float
             | "string" -> Ty.String
             | _ -> Ty.Void
+        | NamedType [ name ] when
+            syntax.Members
+            |> List.exists (function
+                | Record r -> r.Name = name
+                | _ -> false)
+            ->
+            Ty.Record name
         | NamedType [ name ] ->
             match owner with
             | Some reference -> native reference name
@@ -230,10 +237,45 @@ module WasmCompiler =
                                     "Add the system package before importing it; use its declared alias"
                                     span.Start
                         | Function _ -> Ok(aliases, imported)
+                        | Record _ -> Ok(aliases, imported)
                         | OwnershipDirective _ -> Ok(aliases, imported)
                         | Statement s -> failure "E200" "Executable statements must be inside fn main()" s.Span.Start)
                     state)
             (Ok(Map.empty, Set.empty))
+
+    /// Validates record declarations: unique names/fields, no Cyrillic.
+    let private validateRecords (syntax: CompilationUnit) : Result<unit, Diagnostic list> =
+        let records =
+            syntax.Members
+            |> List.choose (function
+                | Record r -> Some r
+                | _ -> None)
+
+        let errors =
+            [ for name, group in records |> List.groupBy (fun r -> r.Name) do
+                  if group.Length > 1 then
+                      yield diagnostic "E112" ("Duplicate record: " + name) group.[1].Span.Start
+              for r in records do
+                  if containsCyrillic r.Name then
+                      yield
+                          diagnostic
+                              "E213"
+                              ("Cyrillic characters are not allowed in record names: " + r.Name)
+                              r.Span.Start
+
+                  for fieldName, _ in r.Fields do
+                      if containsCyrillic fieldName then
+                          yield
+                              diagnostic
+                                  "E213"
+                                  ("Cyrillic characters are not allowed in record field names: " + fieldName)
+                                  r.Span.Start
+
+                  for fieldName, group in r.Fields |> List.groupBy fst do
+                      if group.Length > 1 then
+                          yield diagnostic "E112" ("Duplicate record field: " + fieldName) r.Span.Start ]
+
+        if errors.IsEmpty then Ok() else Error errors
 
     /// Validates program structure and returns every function plus the entry.
     let private findEntry (syntax: CompilationUnit) =
@@ -592,7 +634,8 @@ module WasmCompiler =
                 || (automatic
                     && (match ty with
                         | Ty.String
-                        | Ty.Table _ -> true
+                        | Ty.Table _
+                        | Ty.Record _ -> true
                         | _ -> false))
 
             let primitive position typeRef =
@@ -657,11 +700,11 @@ module WasmCompiler =
             let enter position =
                 nestDepth.Value <- nestDepth.Value + 1
 
-                if nestDepth.Value > Lexer.MaxNestingDepth then
-                    abort
-                        "E206"
-                        ("Nesting depth exceeds the supported limit of " + string Lexer.MaxNestingDepth)
-                        position
+                // Lowering frames are larger than parser frames; the effective
+                // recursion ceiling is below the parser's nesting limit so the
+                // guard fires before the process stack is exhausted.
+                if nestDepth.Value > 128 then
+                    abort "E206" ("Nesting depth exceeds the supported limit of " + string 128) position
 
             let leave () = nestDepth.Value <- nestDepth.Value - 1
 
@@ -670,6 +713,30 @@ module WasmCompiler =
                 nextLocal.Value <- nextLocal.Value + 1
                 allocatedLocals.Add local
                 local
+
+            let recordFields (name: string) (pos: Position) =
+                syntax.Members
+                |> List.tryPick (function
+                    | Record r when r.Name = name -> Some r
+                    | _ -> None)
+                |> Option.defaultWith (fun () -> abort "E102" ("Unknown record: " + name) pos)
+                |> fun r ->
+                    r.Fields
+                    |> List.mapi (fun index (fieldName, fieldType) ->
+                        let t = primitive pos fieldType
+
+                        if t = Ty.Void then
+                            abort "E104" "A record field cannot have type void" pos
+
+                        {| Name = fieldName
+                           Ty = t
+                           Offset = index * 4
+                           Storage = storageType t |})
+
+            let recordField (name: string) (fieldName: string) (pos: Position) =
+                recordFields name pos
+                |> List.tryFind (fun f -> f.Name = fieldName)
+                |> Option.defaultWith (fun () -> abort "E106" ("Unknown record field: " + fieldName) pos)
 
             let managedScopes = ResizeArray<ResizeArray<WasmLocal * Ty>>()
 
@@ -687,11 +754,27 @@ module WasmCompiler =
 
                 managedScopes.[managedScopes.Count - 1].Add(index, typ)
 
-            let managedRetainCode (ty: Ty) (position: Position) =
+            let rec managedRetainCode (ty: Ty) (position: Position) =
                 match ty with
                 | Ty.Native _ -> [ HostFunctionCall(managedCall ty "retain" position) ]
                 | Ty.String
                 | Ty.Table _ -> [ ManagedRetain ]
+                | Ty.Record name ->
+                    let tmp = allocateLocal ValType.I32
+
+                    let fieldRetains =
+                        recordFields name position
+                        |> List.collect (fun f ->
+                            if isManaged f.Ty then
+                                [ LocalGet tmp; Load(f.Storage, f.Offset) ]
+                                @ managedRetainCode f.Ty position
+                                @ [ Drop f.Storage ]
+                            else
+                                [])
+
+                    [ ManagedRetain; LocalSet tmp; LocalGet tmp ]
+                    @ [ IfBlock(fieldRetains, []) ]
+                    @ [ LocalGet tmp ]
                 | _ -> []
 
             let managedAdoptCode (ty: Ty) (position: Position) =
@@ -711,9 +794,71 @@ module WasmCompiler =
             let rec managedReleaseCode (ty: Ty) (position: Position) : WasmInstruction list =
                 match ty with
                 | Ty.Native _ -> [ HostFunctionCall(managedCall ty "release" position) ]
+                | Ty.Record name ->
+                    let ptr = allocateLocal ValType.I32
+
+                    let fieldReleases =
+                        recordFields name position
+                        |> List.collect (fun f ->
+                            if isManaged f.Ty then
+                                [ LocalGet ptr; Load(f.Storage, f.Offset) ] @ managedReleaseCode f.Ty position
+                            else
+                                [])
+
+                    [ LocalSet ptr; LocalGet ptr ]
+                    @ [ IfBlock(fieldReleases, []) ]
+                    @ [ LocalGet ptr; ManagedRelease ]
                 | Ty.String ->
                     let ptr = allocateLocal ValType.I32
                     [ LocalSet ptr; LocalGet ptr; ManagedRelease ]
+                | Ty.Table(Ty.Record rname) ->
+                    let ptr = allocateLocal ValType.I32
+                    let count = allocateLocal ValType.I32
+                    let fields = recordFields rname position
+
+                    let releaseChildren =
+                        if fields |> List.exists (fun f -> isManaged f.Ty) then
+                            let length = allocateLocal ValType.I32
+                            let index = allocateLocal ValType.I32
+                            let address = allocateLocal ValType.I32
+                            let elementSize = 4 * fields.Length
+
+                            let fieldReleases =
+                                fields
+                                |> List.collect (fun f ->
+                                    if isManaged f.Ty then
+                                        [ LocalGet address; Load(f.Storage, f.Offset) ]
+                                        @ managedReleaseCode f.Ty position
+                                    else
+                                        [])
+
+                            [ LocalGet ptr
+                              Load(ValType.I32, 0)
+                              LocalSet length
+                              i32 0
+                              LocalSet index
+                              WhileBlock(
+                                  [ LocalGet index; LocalGet length; Numeric(ValType.I32, NumericOp.LessThan) ],
+                                  [ LocalGet ptr
+                                    LocalGet index
+                                    i32 elementSize
+                                    Numeric(ValType.I32, NumericOp.Multiply)
+                                    Numeric(ValType.I32, NumericOp.Add)
+                                    i32 4
+                                    Numeric(ValType.I32, NumericOp.Add)
+                                    LocalSet address ]
+                                  @ fieldReleases
+                                  @ [ LocalGet index; i32 1; Numeric(ValType.I32, NumericOp.Add); LocalSet index ]
+                              ) ]
+                        else
+                            []
+
+                    [ LocalSet ptr
+                      LocalGet ptr
+                      ManagedDec
+                      LocalSet count
+                      LocalGet count
+                      IfBlock(releaseChildren @ [ LocalGet ptr; ManagedFree ], []) ]
                 | Ty.Table element ->
                     let ptr = allocateLocal ValType.I32
                     let count = allocateLocal ValType.I32
@@ -813,8 +958,125 @@ module WasmCompiler =
 
             let mutable suppressManagedTableGetOwnership = false
 
+            let recordFieldReads =
+                System.Collections.Generic.HashSet<Expr>(HashIdentity.Reference)
+
+            let ownedRecordFieldReads =
+                System.Collections.Generic.HashSet<Expr>(HashIdentity.Reference)
+
+            let isBorrowedManagedExpr locals (expr: Expr) =
+                match expr.Kind with
+                | Name n when Map.containsKey n locals -> true
+                | Text _
+                | Null -> true
+                | _ -> recordFieldReads.Contains expr && not (ownedRecordFieldReads.Contains expr)
+
+            let rec copyRecord (name: string) (srcCode: WasmInstruction list) (pos: Position) =
+                let fields = recordFields name pos
+                let src = allocateLocal ValType.I32
+                let dst = allocateLocal ValType.I32
+
+                let fieldCodes =
+                    fields
+                    |> List.map (fun f ->
+                        let load = [ LocalGet src; Load(f.Storage, f.Offset) ]
+
+                        f.Storage,
+                        (match f.Ty with
+                         | Ty.Record sub -> copyRecord sub load pos
+                         | _ ->
+                             if automatic && isManaged f.Ty then
+                                 load @ managedRetainCode f.Ty pos
+                             else
+                                 load))
+
+                let copy =
+                    [ (if automatic then
+                           NewManagedRecord(dst, fieldCodes)
+                       else
+                           NewRecord(dst, fieldCodes)) ]
+
+                srcCode
+                @ [ LocalSet src; LocalGet src ]
+                @ [ IfValue(ValType.I32, copy, [ i32 0 ]) ]
+
+            let copyRecordValue
+                locals
+                (expr: Expr)
+                (expected: Ty)
+                (actual: Ty)
+                (code: WasmInstruction list)
+                (pos: Position)
+                =
+                if actual = Ty.Null then
+                    code
+                else
+                    match expected with
+                    | Ty.Record rname ->
+                        if automatic && not (isBorrowedManagedExpr locals expr) then
+                            let src = allocateLocal ValType.I32
+                            let dst = allocateLocal ValType.I32
+
+                            code
+                            @ [ LocalSet src ]
+                            @ copyRecord rname [ LocalGet src ] pos
+                            @ [ LocalSet dst ]
+                            @ [ LocalGet src ]
+                            @ managedReleaseCode (Ty.Record rname) pos
+                            @ [ LocalGet dst ]
+                        else
+                            copyRecord rname code pos
+                    | _ -> code
+
+            let rec recordEqualCode
+                (name: string)
+                (left: WasmLocal)
+                (right: WasmLocal)
+                (pos: Position)
+                : WasmInstruction list =
+                let comparisons =
+                    recordFields name pos
+                    |> List.map (fun f ->
+                        match f.Ty with
+                        | Ty.Record sub ->
+                            let lp = allocateLocal ValType.I32
+                            let rp = allocateLocal ValType.I32
+
+                            [ LocalGet left
+                              Load(f.Storage, f.Offset)
+                              LocalSet lp
+                              LocalGet right
+                              Load(f.Storage, f.Offset)
+                              LocalSet rp
+                              LocalGet lp
+                              LocalGet rp
+                              Numeric(ValType.I32, NumericOp.Equal) ]
+                            @ [ IfValue(
+                                    ValType.I32,
+                                    [ i32 1 ],
+                                    [ LocalGet lp; i32 0; Numeric(ValType.I32, NumericOp.Equal) ]
+                                    @ [ IfValue(
+                                            ValType.I32,
+                                            [ i32 0 ],
+                                            [ LocalGet rp; i32 0; Numeric(ValType.I32, NumericOp.Equal) ]
+                                            @ [ IfValue(ValType.I32, [ i32 0 ], recordEqualCode sub lp rp pos) ]
+                                        ) ]
+                                ) ]
+                        | _ ->
+                            [ LocalGet left
+                              Load(f.Storage, f.Offset)
+                              LocalGet right
+                              Load(f.Storage, f.Offset)
+                              Numeric(f.Storage, NumericOp.Equal) ])
+
+                match comparisons with
+                | [] -> [ i32 1 ]
+                | first :: rest ->
+                    first
+                    @ (rest |> List.collect (fun c -> c @ [ Numeric(ValType.I32, NumericOp.Multiply) ]))
+
             let rec tryConstEvalAt depth (expr: Expr) : ConstValue option =
-                if depth > 256 then
+                if depth > 32 then
                     None
                 else
                     match expr.Kind with
@@ -936,6 +1198,50 @@ module WasmCompiler =
                 match expr.Kind with
                 | Null -> Ty.Null, [ i32 0 ]
                 | Text text -> Ty.String, [ i32 (stringLiteral text) ]
+                | RecordLiteral(name, fields) ->
+                    let def = recordFields name expr.Span.Start
+                    let given = fields |> List.map fst
+
+                    if List.distinct given |> List.length <> given.Length then
+                        abort "E219" ("Duplicate field in record literal: " + name) expr.Span.Start
+
+                    let missing = def |> List.filter (fun f -> not (List.contains f.Name given))
+
+                    let extra =
+                        given |> List.filter (fun g -> not (def |> List.exists (fun f -> f.Name = g)))
+
+                    if not missing.IsEmpty || not extra.IsEmpty then
+                        abort "E219" ("Record " + name + " requires every field exactly once") expr.Span.Start
+
+                    let fieldCodes =
+                        def
+                        |> List.map (fun f ->
+                            let valueExpr = fields |> List.find (fun (n, _) -> n = f.Name) |> snd
+
+                            let actual, code = expression locals valueExpr
+
+                            if not (compatible f.Ty actual) then
+                                abort
+                                    "E105"
+                                    ("Expected " + format f.Ty + ", got " + format actual)
+                                    valueExpr.Span.Start
+
+                            let owned =
+                                match f.Ty with
+                                | Ty.Record _ ->
+                                    copyRecordValue locals valueExpr f.Ty actual code valueExpr.Span.Start
+                                | _ when automatic && isManaged f.Ty -> managedValueCode locals valueExpr actual code
+                                | _ -> code
+
+                            f.Storage, owned)
+
+                    let temp = allocateLocal ValType.I32
+
+                    Ty.Record name,
+                    [ (if automatic then
+                           NewManagedRecord(temp, fieldCodes)
+                       else
+                           NewRecord(temp, fieldCodes)) ]
                 | Interpolated parts ->
                     let systemReference =
                         packageReferenceFor "system"
@@ -1134,17 +1440,73 @@ module WasmCompiler =
 
                     let temp = allocateLocal ValType.I32
 
-                    let valueCodes =
-                        if automatic && isManaged elementType then
-                            List.zip elements values
-                            |> List.map (fun (element, (actual, code)) -> managedValueCode locals element actual code)
-                        else
-                            values |> List.map snd
+                    match elementType with
+                    | Ty.Record rname ->
+                        if values |> List.exists (fun (t, _) -> t = Ty.Null) then
+                            abort "E105" "table<record> cannot contain null elements" expr.Span.Start
 
-                    if automatic then
-                        Ty.Table elementType, [ NewManagedTable(temp, storageType elementType, valueCodes) ]
-                    else
-                        Ty.Table elementType, [ NewTable(temp, storageType elementType, valueCodes) ]
+                        let fields = recordFields rname expr.Span.Start
+
+                        let prepared =
+                            List.zip elements values
+                            |> List.map (fun (elementExpr, (actual, code)) ->
+                                let src = allocateLocal ValType.I32
+
+                                let borrowable = isBorrowedManagedExpr locals elementExpr
+
+                                let fieldCodes =
+                                    fields
+                                    |> List.map (fun f ->
+                                        let load = [ LocalGet src; Load(f.Storage, f.Offset) ]
+
+                                        let valueCode =
+                                            match f.Ty with
+                                            | Ty.Record sub -> copyRecord sub load expr.Span.Start
+                                            | _ when automatic && isManaged f.Ty ->
+                                                load @ managedRetainCode f.Ty expr.Span.Start
+                                            | _ -> load
+
+                                        f.Storage, valueCode)
+
+                                let release =
+                                    if automatic && not borrowable then
+                                        [ LocalGet src ] @ managedReleaseCode actual expr.Span.Start
+                                    else
+                                        []
+
+                                code @ [ LocalSet src ], fieldCodes, release)
+
+                        let setup = prepared |> List.collect (fun (s, _, _) -> s)
+                        let elementFields = prepared |> List.map (fun (_, f, _) -> f)
+
+                        let cleanup =
+                            prepared
+                            |> List.map (fun (_, _, release) -> release)
+                            |> List.rev
+                            |> List.collect id
+
+                        let fieldTypes = fields |> List.map (fun f -> f.Storage)
+
+                        Ty.Table elementType,
+                        setup
+                        @ [ (if automatic then
+                                 NewManagedRecordTable(temp, fieldTypes, elementFields)
+                             else
+                                 NewRecordTable(temp, fieldTypes, elementFields)) ]
+                        @ cleanup
+                    | _ ->
+                        let valueCodes =
+                            if automatic && isManaged elementType then
+                                List.zip elements values
+                                |> List.map (fun (element, (actual, code)) ->
+                                    managedValueCode locals element actual code)
+                            else
+                                values |> List.map snd
+
+                        if automatic then
+                            Ty.Table elementType, [ NewManagedTable(temp, storageType elementType, valueCodes) ]
+                        else
+                            Ty.Table elementType, [ NewTable(temp, storageType elementType, valueCodes) ]
                 | Member(receiver, name) when staticType locals receiver |> Option.isSome ->
                     let reference, typ = staticType locals receiver |> Option.get
 
@@ -1207,11 +1569,38 @@ module WasmCompiler =
                             | None -> abort "E106" "Unknown Length property" expr.Span.Start
                 | Member(receiver, name) ->
                     let typ, value = expression locals receiver
-                    let reference, native, _ = nativeInfo packages typ receiver.Span.Start
 
-                    match findSignature hostSignatures reference (native + ".get." + name) with
-                    | Some(index, _, ret) -> ret, value @ [ HostFunctionCall index ]
-                    | _ -> abort "E106" ("Unknown property: " + name) expr.Span.Start
+                    match typ with
+                    | Ty.Record rname ->
+                        let f = recordField rname name receiver.Span.Start
+                        recordFieldReads.Add expr |> ignore
+
+                        if automatic && not (isBorrowedManagedExpr locals receiver) then
+                            let recv = allocateLocal ValType.I32
+                            let result = allocateLocal f.Storage
+
+                            let field =
+                                [ LocalGet recv; Load(f.Storage, f.Offset) ]
+                                @ (if isManaged f.Ty then
+                                       managedRetainCode f.Ty expr.Span.Start
+                                   else
+                                       [])
+                                @ [ LocalSet result; LocalGet recv ]
+                                @ managedReleaseCode typ receiver.Span.Start
+                                @ [ LocalGet result ]
+
+                            if isManaged f.Ty then
+                                ownedRecordFieldReads.Add expr |> ignore
+
+                            f.Ty, value @ [ LocalSet recv ] @ field
+                        else
+                            f.Ty, value @ [ Load(f.Storage, f.Offset) ]
+                    | _ ->
+                        let reference, native, _ = nativeInfo packages typ receiver.Span.Start
+
+                        match findSignature hostSignatures reference (native + ".get." + name) with
+                        | Some(index, _, ret) -> ret, value @ [ HostFunctionCall index ]
+                        | _ -> abort "E106" ("Unknown property: " + name) expr.Span.Start
                 | Integer n -> Ty.Int, [ i32 n ]
                 | Float value -> Ty.Float, [ Constant(WasmConstant.F32 value) ]
                 | Boolean b -> Ty.Bool, [ i32 (if b then 1 else 0) ]
@@ -1297,12 +1686,136 @@ module WasmCompiler =
                         else
                             None
 
+                    let receiverIsBorrowedRecordField =
+                        recordFieldReads.Contains receiver
+                        && not (ownedRecordFieldReads.Contains receiver)
+
                     match self with
+                    | Some(Ty.Table(Ty.Record rname), value) ->
+                        let fields = recordFields rname expr.Span.Start
+                        let elementSize = 4 * fields.Length
+                        let tableLocal = allocateLocal ValType.I32
+                        let indexLocal = allocateLocal ValType.I32
+                        let addrLocal = allocateLocal ValType.I32
+                        let lenLocal = allocateLocal ValType.I32
+
+                        let receiverNeedsOwnership =
+                            automatic
+                            && not receiverIsSimple
+                            && not receiverBorrowedChain
+                            && not receiverIsBorrowedRecordField
+
+                        let releaseReceiver () =
+                            if receiverNeedsOwnership then
+                                [ LocalGet tableLocal ]
+                                @ managedReleaseCode (Ty.Table(Ty.Record rname)) expr.Span.Start
+                            else
+                                []
+
+                        let boundsAndAddress =
+                            [ LocalGet tableLocal; Load(ValType.I32, 0); LocalSet lenLocal ]
+                            @ [ LocalGet indexLocal
+                                LocalGet lenLocal
+                                Numeric(ValType.I32, NumericOp.GreaterOrEqual) ]
+                            @ [ IfBlock([ Unreachable ], []) ]
+                            @ [ LocalGet indexLocal; i32 0; Numeric(ValType.I32, NumericOp.LessThan) ]
+                            @ [ IfBlock([ Unreachable ], []) ]
+                            @ [ LocalGet tableLocal
+                                LocalGet indexLocal
+                                i32 elementSize
+                                Numeric(ValType.I32, NumericOp.Multiply)
+                                Numeric(ValType.I32, NumericOp.Add)
+                                i32 4
+                                Numeric(ValType.I32, NumericOp.Add)
+                                LocalSet addrLocal ]
+
+                        match args with
+                        | [ indexArg ] when ignoreCaseEquals name "Get" ->
+                            let actualIndex, index = expression locals indexArg
+
+                            if actualIndex <> Ty.Int then
+                                abort "E105" "Use table:Get(int) or table:Set(int, element)" expr.Span.Start
+
+                            Ty.Record rname,
+                            value
+                            @ [ LocalSet tableLocal ]
+                            @ index
+                            @ [ LocalSet indexLocal ]
+                            @ boundsAndAddress
+                            @ copyRecord rname [ LocalGet addrLocal ] expr.Span.Start
+                            @ releaseReceiver ()
+                        | [ indexArg; itemArg ] when ignoreCaseEquals name "Set" ->
+                            let actualIndex, index = expression locals indexArg
+
+                            if actualIndex <> Ty.Int then
+                                abort "E105" "Use table:Get(int) or table:Set(int, element)" expr.Span.Start
+
+                            let actualItem, item =
+                                if automatic then
+                                    managedExpression locals itemArg
+                                else
+                                    expression locals itemArg
+
+                            if not (compatible (Ty.Record rname) actualItem) then
+                                abort "E105" "Use table:Get(int) or table:Set(int, element)" expr.Span.Start
+
+                            if actualItem = Ty.Null then
+                                abort "E105" "table<record> cannot contain null elements" expr.Span.Start
+
+                            let srcLocal = allocateLocal ValType.I32
+
+                            let fieldOps =
+                                fields
+                                |> List.collect (fun f ->
+                                    let tmp = allocateLocal f.Storage
+
+                                    let load = [ LocalGet srcLocal; Load(f.Storage, f.Offset) ]
+
+                                    let newVal =
+                                        match f.Ty with
+                                        | Ty.Record sub -> copyRecord sub load expr.Span.Start
+                                        | _ when automatic && isManaged f.Ty ->
+                                            load @ managedRetainCode f.Ty expr.Span.Start
+                                        | _ -> load
+
+                                    let oldRelease =
+                                        if automatic && isManaged f.Ty then
+                                            [ LocalGet addrLocal; Load(f.Storage, f.Offset) ]
+                                            @ managedReleaseCode f.Ty expr.Span.Start
+                                        else
+                                            []
+
+                                    newVal
+                                    @ [ LocalSet tmp ]
+                                    @ oldRelease
+                                    @ [ LocalGet addrLocal; LocalGet tmp; Store(f.Storage, f.Offset) ])
+
+                            let itemRelease =
+                                if automatic then
+                                    [ LocalGet srcLocal ] @ managedReleaseCode (Ty.Record rname) expr.Span.Start
+                                else
+                                    []
+
+                            Ty.Void,
+                            value
+                            @ [ LocalSet tableLocal ]
+                            @ index
+                            @ [ LocalSet indexLocal ]
+                            @ item
+                            @ [ LocalSet srcLocal ]
+                            @ boundsAndAddress
+                            @ fieldOps
+                            @ itemRelease
+                            @ releaseReceiver ()
+                        | _ -> abort "E105" "Use table:Get(int) or table:Set(int, element)" expr.Span.Start
                     | Some(Ty.Table element, value) ->
                         let managedElement = automatic && isManaged element
 
                         let receiverNeedsOwnership =
-                            automatic && not receiverIsSimple && not receiverBorrowedChain
+                            automatic
+                            && not receiverIsSimple
+                            && not receiverBorrowedChain
+                            && not receiverIsBorrowedRecordField
 
                         let tableLocal = allocateLocal ValType.I32
                         let indexLocal = allocateLocal ValType.I32
@@ -1523,6 +2036,63 @@ module WasmCompiler =
                         | "==" -> Ty.Bool, lc @ rc @ [ StringEqual ]
                         | "!=" -> Ty.Bool, lc @ rc @ [ StringEqual; Numeric(ValType.I32, NumericOp.IsZero) ]
                         | _ -> abort "E105" "Strings support only == and != (bytewise equality)" expr.Span.Start
+                    elif
+                        (match lt with
+                         | Ty.Record _ -> true
+                         | _ -> false)
+                    then
+                        match op with
+                        | ("==" | "!=") ->
+                            let invert =
+                                if op = "!=" then
+                                    [ Numeric(ValType.I32, NumericOp.IsZero) ]
+                                else
+                                    []
+
+                            let name =
+                                match lt with
+                                | Ty.Record n -> n
+                                | _ -> ""
+
+                            let leftLocal = allocateLocal ValType.I32
+                            let rightLocal = allocateLocal ValType.I32
+
+                            let combined = recordEqualCode name leftLocal rightLocal expr.Span.Start
+
+                            let nullShortCircuit =
+                                [ LocalGet leftLocal; i32 0; Numeric(ValType.I32, NumericOp.Equal) ]
+                                @ [ IfValue(
+                                        ValType.I32,
+                                        [ i32 0 ],
+                                        [ LocalGet rightLocal; i32 0; Numeric(ValType.I32, NumericOp.Equal) ]
+                                        @ [ IfValue(ValType.I32, [ i32 0 ], combined) ]
+                                    ) ]
+
+                            let guarded =
+                                [ LocalGet leftLocal
+                                  LocalGet rightLocal
+                                  Numeric(ValType.I32, NumericOp.Equal) ]
+                                @ [ IfValue(ValType.I32, [ i32 1 ], nullShortCircuit) ]
+
+                            let owned (operand: Expr) =
+                                automatic && isManaged lt && not (isBorrowedManagedExpr locals operand)
+
+                            Ty.Bool,
+                            lc
+                            @ [ LocalSet leftLocal ]
+                            @ rc
+                            @ [ LocalSet rightLocal ]
+                            @ guarded
+                            @ invert
+                            @ (if owned left then
+                                   [ LocalGet leftLocal ] @ managedReleaseCode lt left.Span.Start
+                               else
+                                   [])
+                            @ (if owned right then
+                                   [ LocalGet rightLocal ] @ managedReleaseCode rt right.Span.Start
+                               else
+                                   [])
+                        | _ -> abort "E105" "Records support only == and != (field-wise equality)" expr.Span.Start
                     else
                         match lt with
                         | Ty.Void
@@ -1565,9 +2135,13 @@ module WasmCompiler =
             and managedValueCode locals (expr: Expr) (actual: Ty) (code: WasmInstruction list) =
                 if automatic && isManaged actual then
                     let operation =
-                        match expr.Kind with
-                        | Name n when Map.containsKey n locals -> managedRetainCode actual expr.Span.Start
-                        | _ -> managedAdoptCode actual expr.Span.Start
+                        if ownedRecordFieldReads.Contains expr then
+                            []
+                        else
+                            match expr.Kind with
+                            | Name n when Map.containsKey n locals -> managedRetainCode actual expr.Span.Start
+                            | _ when recordFieldReads.Contains expr -> managedRetainCode actual expr.Span.Start
+                            | _ -> managedAdoptCode actual expr.Span.Start
 
                     code @ operation
                 else
@@ -1583,16 +2157,29 @@ module WasmCompiler =
                 if not (compatible expected actual) then
                     abort "E105" ("Expected " + format expected + ", got " + format actual) arg.Span.Start
 
-                if automatic && isManaged expected && actual <> Ty.Null then
-                    match arg.Kind with
-                    | Name n when Map.containsKey n locals -> actual, code, []
-                    | _ ->
-                        let _, ownedCode = managedExpression locals arg
+                match expected with
+                | Ty.Record _ when actual <> Ty.Null ->
+                    let copied = copyRecordValue locals arg expected actual code arg.Span.Start
+
+                    if automatic then
                         let temp = allocateLocal (storageType expected)
-                        let cleanup = [ LocalGet temp ] @ managedReleaseCode expected arg.Span.Start
-                        actual, ownedCode @ [ LocalSet temp; LocalGet temp ], cleanup
-                else
-                    actual, code, []
+
+                        actual,
+                        copied @ [ LocalSet temp; LocalGet temp ],
+                        [ LocalGet temp ] @ managedReleaseCode expected arg.Span.Start
+                    else
+                        actual, copied, []
+                | _ ->
+                    if automatic && isManaged expected && actual <> Ty.Null then
+                        match arg.Kind with
+                        | Name n when Map.containsKey n locals -> actual, code, []
+                        | _ ->
+                            let _, ownedCode = managedExpression locals arg
+                            let temp = allocateLocal (storageType expected)
+                            let cleanup = [ LocalGet temp ] @ managedReleaseCode expected arg.Span.Start
+                            actual, ownedCode @ [ LocalSet temp; LocalGet temp ], cleanup
+                    else
+                        actual, code, []
 
             and argumentsCode locals args parameters =
                 let parts =
@@ -1769,19 +2356,19 @@ module WasmCompiler =
                     let managedReturn = automatic && isManaged returnType
 
                     let actual, value =
-                        if managedReturn then
-                            managedExpression locals expr
-                        else
-                            expression locals expr
+                        match returnType with
+                        | Ty.Record _ -> expression locals expr
+                        | _ when managedReturn -> managedExpression locals expr
+                        | _ -> expression locals expr
 
                     if not (compatible returnType actual) then
                         abort "E105" ("Expected " + format returnType + ", got " + format actual) expr.Span.Start
 
                     let value =
-                        if managedReturn then
-                            value @ managedPublishCode returnType expr.Span.Start
-                        else
-                            value
+                        match returnType with
+                        | Ty.Record _ -> copyRecordValue locals expr returnType actual value expr.Span.Start
+                        | _ when managedReturn -> value @ managedPublishCode returnType expr.Span.Start
+                        | _ -> value
 
                     let cleanup =
                         if automatic then
@@ -1952,8 +2539,14 @@ module WasmCompiler =
                     if t = Ty.Void then
                         abort "E104" "A variable cannot have type void" statement.Span.Start
 
-                    let actual, value =
+                    let actual, rawValue =
                         match initial with
+                        | Some e when
+                            (match t with
+                             | Ty.Record _ -> true
+                             | _ -> false)
+                            ->
+                            expression locals e
                         | Some e when automatic && isManaged t -> managedExpression locals e
                         | Some e -> expression locals e
                         | None when t = Ty.String -> t, [ i32 (stringLiteral "") ]
@@ -1962,6 +2555,11 @@ module WasmCompiler =
 
                     if not (compatible t actual) then
                         abort "E105" ("Expected " + format t + ", got " + format actual) statement.Span.Start
+
+                    let value =
+                        match t, initial with
+                        | Ty.Record _, Some e -> copyRecordValue locals e t actual rawValue e.Span.Start
+                        | _ -> rawValue
 
                     let index = allocateLocal (storageType t)
 
@@ -1995,13 +2593,21 @@ module WasmCompiler =
                         locals, offset, code, data
                     | None ->
                         let actual, value =
-                            if automatic && isManaged t then
-                                managedExpression locals initial
-                            else
-                                expression locals initial
+                            match t with
+                            | Ty.Record _ -> expression locals initial
+                            | _ ->
+                                if automatic && isManaged t then
+                                    managedExpression locals initial
+                                else
+                                    expression locals initial
 
                         if not (compatible t actual) then
                             abort "E105" ("Expected " + format t + ", got " + format actual) statement.Span.Start
+
+                        let value =
+                            match t with
+                            | Ty.Record _ -> copyRecordValue locals initial t actual value initial.Span.Start
+                            | _ -> value
 
                         let index = allocateLocal (storageType t)
 
@@ -2077,19 +2683,87 @@ module WasmCompiler =
                         | _ -> abort "E204" "Compound assignment requires a variable or property" statement.Span.Start
                 | Assignment({ Kind = Member(receiver, name) }, rhs) ->
                     let typ, target = expression locals receiver
-                    let reference, native, _ = nativeInfo packages typ receiver.Span.Start
 
-                    match findSignature hostSignatures reference (native + ".set." + name) with
-                    | None -> abort "E111" ("Property is not writable: " + name) statement.Span.Start
-                    | Some(index, parameters, _) ->
-                        let expected =
-                            if parameters.Length > 1 then
-                                parameters.[1]
+                    match typ with
+                    | Ty.Record rname ->
+                        let f = recordField rname name receiver.Span.Start
+
+                        let actual, rawValue =
+                            match f.Ty with
+                            | Ty.Record _ -> expression locals rhs
+                            | _ when automatic && isManaged f.Ty -> managedExpression locals rhs
+                            | _ -> expression locals rhs
+
+                        if not (compatible f.Ty actual) then
+                            abort "E105" ("Expected " + format f.Ty + ", got " + format actual) statement.Span.Start
+
+                        let value =
+                            match f.Ty with
+                            | Ty.Record _ -> copyRecordValue locals rhs f.Ty actual rawValue rhs.Span.Start
+                            | _ -> rawValue
+
+                        let ptr = allocateLocal ValType.I32
+                        let nullCheck = [ LocalGet ptr; Load(ValType.I32, 0); Drop ValType.I32 ]
+
+                        let receiverOwned =
+                            automatic
+                            && (match receiver.Kind with
+                                | Name n when Map.containsKey n locals -> false
+                                | Null -> false
+                                | _ -> true)
+                            && not (
+                                recordFieldReads.Contains receiver
+                                && not (ownedRecordFieldReads.Contains receiver)
+                            )
+
+                        let releaseReceiver =
+                            if receiverOwned then
+                                [ LocalGet ptr ] @ managedReleaseCode typ statement.Span.Start
                             else
-                                abort "E105" "Invalid property setter" statement.Span.Start
+                                []
 
-                        let _, value, cleanup = managedArgument locals rhs expected
-                        locals, offset, code @ target @ value @ [ HostFunctionCall index ] @ cleanup, data
+                        if automatic && isManaged f.Ty then
+                            let tmp = allocateLocal f.Storage
+
+                            locals,
+                            offset,
+                            code
+                            @ target
+                            @ [ LocalSet ptr ]
+                            @ nullCheck
+                            @ value
+                            @ [ LocalSet tmp ]
+                            @ [ LocalGet ptr; Load(f.Storage, f.Offset) ]
+                            @ managedReleaseCode f.Ty statement.Span.Start
+                            @ [ LocalGet ptr; LocalGet tmp; Store(f.Storage, f.Offset) ]
+                            @ releaseReceiver,
+                            data
+                        else
+                            locals,
+                            offset,
+                            code
+                            @ target
+                            @ [ LocalSet ptr ]
+                            @ nullCheck
+                            @ [ LocalGet ptr ]
+                            @ value
+                            @ [ Store(f.Storage, f.Offset) ]
+                            @ releaseReceiver,
+                            data
+                    | _ ->
+                        let reference, native, _ = nativeInfo packages typ receiver.Span.Start
+
+                        match findSignature hostSignatures reference (native + ".set." + name) with
+                        | None -> abort "E111" ("Property is not writable: " + name) statement.Span.Start
+                        | Some(index, parameters, _) ->
+                            let expected =
+                                if parameters.Length > 1 then
+                                    parameters.[1]
+                                else
+                                    abort "E105" "Invalid property setter" statement.Span.Start
+
+                            let _, value, cleanup = managedArgument locals rhs expected
+                            locals, offset, code @ target @ value @ [ HostFunctionCall index ] @ cleanup, data
                 | Assignment({ Kind = Name n }, rhs) ->
                     if constNames.Contains n then
                         abort "E218" ("Cannot assign to const '" + n + "'") statement.Span.Start
@@ -2098,13 +2772,21 @@ module WasmCompiler =
                     | None -> abort "E100" ("Unknown variable '" + n + "'") statement.Span.Start
                     | Some(index, t) ->
                         let actual, value =
-                            if automatic && isManaged t then
-                                managedExpression locals rhs
-                            else
-                                expression locals rhs
+                            match t with
+                            | Ty.Record _ -> expression locals rhs
+                            | _ ->
+                                if automatic && isManaged t then
+                                    managedExpression locals rhs
+                                else
+                                    expression locals rhs
 
                         if not (compatible t actual) then
                             abort "E105" ("Expected " + format t + ", got " + format actual) rhs.Span.Start
+
+                        let value =
+                            match t with
+                            | Ty.Record _ -> copyRecordValue locals rhs t actual value rhs.Span.Start
+                            | _ -> value
 
                         if automatic && isManaged t then
                             let temp = allocateLocal (storageType t)
@@ -2346,7 +3028,8 @@ module WasmCompiler =
             let mode = ownershipMode syntax
             report "resolve"
 
-            findEntry syntax
+            validateRecords syntax
+            |> Result.bind (fun () -> findEntry syntax)
             |> Result.bind (fun (functions, main) ->
                 resolveBindings packages syntax
                 |> Result.bind (fun bindings ->
