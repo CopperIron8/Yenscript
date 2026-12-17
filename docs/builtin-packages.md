@@ -74,6 +74,8 @@ fn main() {
 imports or the portable string runtime; the embedding host decides how messages are
 rendered, where `read` gets input, and whether/how it plays `beep`. Yenrun writes `print` to stdout and
 `warning`/`error` to stderr, one line per call, with `warning: `/`error: ` prefixes.
+Console colors are available through `console.color.<name>` and the
+`console.BackgroundColor` / `console.TextColor` properties.
 
 | Method | Signature | Host import |
 | --- | --- | --- |
@@ -106,6 +108,30 @@ a newly allocated string. The host writes at most 4096 UTF-8 bytes into the modu
 input buffer; longer lines are truncated by the host. At end of input the result is
 an empty string. The automatically generated string follows the current ownership
 mode (legacy/manual or automatic).
+
+### Console colors
+
+The `color` enum contains the C# `ConsoleColor` values in the same order:
+
+`black`, `darkBlue`, `darkGreen`, `darkCyan`, `darkRed`, `darkMagenta`,
+`darkYellow`, `gray`, `darkGray`, `blue`, `green`, `cyan`, `red`, `magenta`,
+`yellow`, `white` (`0..15`). Names and property names are matched case-insensitively
+for the built-in `system` package.
+
+| Property | Host imports |
+| --- | --- |
+| `console.BackgroundColor` | `env.console_get_background_color()`, `env.console_set_background_color(color)` |
+| `console.TextColor` (alias `console.ForegroundColor`) | `env.console_get_text_color()`, `env.console_set_text_color(color)` |
+
+```yenscript
+console.BackgroundColor = console.color.green;
+console.TextColor = console.color.green;
+console.ForegroundColor = console.color.white;
+```
+
+The properties are read/write and return the current color. Invalid color indices
+trap in the host. Yenrun emits ANSI SGR color sequences; other hosts may map the
+same numeric colors to their own console API.
 
 ### `strings`
 

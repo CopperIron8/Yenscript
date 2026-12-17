@@ -11,7 +11,7 @@ module WasmPackageTests =
     let ``system console is declared in embedded package data`` () =
         let package = WasmPackages.loadSystem () |> TestHelpers.unwrap
         Assert.Equal("system", package.Name)
-        Assert.Equal(6, package.Objects.["console"].Length)
+        Assert.Equal(10, package.Objects.["console"].Length)
         Assert.Equal("console_print", package.Objects.["console"].Head.Import)
 
     [<Fact>]

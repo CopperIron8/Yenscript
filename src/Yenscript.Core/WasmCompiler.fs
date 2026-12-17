@@ -958,6 +958,90 @@ module WasmCompiler =
 
             let mutable suppressManagedTableGetOwnership = false
 
+            let consoleObjectReference locals (receiver: Expr) =
+                let matches reference literal =
+                    packages
+                    |> Map.tryFind reference
+                    |> Option.bind (fun package ->
+                        canonicalName reference (Map.keys package.Objects) literal
+                        |> Option.filter (fun canonical -> ignoreCaseEquals canonical "console")
+                        |> Option.map (fun _ -> reference))
+
+                match receiver.Kind with
+                | Name n when not (Map.containsKey n locals) ->
+                    imported
+                    |> Set.toList
+                    |> List.tryPick (fun reference -> matches reference n)
+                | Member({ Kind = Name alias }, n) when
+                    Map.containsKey alias aliases && not (Map.containsKey alias locals)
+                    ->
+                    matches aliases.[alias] n
+                | _ -> None
+
+            let consoleColorCase reference colorName =
+                packages
+                |> Map.tryFind reference
+                |> Option.bind (fun package ->
+                    canonicalName reference (Map.keys package.Enums) "color"
+                    |> Option.bind (fun enumName ->
+                        let cases = package.Enums.[enumName]
+
+                        canonicalName reference cases colorName
+                        |> Option.map (fun caseName ->
+                            Ty.Enum(package.Name, enumName), List.findIndex ((=) caseName) cases)))
+
+            let tryConsoleColorMember locals (receiver: Expr) name =
+                match consoleObjectReference locals receiver with
+                | Some reference ->
+                    let getter =
+                        if ignoreCaseEquals name "BackgroundColor" then
+                            Some "console._getBackgroundColor"
+                        elif
+                            ignoreCaseEquals name "TextColor"
+                            || ignoreCaseEquals name "ForegroundColor"
+                        then
+                            Some "console._getTextColor"
+                        else
+                            None
+
+                    getter
+                    |> Option.bind (fun getterName ->
+                        findSignature hostSignatures reference getterName
+                        |> Option.map (fun (call, _, ret) -> ret, [ HostFunctionCall call ]))
+                | None ->
+                    match receiver.Kind with
+                    | Member(inner, colorName) when ignoreCaseEquals colorName "color" ->
+                        match consoleObjectReference locals inner with
+                        | Some reference ->
+                            match consoleColorCase reference name with
+                            | Some(enumType, index) -> Some(enumType, [ i32 index ])
+                            | None -> abort "E106" ("Unknown console color: " + name) receiver.Span.Start
+                        | None -> None
+                    | _ -> None
+
+            let tryConsoleColorSetter locals (receiver: Expr) name =
+                match consoleObjectReference locals receiver with
+                | Some reference ->
+                    let setter =
+                        if ignoreCaseEquals name "BackgroundColor" then
+                            Some "console._setBackgroundColor"
+                        elif
+                            ignoreCaseEquals name "TextColor"
+                            || ignoreCaseEquals name "ForegroundColor"
+                        then
+                            Some "console._setTextColor"
+                        else
+                            None
+
+                    setter
+                    |> Option.bind (fun setterName ->
+                        findSignature hostSignatures reference setterName
+                        |> Option.bind (fun (call, parameters, _) ->
+                            match parameters with
+                            | [ expected ] -> Some(call, expected)
+                            | _ -> None))
+                | None -> None
+
             let recordFieldReads =
                 System.Collections.Generic.HashSet<Expr>(HashIdentity.Reference)
 
@@ -1507,6 +1591,10 @@ module WasmCompiler =
                             Ty.Table elementType, [ NewManagedTable(temp, storageType elementType, valueCodes) ]
                         else
                             Ty.Table elementType, [ NewTable(temp, storageType elementType, valueCodes) ]
+                | Member(receiver, name) when
+                    (tryConsoleColorMember locals receiver name |> Option.isSome)
+                    ->
+                    tryConsoleColorMember locals receiver name |> Option.get
                 | Member(receiver, name) when staticType locals receiver |> Option.isSome ->
                     let reference, typ = staticType locals receiver |> Option.get
 
@@ -2681,6 +2769,12 @@ module WasmCompiler =
                                 data
                             | _ -> abort "E111" ("Property is not writable: " + name) statement.Span.Start
                         | _ -> abort "E204" "Compound assignment requires a variable or property" statement.Span.Start
+                | Assignment({ Kind = Member(receiver, name) }, rhs) when
+                    (tryConsoleColorSetter locals receiver name |> Option.isSome)
+                    ->
+                    let call, expected = tryConsoleColorSetter locals receiver name |> Option.get
+                    let _, value, cleanup = managedArgument locals rhs expected
+                    locals, offset, code @ value @ [ HostFunctionCall call ] @ cleanup, data
                 | Assignment({ Kind = Member(receiver, name) }, rhs) ->
                     let typ, target = expression locals receiver
 

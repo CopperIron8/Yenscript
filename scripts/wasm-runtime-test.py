@@ -66,6 +66,33 @@ def run(filename):
         "env", "console_beep",
         wasmtime.FuncType([wasmtime.ValType.i32(), wasmtime.ValType.i32()], []),
         console_beep)
+    color_foreground = [30, 34, 32, 36, 31, 35, 33, 37, 90, 94, 92, 96, 91, 95, 93, 97]
+    color_background = [40, 44, 42, 46, 41, 45, 43, 47, 100, 104, 102, 106, 101, 105, 103, 107]
+    console_colors = {"text": 7, "background": 0}
+    def get_text_color():
+        return console_colors["text"]
+    def set_text_color(value):
+        if value < 0 or value > 15:
+            raise wasmtime.Trap("Invalid console color")
+        console_colors["text"] = value
+        sys.stdout.write("\x1b[" + str(color_foreground[value]) + "m")
+        sys.stdout.flush()
+    def get_background_color():
+        return console_colors["background"]
+    def set_background_color(value):
+        if value < 0 or value > 15:
+            raise wasmtime.Trap("Invalid console color")
+        console_colors["background"] = value
+        sys.stdout.write("\x1b[" + str(color_background[value]) + "m")
+        sys.stdout.flush()
+    linker.define_func("env", "console_get_text_color",
+                       wasmtime.FuncType([], [wasmtime.ValType.i32()]), get_text_color)
+    linker.define_func("env", "console_set_text_color",
+                       wasmtime.FuncType([wasmtime.ValType.i32()], []), set_text_color)
+    linker.define_func("env", "console_get_background_color",
+                       wasmtime.FuncType([], [wasmtime.ValType.i32()]), get_background_color)
+    linker.define_func("env", "console_set_background_color",
+                       wasmtime.FuncType([wasmtime.ValType.i32()], []), set_background_color)
     def random_bits():
         value = random.getrandbits(32)
         return value - (1 << 32) if value >= (1 << 31) else value

@@ -132,10 +132,12 @@ See [Language reference](docs/language.md) and [Packages](docs/packages.md).
 Modules export `memory`, `alloc(i32)->i32`, `free(i32,i32)`, and `_start()`.
 Each source `export fn` adds one named export with the function's machine signature
 (i32 slots, or f32 for `float`).
-Five `env` functions are required: `console_print`, `console_warning`, `console_error`
-(each accepting UTF-8 `(ptr, len)`), `console_read(ptr, capacity) -> written` for
-`console:read()`, and `console_beep(milliseconds, frequency) -> ()` for
-`console:beep(...)`. `console:error` does not terminate the program.
+Ten `env` functions are normally required: `console_print`, `console_warning`,
+`console_error` (each accepting UTF-8 `(ptr, len)`), `console_read(ptr, capacity) -> written`,
+`console_beep(milliseconds, frequency) -> ()`,
+`console_get_background_color() -> color`, `console_set_background_color(color) -> ()`,
+`console_get_text_color() -> color`, `console_set_text_color(color) -> ()`, and
+`random_bits() -> i32`. `console:error` does not terminate the program.
 Additional imports are determined by the connected packages.
 
 `wasmtime run hello.wasm` alone is insufficient: the standard CLI does not supply

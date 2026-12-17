@@ -28,6 +28,10 @@ and returns the number of bytes written. `env.console_beep(i32 milliseconds, i32
 plays a tone for `console:beep(milliseconds, frequency)`. Every module also imports
 `env.random_bits() -> i32` (built-in packages are always connected): `_start` calls it
 once to seed the random generator before `main` runs.
+Color properties use `env.console_get_background_color() -> i32`,
+`env.console_set_background_color(i32) -> ()`,
+`env.console_get_text_color() -> i32`, and
+`env.console_set_text_color(i32) -> ()`.
 Native declarations in resolved packages are linked as imports, not executable plugins.
 Yenscript functions declared in packages are compiled into the module instead.
 Portable built-in math, JSON, string, and conversion routines do not import host
@@ -78,7 +82,9 @@ Required features:
 Not standardized and supplied by the host:
 
 - `env.console_print`, `env.console_warning`, `env.console_error`,
-  `env.console_read`, `env.console_beep`, `env.random_bits`, and any package
+  `env.console_read`, `env.console_beep`, `env.console_get_background_color`,
+  `env.console_set_background_color`, `env.console_get_text_color`,
+  `env.console_set_text_color`, `env.random_bits`, and any package
   imports declared by the module;
 - fuel or time limits, memory ceilings, stack size, and trap/error reporting;
 - the `alloc`/`free` ownership policy and the instance lifetime.
@@ -240,7 +246,8 @@ Yenscript modules. It is a separate MIT repository (F# core on Wasmtime .NET and
 C# CLI):
 
 - `yenrun run program.wasm` links `env.console_print`, `env.console_warning`,
-  `env.console_error`, `env.console_read`, `env.console_beep`, and `env.random_bits`, applies `--fuel` and
+  `env.console_error`, `env.console_read`, `env.console_beep`, the four color
+  getters/setters, and `env.random_bits`, applies `--fuel` and
   `--max-memory-mib`, invokes `_start`
   once, and exits with code 1 on a trap or out-of-fuel condition;
 - `yenrun pack program.wasm -o program.exe` appends the module to a self-contained
@@ -358,6 +365,11 @@ fn main() -> anyhow::Result<()> {
             Ok(())
         },
     )?;
+    // Minimal color support; a real host maps 0..15 to its console/ANSI colors.
+    linker.func_wrap("env", "console_get_background_color", || -> i32 { 0 })?;
+    linker.func_wrap("env", "console_get_text_color", || -> i32 { 7 })?;
+    linker.func_wrap("env", "console_set_background_color", |_value: i32| -> anyhow::Result<()> { Ok(()) })?;
+    linker.func_wrap("env", "console_set_text_color", |_value: i32| -> anyhow::Result<()> { Ok(()) })?;
     let mut store = Store::new(&engine, ());
     store.set_fuel(1_000_000)?;
     let instance = linker.instantiate(&mut store, &module)?;

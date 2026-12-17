@@ -246,3 +246,26 @@ fn main() {
         Assert.Equal<ValType list>([ ValType.I32; ValType.I32 ], beep.Signature.Parameters)
         Assert.Empty(beep.Signature.Results)
         Assert.Equal<ValType list>([ ValType.I32; ValType.I32 ], beep.ImportSignature.Parameters)
+
+    [<Fact>]
+    let ``console color properties compile through host imports`` () =
+        let source =
+            """
+using package system;
+from system import *;
+
+fn main() {
+    console.BackgroundColor = console.color.green;
+    console.TextColor = console.color.green;
+    console.ForegroundColor = console.color.white;
+    const background: color = console.BackgroundColor;
+    if (background == console.color.green) {}
+}
+"""
+
+        let moduleFile = WasmCompiler.lower source |> TestHelpers.unwrap
+        let hostNames = moduleFile.Hosts |> List.map (fun host -> host.Name)
+        Assert.Contains("console_get_background_color", hostNames)
+        Assert.Contains("console_set_background_color", hostNames)
+        Assert.Contains("console_get_text_color", hostNames)
+        Assert.Contains("console_set_text_color", hostNames)

@@ -1,6 +1,25 @@
 package system;
 version "0.1.0";
 
+native enum color {
+    black;
+    darkBlue;
+    darkGreen;
+    darkCyan;
+    darkRed;
+    darkMagenta;
+    darkYellow;
+    gray;
+    darkGray;
+    blue;
+    green;
+    cyan;
+    red;
+    magenta;
+    yellow;
+    white;
+}
+
 // The host supplies these methods. Strings use the ptr/length host ABI.
 native object console {
     method print(message: string): void @host "env" "console_print";
@@ -8,6 +27,10 @@ native object console {
     method error(message: string): void @host "env" "console_error";
     method read(): string @host "__yenscript" "console_read";
     method beep(milliseconds: int, frequency: int): void @host "env" "console_beep";
+    method _getBackgroundColor(): color @host "env" "console_get_background_color";
+    method _setBackgroundColor(value: color): void @host "env" "console_set_background_color";
+    method _getTextColor(): color @host "env" "console_get_text_color";
+    method _setTextColor(value: color): void @host "env" "console_set_text_color";
     // Internal bridge used by console:read; writes UTF-8 bytes into module
     // memory and returns the number of bytes written.
     method _readRaw(buffer: int, capacity: int): int @host "env" "console_read";

@@ -1,6 +1,8 @@
 use anyhow::{Context, Result, anyhow};
 use std::io::{BufRead, Write};
 use std::process::ExitCode;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicI32, Ordering};
 use wasmtime::{Caller, Config, Engine, Linker, Module, Store, StoreLimits, StoreLimitsBuilder};
 
 struct HostState {
@@ -85,6 +87,50 @@ fn run() -> Result<bool> {
                 print!("\x07");
                 std::io::stdout().flush()?;
             }
+            Ok(())
+        },
+    )?;
+    const FOREGROUND_CODES: [i32; 16] = [
+        30, 34, 32, 36, 31, 35, 33, 37, 90, 94, 92, 96, 91, 95, 93, 97,
+    ];
+    const BACKGROUND_CODES: [i32; 16] = [
+        40, 44, 42, 46, 41, 45, 43, 47, 100, 104, 102, 106, 101, 105, 103, 107,
+    ];
+    let text_color = Arc::new(AtomicI32::new(7));
+    let background_color = Arc::new(AtomicI32::new(0));
+    let text = text_color.clone();
+    linker.func_wrap("env", "console_get_text_color", move || -> i32 {
+        text.load(Ordering::Relaxed)
+    })?;
+    let text = text_color.clone();
+    linker.func_wrap(
+        "env",
+        "console_set_text_color",
+        move |value: i32| -> Result<()> {
+            if !(0..=15).contains(&value) {
+                anyhow::bail!("Invalid console color");
+            }
+            text.store(value, Ordering::Relaxed);
+            print!("\x1b[{}m", FOREGROUND_CODES[value as usize]);
+            std::io::stdout().flush()?;
+            Ok(())
+        },
+    )?;
+    let background = background_color.clone();
+    linker.func_wrap("env", "console_get_background_color", move || -> i32 {
+        background.load(Ordering::Relaxed)
+    })?;
+    let background = background_color.clone();
+    linker.func_wrap(
+        "env",
+        "console_set_background_color",
+        move |value: i32| -> Result<()> {
+            if !(0..=15).contains(&value) {
+                anyhow::bail!("Invalid console color");
+            }
+            background.store(value, Ordering::Relaxed);
+            print!("\x1b[{}m", BACKGROUND_CODES[value as usize]);
+            std::io::stdout().flush()?;
             Ok(())
         },
     )?;
