@@ -14,6 +14,12 @@ compiler; see [roadmap.md](roadmap.md).
 
 ### Added
 
+- Embedded `text` package with byte/UTF-8 string helpers (`trim`, `split`, `join`,
+  `find`/`replace`, ASCII case conversion, slicing, repeat, `charCount`,
+  `codePointAt`) and embedded `collections` package with int/float/string stacks
+  and an int FIFO queue. Covered by `text`, `collections`, and
+  `text-collections-auto` fixtures.
+
 - Top-level compile-time `const` declarations, visible in every function and able to
   reference other top-level constants (including forward references). Constants are
   restricted to `int`, `float`, `bool`, and `string` values and fold into uses.

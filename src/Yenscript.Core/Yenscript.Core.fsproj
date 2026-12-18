@@ -10,6 +10,8 @@
     <EmbeddedResource Include="Wasm/math.ysp" LogicalName="Yenscript.Core.Wasm.math.ysp" />
     <EmbeddedResource Include="Wasm/json.ysp" LogicalName="Yenscript.Core.Wasm.json.ysp" />
     <EmbeddedResource Include="Wasm/encoding.ysp" LogicalName="Yenscript.Core.Wasm.encoding.ysp" />
+    <EmbeddedResource Include="Wasm/text.ysp" LogicalName="Yenscript.Core.Wasm.text.ysp" />
+    <EmbeddedResource Include="Wasm/collections.ysp" LogicalName="Yenscript.Core.Wasm.collections.ysp" />
     <Compile Include="Diagnostic.fs" />
     <Compile Include="Lexer.fs" />
     <Compile Include="Ast.fs" />

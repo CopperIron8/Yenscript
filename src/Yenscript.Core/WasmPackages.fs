@@ -240,7 +240,7 @@ module WasmPackages =
 
     /// Packages embedded in the compiler assembly. Their references never touch
     /// the filesystem and cannot be replaced by host-supplied sources.
-    let builtinReferences = [ "system"; "math"; "json"; "encoding" ]
+    let builtinReferences = [ "system"; "math"; "json"; "encoding"; "text"; "collections" ]
 
     let isBuiltin reference =
         List.contains reference builtinReferences

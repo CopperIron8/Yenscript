@@ -1,6 +1,6 @@
 # Built-in packages
 
-Yenscript ships four built-in packages, embedded in the compiler and available
+Yenscript ships six built-in packages, embedded in the compiler and available
 without `.ysp` files:
 
 | Package | Contents |
@@ -9,6 +9,8 @@ without `.ysp` files:
 | `math` | integer and float arithmetic helpers |
 | `json` | opaque `Json` handles, parsing, serialization, accessors, and builders |
 | `encoding` | hex, base64, UTF-8 conversion and byte buffers |
+| `text` | high-level byte/UTF-8 string operations |
+| `collections` | stacks for int/float/string and an int queue |
 
 `table<T>` is a built-in language type, documented at the end of this page. It is not a
 package. See [Language](language.md) for the syntax used below and
@@ -21,11 +23,15 @@ using package system;
 using package math;
 using package json;
 using package encoding;
+using package text;
+using package collections;
 
 from system import *;
 from math import *;
 from json import *;
 from encoding import *;
+from text import *;
+from collections import *;
 ```
 
 `from alias import *;` makes a package's declarations available unqualified. Without it,
@@ -433,6 +439,51 @@ fn main() {
     }
 }
 ```
+
+## `text`
+
+`text` is an embedded Yenscript package built on the portable byte/string runtime.
+String indices are **byte indices**, not codepoint indices. `charCount` and
+`codePointAt` validate UTF-8 and trap on malformed or out-of-range input.
+
+| Function | Signature | Behavior |
+| --- | --- | --- |
+| `startsWith(value, prefix)` / `endsWith(value, suffix)` | `(string, string): bool` | Bytewise prefix/suffix test; empty affix is true |
+| `contains(value, needle)` | `(string, string): bool` | Bytewise substring test |
+| `indexOf(value, needle)` | `(string, string): int` | First byte index, or `-1`; empty needle returns `0` |
+| `lastIndexOf(value, needle)` | `(string, string): int` | Last byte index, or `-1`; empty needle returns byte length |
+| `slice(value, start, end)` | `(string, int, int): string` | Copy byte range `[start, end)`; invalid range traps |
+| `substring(value, start, length)` | `(string, int, int): string` | Copy `length` bytes from `start`; invalid range traps |
+| `trim(value)`, `trimStart(value)`, `trimEnd(value)` | `(string): string` | Strip ASCII whitespace (`space`, tab, LF, CR, VT, FF) |
+| `repeat(value, count)` | `(string, int): string` | Repeat the string; negative count traps |
+| `toLowerAscii(value)`, `toUpperAscii(value)` | `(string): string` | Change ASCII letters only; other bytes are unchanged |
+| `split(value, separator)` | `(string, string): table<string>` | Split on bytewise occurrences; empty separator traps |
+| `join(parts, separator)` | `(table<string>, string): string` | Join strings with a separator |
+| `replace(value, search, replacement)` | `(string, string, string): string` | Replace all non-overlapping matches; empty search traps |
+| `charCount(value)` | `(string): int` | Number of UTF-8 codepoints; invalid UTF-8 traps |
+| `codePointAt(value, byteIndex)` | `(string, int): int` | Decode the codepoint starting at a leading byte; invalid input traps |
+
+UTF-8 validation for complete byte buffers is in `encoding:utf8Decode`;
+`text` does not perform Unicode case folding or grapheme segmentation.
+
+## `collections`
+
+`collections` is an embedded Yenscript package. Stacks are ordinary tables: the last
+element is the top, so `Length`, `Get`, `Set`, `Append`, and `Resize` remain available.
+
+| Function | Signature | Behavior |
+| --- | --- | --- |
+| `pushInt`, `popInt`, `peekInt`, `clearInt` | `table<int>` | Stack operations |
+| `pushFloat`, `popFloat`, `peekFloat`, `clearFloat` | `table<float>` | Stack operations |
+| `pushString`, `popString`, `peekString`, `clearString` | `table<string>` | Stack operations |
+| `newIntQueue()` | `(): table<int>` | Create an int queue |
+| `queuePush(queue, value)`, `queuePop(queue)`, `queuePeek(queue)` | `table<int>` / `int` | FIFO operations |
+| `queueLength(queue)`, `queueClear(queue)` | `table<int>` | Length and reset |
+
+`pop*`/`peek*` and queue operations trap on empty collections. Queue operations require
+a table created by `newIntQueue` (slot 0 holds the head offset). Generic collections are
+planned after the language gains generics; for now stacks are specialized for the three
+common element types and the queue is int-specialized.
 
 ## `table<T>`
 

@@ -1,0 +1,145 @@
+package collections;
+version "0.1.0";
+
+fn _fail(): void {
+    const zero: int = 0;
+    const invalid: int = 1 / zero;
+}
+
+// Stack operations. The stack is a table whose last element is the top.
+
+fn pushInt(stack: table<int>, value: int): void {
+    stack:Append(value);
+}
+
+fn popInt(stack: table<int>): int {
+    if (stack.Length == 0) {
+        _fail();
+        return 0;
+    }
+    const value: int = stack:Get(stack.Length - 1);
+    stack:Resize(stack.Length - 1);
+    return value;
+}
+
+fn peekInt(stack: table<int>): int {
+    if (stack.Length == 0) {
+        _fail();
+        return 0;
+    }
+    return stack:Get(stack.Length - 1);
+}
+
+fn clearInt(stack: table<int>): void {
+    stack:Resize(0);
+}
+
+fn pushFloat(stack: table<float>, value: float): void {
+    stack:Append(value);
+}
+
+fn popFloat(stack: table<float>): float {
+    if (stack.Length == 0) {
+        _fail();
+        return 0.0;
+    }
+    const value: float = stack:Get(stack.Length - 1);
+    stack:Resize(stack.Length - 1);
+    return value;
+}
+
+fn peekFloat(stack: table<float>): float {
+    if (stack.Length == 0) {
+        _fail();
+        return 0.0;
+    }
+    return stack:Get(stack.Length - 1);
+}
+
+fn clearFloat(stack: table<float>): void {
+    stack:Resize(0);
+}
+
+fn pushString(stack: table<string>, value: string): void {
+    stack:Append(value);
+}
+
+fn popString(stack: table<string>): string {
+    if (stack.Length == 0) {
+        _fail();
+        return "";
+    }
+    const value: string = stack:Get(stack.Length - 1);
+    stack:Resize(stack.Length - 1);
+    return value;
+}
+
+fn peekString(stack: table<string>): string {
+    if (stack.Length == 0) {
+        _fail();
+        return "";
+    }
+    return stack:Get(stack.Length - 1);
+}
+
+fn clearString(stack: table<string>): void {
+    stack:Resize(0);
+}
+
+// Int queue: slot 0 stores the number of removed elements, live data starts at
+// slot 1 + head. Compact the backing table after enough removals.
+
+fn newIntQueue(): table<int> {
+    const queue: table<int> = {0};
+    return queue;
+}
+
+fn queuePush(queue: table<int>, value: int): void {
+    queue:Append(value);
+}
+
+fn queueLength(queue: table<int>): int {
+    if (queue.Length == 0) {
+        _fail();
+        return 0;
+    }
+    return queue.Length - queue:Get(0) - 1;
+}
+
+fn queuePeek(queue: table<int>): int {
+    const head: int = queue:Get(0);
+    if (head + 1 >= queue.Length) {
+        _fail();
+        return 0;
+    }
+    return queue:Get(head + 1);
+}
+
+fn queuePop(queue: table<int>): int {
+    const head: int = queue:Get(0);
+    const length: int = queue.Length;
+    if (head + 1 >= length) {
+        _fail();
+        return 0;
+    }
+    const value: int = queue:Get(head + 1);
+    const nextHead: int = head + 1;
+    queue:Set(0, nextHead);
+    if (nextHead + 1 >= length) {
+        queue:Resize(1);
+        queue:Set(0, 0);
+    } else if (nextHead >= 64 && nextHead * 2 >= length) {
+        const newLength: int = length - nextHead;
+        for (var i: int = 1; i < newLength; i += 1) {
+            queue:Set(i, queue:Get(nextHead + i));
+        }
+        queue:Resize(newLength);
+        queue:Set(0, 0);
+    }
+    return value;
+}
+
+fn queueClear(queue: table<int>): void {
+    queue:Resize(1);
+    queue:Set(0, 0);
+}

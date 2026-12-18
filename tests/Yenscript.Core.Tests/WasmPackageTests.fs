@@ -86,11 +86,26 @@ module WasmPackageTests =
         Assert.True(encoding.UserFunctions |> List.exists (fun f -> f.Name = "utf8Decode"))
         Assert.True(encoding.Functions |> List.forall (fun f -> f.Module = "__yenscript"))
 
+    [<Fact>]
+    let ``text and collections are embedded Yenscript packages`` () =
+        let text = WasmPackages.loadBuiltin "text" |> TestHelpers.unwrap
+        let collections = WasmPackages.loadBuiltin "collections" |> TestHelpers.unwrap
+        Assert.Equal("text", text.Name)
+        Assert.True(text.UserFunctions |> List.exists (fun f -> f.Name = "split"))
+        Assert.True(text.UserFunctions |> List.exists (fun f -> f.Name = "replace"))
+        Assert.True(text.Functions |> List.forall (fun f -> f.Module = "__yenscript"))
+        Assert.Equal("collections", collections.Name)
+        Assert.True(collections.UserFunctions |> List.exists (fun f -> f.Name = "popString"))
+        Assert.True(collections.UserFunctions |> List.exists (fun f -> f.Name = "queuePop"))
+        Assert.Empty(collections.Functions)
+
     [<Theory>]
     [<InlineData("system")>]
     [<InlineData("math")>]
     [<InlineData("json")>]
     [<InlineData("encoding")>]
+    [<InlineData("text")>]
+    [<InlineData("collections")>]
     let ``built-in packages cannot be replaced`` reference =
         match WasmCompiler.compileWithPackages (Map.ofList [ reference, host ]) "fn main() {}" with
         | Error [ d ] -> Assert.Equal("E212", d.Code)

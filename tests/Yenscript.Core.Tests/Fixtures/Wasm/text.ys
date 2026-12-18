@@ -1,0 +1,44 @@
+using package system;
+from system import *;
+using package text;
+from text import *;
+
+fn main() {
+    if (trim("  hi \t\n") == "hi") {
+        console:print("trim-ok");
+    }
+    if (trimStart("  hi ") == "hi " && trimEnd(" hi  ") == " hi") {
+        console:print("trim-parts-ok");
+    }
+    if (startsWith("hello", "he") && !startsWith("hello", "lo") && endsWith("hello", "lo") && !endsWith("hello", "he")) {
+        console:print("starts-ends-ok");
+    }
+    if (contains("hello", "ell") && !contains("hello", "xyz") && indexOf("hello", "l") == 2 && lastIndexOf("hello", "l") == 3) {
+        console:print("search-ok");
+    }
+    if (indexOf("abc", "") == 0 && lastIndexOf("abc", "") == 3 && !contains("abc", "abcd")) {
+        console:print("empty-search-ok");
+    }
+    if (slice("abcdef", 1, 4) == "bcd" && substring("abcdef", 2, 3) == "cde") {
+        console:print("slice-ok");
+    }
+    if (repeat("ab", 3) == "ababab" && repeat("x", 0) == "") {
+        console:print("repeat-ok");
+    }
+    if (toLowerAscii("HeLLo-Привет") == "hello-Привет" && toUpperAscii("HeLLo-Привет") == "HELLO-Привет") {
+        console:print("case-ok");
+    }
+    const parts: table<string> = split("a,b,c", ",");
+    if (parts.Length == 3 && parts:Get(0) == "a" && parts:Get(2) == "c" && join(parts, "|") == "a|b|c") {
+        console:print("split-join-ok");
+    }
+    if (split("abc", ";").Length == 1 && split("", ",").Length == 1) {
+        console:print("split-edge-ok");
+    }
+    if (replace("a-b-c", "-", "--") == "a--b--c" && replace("aaa", "aa", "b") == "ba") {
+        console:print("replace-ok");
+    }
+    if (charCount("Привет") == 6 && charCount("A😀") == 2 && codePointAt("Привет", 0) == 1055 && codePointAt("A😀", 1) == 128512) {
+        console:print("utf8-ok");
+    }
+}

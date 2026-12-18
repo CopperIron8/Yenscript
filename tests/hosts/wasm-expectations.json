@@ -186,6 +186,88 @@
         "globals-ok"
       ]
     ],
+    "text": [
+      [
+        "print",
+        "trim-ok"
+      ],
+      [
+        "print",
+        "trim-parts-ok"
+      ],
+      [
+        "print",
+        "starts-ends-ok"
+      ],
+      [
+        "print",
+        "search-ok"
+      ],
+      [
+        "print",
+        "empty-search-ok"
+      ],
+      [
+        "print",
+        "slice-ok"
+      ],
+      [
+        "print",
+        "repeat-ok"
+      ],
+      [
+        "print",
+        "case-ok"
+      ],
+      [
+        "print",
+        "split-join-ok"
+      ],
+      [
+        "print",
+        "split-edge-ok"
+      ],
+      [
+        "print",
+        "replace-ok"
+      ],
+      [
+        "print",
+        "utf8-ok"
+      ]
+    ],
+    "collections": [
+      [
+        "print",
+        "int-stack-ok"
+      ],
+      [
+        "print",
+        "float-stack-ok"
+      ],
+      [
+        "print",
+        "string-stack-ok"
+      ],
+      [
+        "print",
+        "queue-ok"
+      ],
+      [
+        "print",
+        "queue-order-ok"
+      ],
+      [
+        "print",
+        "queue-clear-ok"
+      ]
+    ],
+    "text-collections-auto": [
+      [
+        "print",
+        "text-collections-auto-ok"
+      ]
+    ],
     "control-flow": [
       [
         "print",

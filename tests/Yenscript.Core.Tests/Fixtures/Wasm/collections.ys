@@ -1,0 +1,51 @@
+using package system;
+from system import *;
+using package collections;
+from collections import *;
+
+fn main() {
+    const ints: table<int> = {};
+    pushInt(ints, 1);
+    pushInt(ints, 2);
+    if (ints.Length == 2 && peekInt(ints) == 2 && popInt(ints) == 2 && popInt(ints) == 1 && ints.Length == 0) {
+        console:print("int-stack-ok");
+    }
+    clearInt(ints);
+
+    const floats: table<float> = {};
+    pushFloat(floats, 1.5);
+    pushFloat(floats, 2.5);
+    if (peekFloat(floats) == 2.5 && popFloat(floats) == 2.5 && popFloat(floats) == 1.5) {
+        console:print("float-stack-ok");
+    }
+
+    const words: table<string> = {};
+    pushString(words, "a");
+    pushString(words, "b");
+    if (peekString(words) == "b" && popString(words) == "b" && popString(words) == "a" && words.Length == 0) {
+        console:print("string-stack-ok");
+    }
+    clearString(words);
+
+    const queue: table<int> = newIntQueue();
+    queuePush(queue, 10);
+    queuePush(queue, 20);
+    if (queueLength(queue) == 2 && queuePeek(queue) == 10 && queuePop(queue) == 10) {
+        console:print("queue-ok");
+    }
+    queuePush(queue, 30);
+    if (queueLength(queue) == 2 && queuePop(queue) == 20 && queuePop(queue) == 30 && queueLength(queue) == 0) {
+        console:print("queue-order-ok");
+    }
+    for (var i: int = 0; i < 200; i += 1) {
+        queuePush(queue, i);
+        if (queuePop(queue) != i) {
+            console:print("queue-churn-fail");
+        }
+    }
+    queuePush(queue, 42);
+    queueClear(queue);
+    if (queueLength(queue) == 0) {
+        console:print("queue-clear-ok");
+    }
+}
