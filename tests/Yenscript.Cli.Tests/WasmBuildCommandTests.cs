@@ -14,7 +14,7 @@ public sealed class WasmBuildCommandTests
         var source = dir.Write("main.ys", "fn main() { const x: int = 2 * 3; }");
         Assert.Equal(0, WasmBuildCommand.Check(source, TextWriter.Null));
         Assert.Empty(Directory.GetFiles(dir.Source, "*.wasm"));
-        File.WriteAllText(source, "const x: int = 1;");
+        File.WriteAllText(source, "var x: int = 1;");
         var errors = new StringWriter();
         Assert.Equal(1, WasmBuildCommand.Check(source, errors));
         Assert.Contains("E200", errors.ToString());

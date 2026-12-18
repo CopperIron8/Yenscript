@@ -264,7 +264,7 @@ module WasmCompilerTests =
     [<InlineData("from system import *; fn main() {}", "E101")>]
     [<InlineData("fn main() { console:print(\"hello\"); }", "E100")>]
     [<InlineData("", "E201")>]
-    [<InlineData("const x: int = 1;", "E200")>]
+    [<InlineData("var x: int = 1;", "E200")>]
     [<InlineData("fn main(x: int) {}", "E203")>]
     [<InlineData("fn main(): int { return 1; }", "E203")>]
     [<InlineData("fn main() {} fn main() {}", "E202")>]
@@ -674,6 +674,40 @@ module WasmCompilerTests =
             Assert.DoesNotContain("local.set", body)
             Assert.DoesNotContain("i32.mul", body)
         | Error errors -> failwithf "%A" errors
+
+    [<Fact>]
+    let ``global constants fold into functions`` () =
+        let source =
+            "using package system; from system import *; const LIMIT: int = 4; fn take(LIMIT: int): int { return LIMIT + 1; } fn main() { console:print(convert:intToString(LIMIT)); console:print(convert:intToString(take(10))); }"
+
+        match WasmCompiler.compile source with
+        | Ok wat ->
+            Assert.Contains("i32.const 4", wat)
+            Assert.Contains("i32.const 10", wat)
+        | Error errors -> failwithf "%A" errors
+
+    [<Fact>]
+    let ``global constants support forward references`` () =
+        let source =
+            "const A: int = B + 1; const B: int = C * 2; const C: int = 3; const FLAG: bool = A == 7; const TEXT: string = \"ok\"; fn main() { const n: int = A + B; if (FLAG && TEXT == \"ok\") {} }"
+
+        match WasmCompiler.compile source with
+        | Ok _ -> ()
+        | Error errors -> failwithf "%A" errors
+
+    [<Theory>]
+    [<InlineData("const X: int = 1; fn main() { X = 2; }", "E218")>]
+    [<InlineData("const X: int = 1; fn main() { X += 2; }", "E218")>]
+    [<InlineData("const X: int = 1; const X: int = 2; fn main() {}", "E112")>]
+    [<InlineData("const X: int = true; fn main() {}", "E105")>]
+    [<InlineData("fn f(): int { return 1; } const X: int = f(); fn main() {}", "E105")>]
+    [<InlineData("const X: int = Y + 1; const Y: int = X + 1; fn main() {}", "E105")>]
+    [<InlineData("var X: int = 1; fn main() {}", "E200")>]
+    [<InlineData("const X: table<int> = {1}; fn main() {}", "E105")>]
+    let ``global constant errors are diagnosed`` source code =
+        match WasmCompiler.compile source with
+        | Error errors -> Assert.Contains(code, errors |> List.map (fun d -> d.Code))
+        | other -> failwithf "%A" other
 
     [<Theory>]
     [<InlineData("fn main() { const x: int = if (true) 1 else \"s\"; }", "E107")>]

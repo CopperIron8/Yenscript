@@ -180,6 +180,12 @@
         "encoding-auto-ok"
       ]
     ],
+    "globals": [
+      [
+        "print",
+        "globals-ok"
+      ]
+    ],
     "control-flow": [
       [
         "print",

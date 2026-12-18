@@ -25,13 +25,17 @@ fn main() {
 
 ## Program structure
 
-A source file is a compilation unit containing package imports and top-level function
-declarations. Top-level items may appear in any order, except that a package must be
+A source file is a compilation unit containing package imports, top-level records,
+compile-time constants, and top-level function declarations. Top-level items may appear in any order, except that a package must be
 registered with `using package` before a `from ... import *;` for it.
 
 - Exactly one `fn main()` is required. It takes no arguments and returns `void`;
   `: void` may be written explicitly or omitted.
-- Executable statements are not allowed at top level (`E200`).
+- Executable statements are not allowed at top level (`E200`); top-level `const`
+  declarations are the exception. They declare compile-time constants of type `int`,
+  `float`, `bool`, or `string`, must use a compile-time constant expression, and may
+  reference other top-level constants in any declaration order. They are visible in
+  every function and cannot be assigned (`E218`).
 - Functions may call functions declared later in the file; mutual recursion and direct
   recursion are supported.
 - Each call has fresh local variables. There are no nested functions, closures,
@@ -183,6 +187,9 @@ fn main() {
   initializer. Assigning, compound-assigning, or `++`/`--` on a const is rejected
   (`E218`). Const binds the name, not the value's contents: table elements and object
   properties reachable through a const can still be mutated.
+- A top-level `const` has the same syntax but is a module-wide compile-time constant;
+  table/record/native values and runtime-only initializers are not supported for
+  top-level constants yet.
 - A `var` that is never reassigned anywhere in its function is rejected (`E217`):
   declare it `const` instead. Loop counters and accumulators that are assigned stay
   `var`.
@@ -667,6 +674,7 @@ Not implemented in the language or current built-in packages:
 
 - classes, maps, user-defined generics, `result`/`option`, closures, and
   exceptions;
+- mutable module variables/globals (top-level compile-time `const` is supported);
 - named imports and `?:`;
 - string indexing/slicing/iteration;
 - filesystem, network, process, or clock APIs (randomness seeds a PRNG from host

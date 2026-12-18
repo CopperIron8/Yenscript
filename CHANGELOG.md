@@ -14,6 +14,11 @@ compiler; see [roadmap.md](roadmap.md).
 
 ### Added
 
+- Top-level compile-time `const` declarations, visible in every function and able to
+  reference other top-level constants (including forward references). Constants are
+  restricted to `int`, `float`, `bool`, and `string` values and fold into uses.
+  Covered by the `globals` fixture.
+
 - Low-level string byte operations in `system.strings`: `byteAt`, `sliceBytes`, and
   `fromBytes`. Add the embedded `encoding` package with hex, strict padded base64,
   UTF-8 validation, and `table<int>` byte-buffer helpers; covered by the `encoding`

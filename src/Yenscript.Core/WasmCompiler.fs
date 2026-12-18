@@ -239,9 +239,203 @@ module WasmCompiler =
                         | Function _ -> Ok(aliases, imported)
                         | Record _ -> Ok(aliases, imported)
                         | OwnershipDirective _ -> Ok(aliases, imported)
+                        | Statement { Kind = StatementKind.Constant _ } -> Ok(aliases, imported)
                         | Statement s -> failure "E200" "Executable statements must be inside fn main()" s.Span.Start)
                     state)
             (Ok(Map.empty, Set.empty))
+
+    let private globalConstType cv =
+        match cv with
+        | CVInt _ -> Ty.Int
+        | CVBool _ -> Ty.Bool
+        | CVFloat _ -> Ty.Float
+        | CVString _ -> Ty.String
+
+    let rec private evalGlobalConstAt (lookup: string -> ConstValue option) depth (expr: Expr) : ConstValue option =
+        if depth > 32 then
+            None
+        else
+            match expr.Kind with
+            | Integer n -> Some(CVInt n)
+            | Boolean b -> Some(CVBool b)
+            | Float f -> Some(CVFloat f)
+            | Text s -> Some(CVString s)
+            | Name n -> lookup n
+            | Unary("-", operand) ->
+                evalGlobalConstAt lookup (depth + 1) operand
+                |> Option.bind (function
+                    | CVInt n when n <> System.Int32.MinValue -> Some(CVInt(-n))
+                    | CVFloat f -> Some(CVFloat(-f))
+                    | _ -> None)
+            | Unary("!", operand) ->
+                evalGlobalConstAt lookup (depth + 1) operand
+                |> Option.bind (function
+                    | CVBool b -> Some(CVBool(not b))
+                    | _ -> None)
+            | Binary(op, left, right) ->
+                match evalGlobalConstAt lookup (depth + 1) left, evalGlobalConstAt lookup (depth + 1) right with
+                | Some a, Some b -> evalGlobalConstBinary op a b
+                | _ -> None
+            | _ -> None
+
+    and private evalGlobalConstBinary op a b =
+        let checkedInt (result: int64) =
+            if result > int64 System.Int32.MaxValue || result < int64 System.Int32.MinValue then
+                None
+            else
+                Some(CVInt(int result))
+
+        match a, b with
+        | CVInt x, CVInt y ->
+            match op with
+            | "+" -> checkedInt (int64 x + int64 y)
+            | "-" -> checkedInt (int64 x - int64 y)
+            | "*" -> checkedInt (int64 x * int64 y)
+            | "/" ->
+                if y = 0 || (x = System.Int32.MinValue && y = -1) then
+                    None
+                else
+                    Some(CVInt(x / y))
+            | "%" -> if y = 0 then None else Some(CVInt(x % y))
+            | "==" -> Some(CVBool(x = y))
+            | "!=" -> Some(CVBool(x <> y))
+            | "<" -> Some(CVBool(x < y))
+            | ">" -> Some(CVBool(x > y))
+            | "<=" -> Some(CVBool(x <= y))
+            | ">=" -> Some(CVBool(x >= y))
+            | _ -> None
+        | CVFloat x, CVFloat y ->
+            match op with
+            | "+" -> Some(CVFloat(x + y))
+            | "-" -> Some(CVFloat(x - y))
+            | "*" -> Some(CVFloat(x * y))
+            | "/" -> Some(CVFloat(x / y))
+            | "==" -> Some(CVBool(x = y))
+            | "!=" -> Some(CVBool(x <> y))
+            | "<" -> Some(CVBool(x < y))
+            | ">" -> Some(CVBool(x > y))
+            | "<=" -> Some(CVBool(x <= y))
+            | ">=" -> Some(CVBool(x >= y))
+            | _ -> None
+        | CVBool x, CVBool y ->
+            match op with
+            | "&&" -> Some(CVBool(x && y))
+            | "||" -> Some(CVBool(x || y))
+            | "==" -> Some(CVBool(x = y))
+            | "!=" -> Some(CVBool(x <> y))
+            | _ -> None
+        | CVString x, CVString y ->
+            match op with
+            | "+" -> Some(CVString(x + y))
+            | "==" -> Some(CVBool(x = y))
+            | "!=" -> Some(CVBool(x <> y))
+            | _ -> None
+        | _ -> None
+
+    let private resolveGlobalConstants (packages: Map<string, WasmPackage>) (syntax: CompilationUnit) =
+        let declarations =
+            syntax.Members
+            |> List.choose (function
+                | Statement({ Kind = StatementKind.Constant(name, typeRef, initial)
+                              Span = span }) -> Some(name, typeRef, initial, span)
+                | _ -> None)
+
+        let diagnostics = ResizeArray<Diagnostic>()
+
+        let otherTopLevelNames =
+            syntax.Members
+            |> List.choose (function
+                | Function f -> Some f.Name
+                | Record r -> Some r.Name
+                | _ -> None)
+            |> Set.ofList
+
+        declarations
+        |> List.groupBy (fun (name, _, _, _) -> name)
+        |> List.iter (fun (name, items) ->
+            if items.Length > 1 then
+                let _, _, _, span = items.[1]
+                diagnostics.Add(diagnostic "E112" ("Duplicate constant: " + name) span.Start))
+
+        declarations
+        |> List.iter (fun (name, _, _, span) ->
+            if containsCyrillic name then
+                diagnostics.Add(
+                    diagnostic "E213" ("Cyrillic characters are not allowed in constant names: " + name) span.Start
+                )
+
+            if otherTopLevelNames.Contains name then
+                diagnostics.Add(diagnostic "E112" ("Duplicate top-level name: " + name) span.Start))
+
+        if diagnostics.Count > 0 then
+            Error(List.ofSeq diagnostics)
+        else
+            let typed =
+                declarations
+                |> List.choose (fun (name, typeRef, initial, span) ->
+                    try
+                        let t = resolveType packages syntax None span.Start typeRef
+
+                        if t = Ty.Void then
+                            diagnostics.Add(diagnostic "E104" "A constant cannot have type void" span.Start)
+                            None
+                        elif t <> Ty.Int && t <> Ty.Float && t <> Ty.Bool && t <> Ty.String then
+                            diagnostics.Add(
+                                diagnostic
+                                    "E105"
+                                    "Global constants support only int, float, bool, and string types"
+                                    span.Start
+                            )
+
+                            None
+                        else
+                            Some(name, t, initial, span)
+                    with CompilationErrors errors ->
+                        diagnostics.AddRange errors
+                        None)
+
+            if diagnostics.Count > 0 then
+                Error(List.ofSeq diagnostics)
+            else
+                let mutable resolved = Map.empty<string, ConstValue>
+                let mutable pending = typed
+                let mutable progressed = true
+                let mutable rounds = 0
+
+                while progressed && not pending.IsEmpty && rounds <= typed.Length do
+                    progressed <- false
+                    let remaining = ResizeArray()
+
+                    for name, t, initial, span in pending do
+                        match evalGlobalConstAt (fun n -> Map.tryFind n resolved) 0 initial with
+                        | Some cv ->
+                            if not (compatible t (globalConstType cv)) then
+                                diagnostics.Add(
+                                    diagnostic
+                                        "E105"
+                                        ("Expected " + format t + ", got " + format (globalConstType cv))
+                                        span.Start
+                                )
+                            else
+                                resolved <- Map.add name cv resolved
+                                progressed <- true
+                        | None -> remaining.Add(name, t, initial, span)
+
+                    pending <- List.ofSeq remaining
+                    rounds <- rounds + 1
+
+                for name, _, _, span in pending do
+                    diagnostics.Add(
+                        diagnostic
+                            "E105"
+                            ("Global const '" + name + "' initializer is not a compile-time constant")
+                            span.Start
+                    )
+
+                if diagnostics.Count > 0 then
+                    Error(List.ofSeq diagnostics)
+                else
+                    Ok resolved
 
     /// Validates record declarations: unique names/fields, no Cyrillic.
     let private validateRecords (syntax: CompilationUnit) : Result<unit, Diagnostic list> =
@@ -288,6 +482,7 @@ module WasmCompiler =
         match
             syntax.Members
             |> List.tryPick (function
+                | Statement { Kind = StatementKind.Constant _ } -> None
                 | Statement s -> Some s
                 | _ -> None)
         with
@@ -606,6 +801,7 @@ module WasmCompiler =
         packageSignatures
         signatures
         bindings
+        globalConsts
         owner
         ownershipMode
         emitSourcePoints
@@ -689,7 +885,16 @@ module WasmCompiler =
 
             let nextLocal = ref main.Parameters.Length
             let constNames = ResizeArray<string>()
-            let knownConsts = ref Map.empty<string, ConstValue>
+
+            let knownConsts =
+                main.Parameters
+                |> List.fold
+                    (fun (constants: Map<string, ConstValue>) parameter -> Map.remove parameter.Name constants)
+                    globalConsts
+                |> ref
+
+            let globalConstNames: Set<string> = globalConsts |> Map.keys |> Set.ofSeq
+
             let allocatedLocals = ResizeArray<WasmLocal>()
 
             // Bounds the recursive lowering stages. The parser already rejects
@@ -1235,6 +1440,7 @@ module WasmCompiler =
                     | _ -> None
                 | CVString x, CVString y ->
                     match op with
+                    | "+" -> Some(CVString(x + y))
                     | "==" -> Some(CVBool(x = y))
                     | "!=" -> Some(CVBool(x <> y))
                     | _ -> None
@@ -3059,6 +3265,9 @@ module WasmCompiler =
                             if constNames.Contains n then
                                 abort "E218" ("Cannot assign to const '" + n + "'") statement.Span.Start
 
+                            if not (Map.containsKey n locals) && globalConstNames.Contains n then
+                                abort "E218" ("Cannot assign to const '" + n + "'") statement.Span.Start
+
                             match Map.tryFind n locals with
                             | None -> abort "E100" ("Unknown variable '" + n + "'") statement.Span.Start
                             | Some(index, t) ->
@@ -3205,6 +3414,9 @@ module WasmCompiler =
                             locals, offset, code @ target @ value @ [ HostFunctionCall index ] @ cleanup, data
                 | Assignment({ Kind = Name n }, rhs) ->
                     if constNames.Contains n then
+                        abort "E218" ("Cannot assign to const '" + n + "'") statement.Span.Start
+
+                    if not (Map.containsKey n locals) && globalConstNames.Contains n then
                         abort "E218" ("Cannot assign to const '" + n + "'") statement.Span.Start
 
                     match Map.tryFind n locals with
@@ -3470,8 +3682,10 @@ module WasmCompiler =
             validateRecords syntax
             |> Result.bind (fun () -> findEntry syntax)
             |> Result.bind (fun (functions, main) ->
-                resolveBindings packages syntax
-                |> Result.bind (fun bindings ->
+                match resolveBindings packages syntax, resolveGlobalConstants packages syntax with
+                | Error diagnostics, _
+                | _, Error diagnostics -> Error diagnostics
+                | Ok bindings, Ok globalConsts ->
                     resolveFunctionSignatures packages syntax functions
                     |> Result.bind (fun signatureMap ->
                         resolvePackageSignatures packages syntax functions.Length
@@ -3497,6 +3711,7 @@ module WasmCompiler =
                                                     packageSignatures
                                                     signatureMap
                                                     bindings
+                                                    globalConsts
                                                     None
                                                     mode
                                                     true
@@ -3528,6 +3743,7 @@ module WasmCompiler =
                                                     packageSignatures
                                                     Map.empty
                                                     (Map.empty, Set.singleton reference)
+                                                    Map.empty
                                                     (Some reference)
                                                     mode
                                                     false
@@ -3554,7 +3770,7 @@ module WasmCompiler =
                                               Exports = exports
                                               Data = List.ofSeq loweredData
                                               MemoryPages = max 1 (int ((int64 offset + 65535L) / 65536L))
-                                              AutomaticOwnership = mode = AutomaticOwnership })))))))
+                                              AutomaticOwnership = mode = AutomaticOwnership }))))))
 
     /// Package sources are keyed by the exact source import reference.
     /// The host resolves paths and dependencies; the compiler validates their manifests.

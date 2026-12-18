@@ -7,12 +7,12 @@
     { "name": "control-flow", "watSha256": "2b4259b16681706016af4e84367bc76c0f22a3a31b4c8eb80eb5de3e231742e1", "wasmSha256": "1e01c6e3f6794e42f14f77e2c726cdc5b95e3cc76dfc0e71a1494b9a7566b7e4", "sourceMarkers": 59 },
     { "name": "functions", "watSha256": "8df21db9fead37a639c6bb9b1009c7448f926453d7c44f2debac3969192976e4", "wasmSha256": "64273cd7bf2ebe6912b147566d5545d6dd1ff3d23565ca9d8153896df5dc9fb7", "sourceMarkers": 8 },
     { "name": "strings", "watSha256": "63540a9a77fa69aece50407c87ef2bd66a04892118b98da31e408fec36830231", "wasmSha256": "4c018d235e6e3fbb7072c4f1965defc228a789b8cf2008130044189718d0fb48", "sourceMarkers": 9 },
-    { "name": "strings-eq", "watSha256": "ca9278d7b8ddd9f8bd99bc490c1be493351f9276cf8c8574f2398648628df04e", "wasmSha256": "80989e4bdf65c618dcf541bc2e2ee2839e2fe02beca458e6a3aabaf4544c9aca", "sourceMarkers": 14 },
+    { "name": "strings-eq", "watSha256": "43b1255ddc995e204e1a28cf322b0df8ab3f9a293037659a1c3b16807c2a2e44", "wasmSha256": "eca8fee9a925dc29cd49cc6bb2b2b72725b20b6a03ca5336c103867deb79786d", "sourceMarkers": 14 },
     { "name": "floats", "watSha256": "f1eaaa548bd338ca45e9d70be1db8c5d689a21f5ccc0cf4605c08efeb69a3b0d", "wasmSha256": "b3bea47edf052a3f4288a88948e2248aad243f8f6bb5e95c62455fd63befbcd0", "sourceMarkers": 32 },
     { "name": "math-float", "watSha256": "8544cd850aafa1fc7d42f3ce3b59bf25c4b8571b979791c5b9ab227782b7f6aa", "wasmSha256": "77db939926b8ca8d5b728dc78c982ca3255483f8bae14e863b22861645ccca35", "sourceMarkers": 22 },
     { "name": "json", "watSha256": "0f097cf5cc7037fb8bf62fccc5386f258cf78fab49779f6e7bb532e5f9f40f93", "wasmSha256": "fc650c48927aa088aa7aaa21913b4f835693b06de8596e67f5dda462fcc426f2", "sourceMarkers": 33 },
     { "name": "tables", "watSha256": "672dada02bab2a6cd1cd92df9c0fefb29b40c345072a70cadff335543e4222dc", "wasmSha256": "d3caa21d048ec0dfed2f0eb3b929c54b2322b765ca916609f14ee6c06004cb1d", "sourceMarkers": 15 },
-    { "name": "tables-resize", "watSha256": "9c2d53f8b5bfa3ecd7f5698d62629d020db4fcc8baf645a9422ac1d90d162b5c", "wasmSha256": "f482c62a0e2ff9ad34f8fab31cdb51b2766ea784aed6c4ae75ec75f97bbaab12", "sourceMarkers": 40 },
+    { "name": "tables-resize", "watSha256": "03cc223f15a2e9bbb9ccb3caf670909bf6a2623fac1ef84e1375f773e75eaf1c", "wasmSha256": "7c60fca805e6b177d9af8df478ab1c27548c36ada9785a7e021c5449135a17dc", "sourceMarkers": 40 },
     { "name": "stdlib", "watSha256": "8c46de9d9c1e76bde545c80f099fde720513925f22b3e2e6de83e389b8b08de4", "wasmSha256": "0c5badcfdc7a2bef3ce0f981bfdf974c7e19e9b23b577b504b30ff4df211086b", "sourceMarkers": 8 },
     { "name": "external", "watSha256": "3a64fad9c7800b3c6434086f4f720c79c9ee04bf3b8e9a7564196b78720b6f91", "wasmSha256": "7b048f38760792d2b417256e3355ae6735811482610c7c7d20fd603cc6766a77", "sourceMarkers": 4 },
     { "name": "objects", "watSha256": "3aa803e880c6b2edace9e356ee13dc3c20a2760ce134c5306efde792eba99a1f", "wasmSha256": "9a0d6d6d613e586bd1f19ab00fd68ba7b6e18fedaa5589341422c8c0d974fd64", "sourceMarkers": 7 },
@@ -33,9 +33,10 @@
     { "name": "const-fold", "watSha256": "578672f21271f7761e1ce7287613122358195a8b17fd97f1705397d769e345e2", "wasmSha256": "2cb436d7672db3013c3d2b1d827b26e72213885487c7c13032e6335c89918a34", "sourceMarkers": 31 },
     { "name": "const-trap", "watSha256": "eec5e592ac21c840d87a35cc33c899f0c169445e6fc16b4e4c0c7300a6fd353c", "wasmSha256": "963cc8ca79c64f8f1cb69c6564b8b3e3bccdcf84e2cd4542e10db75b3720661c", "sourceMarkers": 3 },
     { "name": "records", "watSha256": "5cbeb04d04ae7d9e86ebbac7981446ac4d4d38d0b1d0323de1c81c91c6ca3914", "wasmSha256": "cb15974beda1f5d0235a3568bb9cf742cac53d76089fa0d2278f57cd515ce2fa", "sourceMarkers": 41 },
-    { "name": "records-auto", "watSha256": "35e5772e52f05edc43b8bf222fa73ce49d32df35667f99eaef1bf6975494a67d", "wasmSha256": "4a10d0fb22810dad2770c42d930f388c22b063ec6171df2300a1626446f24f5f", "sourceMarkers": 38 },
+    { "name": "records-auto", "watSha256": "ed214bd6f3d079b57812de8d663946aa86c46f7202f1e600730c84133d2491df", "wasmSha256": "4bd3114f1544ede3c49e6220a19e974e3facd925171ebd25f06c59e222b4c82f", "sourceMarkers": 38 },
     { "name": "math-extra", "watSha256": "1764a8ec76088d0e91ed61e4c6bd9cc585a52521a014928793adaa39c7218e18", "wasmSha256": "da67fa35473979d3a7e2c38d3fdfe14530b128345dd9a485a29ccac5fd867731", "sourceMarkers": 21 },
     { "name": "encoding", "watSha256": "7a11705fbd7a26afcb6f32c2b73a56823cc13bfcc4f37342a78aef06ca05d1d4", "wasmSha256": "dfdc44ecf10aeed9a2a3b206fbc71b43bd142843b836061fd0afac7b187d4d7c", "sourceMarkers": 29 },
-    { "name": "encoding-auto", "watSha256": "e3ac86f9b956144480a603bbf13fabf24eaa409c573cafd3eecf7f38410456f3", "wasmSha256": "ded1a597e1c211d5ae546bd65760b9e4918459604b3086657aed3a08049e3b0e", "sourceMarkers": 14 }
+    { "name": "encoding-auto", "watSha256": "e3ac86f9b956144480a603bbf13fabf24eaa409c573cafd3eecf7f38410456f3", "wasmSha256": "ded1a597e1c211d5ae546bd65760b9e4918459604b3086657aed3a08049e3b0e", "sourceMarkers": 14 },
+    { "name": "globals", "watSha256": "a0576d06981c29a31e8fd6c60af038373696823275d883be503b7b7c5297a724", "wasmSha256": "e0430b3fa29cc4d5dafab849d4c3d5dd047d3a39d3f6b40b34ebd7269ce5bb71", "sourceMarkers": 3 }
   ]
 }
