@@ -665,17 +665,16 @@ exceed 4 MiB, and host-supplied package text may not exceed 16 MiB in total (`E2
 
 Not implemented in the language or current built-in packages:
 
-- compile-time `const` declarations (use `var`);
-- records, classes, maps, user-defined generics, `result`/`option`, closures, and
+- classes, maps, user-defined generics, `result`/`option`, closures, and
   exceptions;
-- named imports, string interpolation, and `?:`;
+- named imports and `?:`;
 - string indexing/slicing/iteration;
 - filesystem, network, process, or clock APIs (randomness seeds a PRNG from host
   entropy; `math:fixedRandomInt` is the deterministic variant);
 - WASI, direct pointer operations, threads, async functions;
 - garbage collection (automatic mode uses deterministic reference counting;
   manual mode leaves allocations to the host/instance lifetime);
-- automatic table resizing and JSON deletion/pretty-printing.
+- JSON deletion/pretty-printing.
 
 The roadmap records planned language and package work. The embedding host controls
 memory, fuel, and execution time; Yenscript itself cannot interrupt a running function.
