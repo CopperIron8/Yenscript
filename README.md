@@ -93,8 +93,8 @@ utilities are used only by repository tests and CI. See `scripts/install-wabt.py
 
 ## Packages
 
-`system`, `math`, `json`, `encoding`, `text`, and `collections` are embedded packages. For example, `console` is an
-object in `system`, while `math`, `json`, `encoding`, `text`, and `collections` are separate packages
+`system`, `math`, `json`, `encoding`, `text`, `collections`, and `operating_system` are embedded packages. For example, `console` is an
+object in `system`, while `math`, `json`, `encoding`, `text`, `collections`, and `operating_system` are separate packages
 (`using package math; from math import *;` and
 `using package json; from json import *;`). Other `.ysp` files are loaded by the CLI
 or embedding application:
@@ -132,13 +132,17 @@ See [Language reference](docs/language.md) and [Packages](docs/packages.md).
 Modules export `memory`, `alloc(i32)->i32`, `free(i32,i32)`, and `_start()`.
 Each source `export fn` adds one named export with the function's machine signature
 (i32 slots, or f32 for `float`).
-Eleven `env` functions are normally required: `console_print`, `console_warning`,
+The core `env` functions are `console_print`, `console_warning`,
 `console_error` (each accepting UTF-8 `(ptr, len)`), `console_read(ptr, capacity) -> written`,
 `console_beep(milliseconds, frequency) -> ()`,
 `console_get_background_color() -> color`, `console_set_background_color(color) -> ()`,
 `console_get_text_color() -> color`, `console_set_text_color(color) -> ()`,
-`console_reset_color() -> ()`, and `random_bits() -> i32`. `console:error` does not
-terminate the program.
+`console_reset_color() -> ()`, and `random_bits() -> i32`.
+The embedded `operating_system` package additionally uses `os_args_count`,
+`os_arg_length`, `os_arg_byte`, `os_env_length`, `os_env_byte`, `os_cwd_length`,
+`os_cwd_byte`, `os_chdir`, `os_now_seconds`, `os_monotonic_millis`,
+`os_sleep_millis`, and `os_exit`. Because built-in packages are always connected,
+hosts must provide these imports too. `console:error` does not terminate the program.
 Additional imports are determined by the connected packages.
 
 `wasmtime run hello.wasm` alone is insufficient: the standard CLI does not supply

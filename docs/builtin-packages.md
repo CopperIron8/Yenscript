@@ -1,6 +1,6 @@
 # Built-in packages
 
-Yenscript ships six built-in packages, embedded in the compiler and available
+Yenscript ships seven built-in packages, embedded in the compiler and available
 without `.ysp` files:
 
 | Package | Contents |
@@ -11,6 +11,7 @@ without `.ysp` files:
 | `encoding` | hex, base64, UTF-8 conversion and byte buffers |
 | `text` | high-level byte/UTF-8 string operations |
 | `collections` | stacks for int/float/string and an int queue |
+| `operating_system` | host-backed args/env/cwd/time/sleep/exit; import it `as os` |
 
 `table<T>` is a built-in language type, documented at the end of this page. It is not a
 package. See [Language](language.md) for the syntax used below and
@@ -25,6 +26,7 @@ using package json;
 using package encoding;
 using package text;
 using package collections;
+using package operating_system as os;
 
 from system import *;
 from math import *;
@@ -32,6 +34,7 @@ from json import *;
 from encoding import *;
 from text import *;
 from collections import *;
+from os import *;
 ```
 
 `from alias import *;` makes a package's declarations available unqualified. Without it,
@@ -507,6 +510,35 @@ element is the top, so `Length`, `Get`, `Set`, `Append`, and `Resize` remain ava
 a table created by `newIntQueue` (slot 0 holds the head offset). Generic collections are
 planned after the language gains generics; for now stacks are specialized for the three
 common element types and the queue is int-specialized.
+
+## `operating_system`
+
+The host package's full package name is `operating_system`; use `os` as a package
+alias:
+
+```yenscript
+using package operating_system as os;
+from os import *;
+```
+
+The package is implemented in Yenscript over host callbacks; byte-indexed
+arguments/environment/cwd callbacks avoid host-side string allocation.
+
+| Function | Signature | Behavior |
+| --- | --- | --- |
+| `args()` | `(): table<string>` | Program arguments supplied by the host |
+| `env(name)` | `(string): string` | Environment value; missing variable is `""` |
+| `cwd()` / `chdir(path)` | `(): string` / `(string): void` | Current directory and change directory; failure traps |
+| `nowSeconds()` | `(): int` | Unix epoch seconds |
+| `monotonicMillis()` | `(): int` | Monotonic milliseconds since host start, capped to int32 |
+| `sleepMillis(milliseconds)` | `(int): void` | Sleeps; negative duration traps |
+| `exit(code)` | `(int): void` | Terminates the host with the given process exit code |
+
+Host imports used by the package (module `env`): `os_args_count`, `os_arg_length`,
+`os_arg_byte`, `os_env_length`, `os_env_byte`, `os_cwd_length`, `os_cwd_byte`,
+`os_chdir`, `os_now_seconds`, `os_monotonic_millis`, `os_sleep_millis`, and
+`os_exit`. `exit` is host-dependent; Yenrun terminates the process with the
+requested code, while embedding hosts may choose to isolate it.
 
 ## `table<T>`
 

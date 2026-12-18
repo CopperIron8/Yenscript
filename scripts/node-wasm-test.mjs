@@ -89,6 +89,49 @@ function runFixture(wasmPath) {
     consoleColors.background = 0;
     process.stdout.write("\x1b[0m");
   };
+  const osArgBytes = process.argv.slice(3).map((value) => Buffer.from(value, "utf8"));
+  const osStarted = process.hrtime.bigint();
+  env.os_args_count = () => osArgBytes.length;
+  env.os_arg_length = (index) => {
+    if (index < 0 || index >= osArgBytes.length) fail(`${stem}: invalid os.args index`);
+    return osArgBytes[index].length;
+  };
+  env.os_arg_byte = (index, position) => {
+    if (index < 0 || index >= osArgBytes.length) fail(`${stem}: invalid os.args index`);
+    const data = osArgBytes[index];
+    if (position < 0 || position >= data.length) fail(`${stem}: invalid os.arg byte index`);
+    return data[position];
+  };
+  const osEnvBytes = (pointer, length) =>
+    Buffer.from(process.env[readString(pointer, length)] ?? "", "utf8");
+  env.os_env_length = (pointer, length) => osEnvBytes(pointer, length).length;
+  env.os_env_byte = (pointer, length, position) => {
+    const data = osEnvBytes(pointer, length);
+    if (position < 0 || position >= data.length) fail(`${stem}: invalid os.env byte index`);
+    return data[position];
+  };
+  const osCwdBytes = () => Buffer.from(process.cwd(), "utf8");
+  env.os_cwd_length = () => osCwdBytes().length;
+  env.os_cwd_byte = (position) => {
+    const data = osCwdBytes();
+    if (position < 0 || position >= data.length) fail(`${stem}: invalid os.cwd byte index`);
+    return data[position];
+  };
+  env.os_chdir = (pointer, length) => {
+    try {
+      process.chdir(readString(pointer, length));
+    } catch (error) {
+      fail(`${stem}: os.chdir failed: ${error.message}`);
+    }
+  };
+  env.os_now_seconds = () => Math.floor(Date.now() / 1000);
+  env.os_monotonic_millis = () =>
+    Math.min(2147483647, Number((process.hrtime.bigint() - osStarted) / 1000000n));
+  env.os_sleep_millis = (milliseconds) => {
+    if (milliseconds < 0) fail(`${stem}: invalid os.sleepMillis duration`);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
+  };
+  env.os_exit = (code) => process.exit(code);
 
   const host = {};
   if (stem === "external") {

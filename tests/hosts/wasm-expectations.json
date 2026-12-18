@@ -286,6 +286,32 @@
         "qualified-ok"
       ]
     ],
+    "os": [
+      [
+        "print",
+        "cwd-ok"
+      ],
+      [
+        "print",
+        "env-ok"
+      ],
+      [
+        "print",
+        "time-ok"
+      ],
+      [
+        "print",
+        "mono-ok"
+      ],
+      [
+        "print",
+        "args-ok"
+      ],
+      [
+        "print",
+        "os-ok"
+      ]
+    ],
     "control-flow": [
       [
         "print",

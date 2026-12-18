@@ -35,7 +35,12 @@ Color properties use `env.console_get_background_color() -> i32`,
 Native declarations in resolved packages are linked as imports, not executable plugins.
 Yenscript functions declared in packages are compiled into the module instead.
 Portable built-in math, JSON, string, and conversion routines do not import host
-functions beyond `env.random_bits`.
+functions beyond `env.random_bits`, but the embedded `operating_system` package
+adds host callbacks: `os_args_count`, `os_arg_length(i32)`, `os_arg_byte(i32,i32)`,
+`os_env_length(ptr,len)`, `os_env_byte(ptr,len,position)`, `os_cwd_length`,
+`os_cwd_byte(i32)`, `os_chdir(ptr,len)`, `os_now_seconds`, `os_monotonic_millis`,
+`os_sleep_millis(i32)`, and `os_exit(i32)`. Byte callbacks return UTF-8 bytes in
+`0..255`; hosts may terminate the process on `os_exit`.
 
 ## Value layout
 
@@ -91,7 +96,8 @@ Not standardized and supplied by the host:
 - `env.console_print`, `env.console_warning`, `env.console_error`,
   `env.console_read`, `env.console_beep`, `env.console_get_background_color`,
   `env.console_set_background_color`, `env.console_get_text_color`,
-  `env.console_set_text_color`, `env.console_reset_color`, `env.random_bits`, and any package
+  `env.console_set_text_color`, `env.console_reset_color`, `env.random_bits`, the
+  `env.os_*` imports, and any package
   imports declared by the module;
 - fuel or time limits, memory ceilings, stack size, and trap/error reporting;
 - the `alloc`/`free` ownership policy and the instance lifetime.
@@ -282,7 +288,7 @@ assembles the WAT (for example with the WABT `wat2wasm` binary embedded in the C
 with its own copy), and instantiates WASM with a runtime of its choice.
 `WasmPackages.parse` exposes the manifest parser without file I/O.
 `WasmPackages.loadBuiltin`/`loadBuiltins` read the embedded `system`, `math`,
-`json`, `encoding`, `text`, and `collections` package texts from `Yenscript.Core` resources; the compiler core adds those
+`json`, `encoding`, `text`, `collections`, and `operating_system` package texts from `Yenscript.Core` resources; the compiler core adds those
 packages automatically and rejects host-supplied sources using the same references
 with `E212`. A Native AOT publication carries the resources inside the compiler
 executable.

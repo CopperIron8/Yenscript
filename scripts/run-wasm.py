@@ -5,9 +5,11 @@ The host caps fuel and memory, and treats one instance as one execution.
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import random
 import sys
+import time
 import wasmtime
 
 
@@ -112,6 +114,67 @@ def run(filename, fuel, max_memory_mib):
     linker.define_func("env", "random_bits",
                        wasmtime.FuncType([], [wasmtime.ValType.i32()]),
                        random_bits)
+    def read_host_string(caller, ptr, length):
+        memory = caller.get("memory")
+        if ptr < 0 or length < 0 or ptr + length > memory.data_len(caller):
+            raise wasmtime.Trap("Invalid host string range")
+        return bytes(memory.read(caller, ptr, ptr + length)).decode("utf-8")
+    os_args = [os.fsencode(value) for value in sys.argv[2:]]
+    os_started = time.monotonic_ns()
+    def os_arg_length(index):
+        if index < 0 or index >= len(os_args):
+            raise wasmtime.Trap("Invalid os.args index")
+        return len(os_args[index])
+    def os_arg_byte(index, position):
+        if index < 0 or index >= len(os_args):
+            raise wasmtime.Trap("Invalid os.args index")
+        data = os_args[index]
+        if position < 0 or position >= len(data):
+            raise wasmtime.Trap("Invalid os.arg byte index")
+        return data[position]
+    def os_env_length(caller, ptr, length):
+        name = read_host_string(caller, ptr, length)
+        return len(os.environ.get(name, "").encode("utf-8"))
+    def os_env_byte(caller, ptr, length, position):
+        name = read_host_string(caller, ptr, length)
+        data = os.environ.get(name, "").encode("utf-8")
+        if position < 0 or position >= len(data):
+            raise wasmtime.Trap("Invalid os.env byte index")
+        return data[position]
+    def os_cwd_length():
+        return len(os.getcwdb())
+    def os_cwd_byte(position):
+        data = os.getcwdb()
+        if position < 0 or position >= len(data):
+            raise wasmtime.Trap("Invalid os.cwd byte index")
+        return data[position]
+    def os_chdir(caller, ptr, length):
+        path = read_host_string(caller, ptr, length)
+        try:
+            os.chdir(path)
+        except OSError as error:
+            raise wasmtime.Trap("os.chdir failed: " + str(error))
+    def os_sleep_millis(milliseconds):
+        if milliseconds < 0:
+            raise wasmtime.Trap("Invalid os.sleepMillis duration")
+        time.sleep(milliseconds / 1000.0)
+    def os_exit(code):
+        os._exit(int(code))
+    def os_monotonic_millis():
+        return min(2147483647, (time.monotonic_ns() - os_started) // 1_000_000)
+    i32_type = wasmtime.ValType.i32()
+    linker.define_func("env", "os_args_count", wasmtime.FuncType([], [i32_type]), lambda: len(os_args))
+    linker.define_func("env", "os_arg_length", wasmtime.FuncType([i32_type], [i32_type]), os_arg_length)
+    linker.define_func("env", "os_arg_byte", wasmtime.FuncType([i32_type, i32_type], [i32_type]), os_arg_byte)
+    linker.define_func("env", "os_env_length", wasmtime.FuncType([i32_type, i32_type], [i32_type]), os_env_length, access_caller=True)
+    linker.define_func("env", "os_env_byte", wasmtime.FuncType([i32_type, i32_type, i32_type], [i32_type]), os_env_byte, access_caller=True)
+    linker.define_func("env", "os_cwd_length", wasmtime.FuncType([], [i32_type]), os_cwd_length)
+    linker.define_func("env", "os_cwd_byte", wasmtime.FuncType([i32_type], [i32_type]), os_cwd_byte)
+    linker.define_func("env", "os_chdir", wasmtime.FuncType([i32_type, i32_type], []), os_chdir, access_caller=True)
+    linker.define_func("env", "os_now_seconds", wasmtime.FuncType([], [i32_type]), lambda: int(time.time()))
+    linker.define_func("env", "os_monotonic_millis", wasmtime.FuncType([], [i32_type]), os_monotonic_millis)
+    linker.define_func("env", "os_sleep_millis", wasmtime.FuncType([i32_type], []), os_sleep_millis)
+    linker.define_func("env", "os_exit", wasmtime.FuncType([i32_type], []), os_exit)
     module = wasmtime.Module(engine, binary)
     instance = linker.instantiate(store, module)
     try:

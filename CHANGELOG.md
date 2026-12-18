@@ -14,6 +14,11 @@ compiler; see [roadmap.md](roadmap.md).
 
 ### Added
 
+- Embedded host-backed `operating_system` package (import as `os`): program arguments,
+  environment lookup, current directory/chdir, epoch seconds, monotonic milliseconds,
+  sleep, and process exit, with byte-indexed host callbacks and no host-side string
+  allocation. Added the `os` fixture and updated the test hosts.
+
 - Records in `.ysp` package manifests, including imported/qualified record types and
   package functions with record parameters/results. `math` now exports `Vec2`, `Vec3`,
   and geometry helpers (`vec2Add`/`Sub`/`Scale`/`Dot`/`Length`/`Normalize`/`Distance`/

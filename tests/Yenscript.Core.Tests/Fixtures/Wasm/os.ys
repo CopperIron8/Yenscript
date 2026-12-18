@@ -1,0 +1,27 @@
+using package system;
+from system import *;
+using package operating_system as os;
+from os import *;
+
+fn main() {
+    const here: string = cwd();
+    if (here.Length > 0) {
+        console:print("cwd-ok");
+    }
+    if (env("YENSCRIPT_NO_SUCH_ENV_9f3a") == "") {
+        console:print("env-ok");
+    }
+    if (nowSeconds() > 0) {
+        console:print("time-ok");
+    }
+    if (monotonicMillis() >= 0) {
+        console:print("mono-ok");
+    }
+    sleepMillis(1);
+    chdir(here);
+    const arguments: table<string> = os:args();
+    if (arguments.Length >= 0) {
+        console:print("args-ok");
+    }
+    console:print("os-ok");
+}

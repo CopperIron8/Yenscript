@@ -12,6 +12,7 @@
     <EmbeddedResource Include="Wasm/encoding.ysp" LogicalName="Yenscript.Core.Wasm.encoding.ysp" />
     <EmbeddedResource Include="Wasm/text.ysp" LogicalName="Yenscript.Core.Wasm.text.ysp" />
     <EmbeddedResource Include="Wasm/collections.ysp" LogicalName="Yenscript.Core.Wasm.collections.ysp" />
+    <EmbeddedResource Include="Wasm/operating_system.ysp" LogicalName="Yenscript.Core.Wasm.operating_system.ysp" />
     <Compile Include="Diagnostic.fs" />
     <Compile Include="Lexer.fs" />
     <Compile Include="Ast.fs" />

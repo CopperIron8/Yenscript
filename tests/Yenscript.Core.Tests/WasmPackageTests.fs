@@ -100,6 +100,14 @@ module WasmPackageTests =
         Assert.Empty(collections.Functions)
 
     [<Fact>]
+    let ``operating_system is an embedded host-backed package`` () =
+        let package = WasmPackages.loadBuiltin "operating_system" |> TestHelpers.unwrap
+        Assert.Equal("operating_system", package.Name)
+        Assert.True(package.UserFunctions |> List.exists (fun f -> f.Name = "args"))
+        Assert.True(package.UserFunctions |> List.exists (fun f -> f.Name = "env"))
+        Assert.True(package.Functions |> List.exists (fun f -> f.Import = "os_args_count"))
+
+    [<Fact>]
     let ``package records are exported and callable`` () =
         let package =
             "package shapes; version \"1.0.0\"; record Point { x: int; y: int; } fn sum(p: Point): int { return p.x + p.y; }"
@@ -134,6 +142,7 @@ module WasmPackageTests =
     [<InlineData("encoding")>]
     [<InlineData("text")>]
     [<InlineData("collections")>]
+    [<InlineData("operating_system")>]
     let ``built-in packages cannot be replaced`` reference =
         match WasmCompiler.compileWithPackages (Map.ofList [ reference, host ]) "fn main() {}" with
         | Error [ d ] -> Assert.Equal("E212", d.Code)

@@ -1,0 +1,71 @@
+package operating_system;
+version "0.1.0";
+
+// Internal bridge to the portable byte runtime.
+native function _fromBytes(value: table<int>): string @host "__yenscript" "from_bytes";
+
+// Host bridge. Byte-indexed accessors avoid host-side string allocation.
+native function _argsCount(): int @host "env" "os_args_count";
+native function _argLength(index: int): int @host "env" "os_arg_length";
+native function _argByte(index: int, position: int): int @host "env" "os_arg_byte";
+native function _envLength(name: string): int @host "env" "os_env_length";
+native function _envByte(name: string, position: int): int @host "env" "os_env_byte";
+native function _cwdLength(): int @host "env" "os_cwd_length";
+native function _cwdByte(position: int): int @host "env" "os_cwd_byte";
+native function _chdir(path: string): void @host "env" "os_chdir";
+native function _nowSeconds(): int @host "env" "os_now_seconds";
+native function _monotonicMillis(): int @host "env" "os_monotonic_millis";
+native function _sleepMillis(milliseconds: int): void @host "env" "os_sleep_millis";
+native function _exit(code: int): void @host "env" "os_exit";
+
+fn args(): table<string> {
+    const count: int = _argsCount();
+    const result: table<string> = {};
+    for (var i: int = 0; i < count; i += 1) {
+        const length: int = _argLength(i);
+        const bytes: table<int> = {};
+        for (var j: int = 0; j < length; j += 1) {
+            bytes:Append(_argByte(i, j));
+        }
+        result:Append(_fromBytes(bytes));
+    }
+    return result;
+}
+
+fn env(name: string): string {
+    const length: int = _envLength(name);
+    const bytes: table<int> = {};
+    for (var i: int = 0; i < length; i += 1) {
+        bytes:Append(_envByte(name, i));
+    }
+    return _fromBytes(bytes);
+}
+
+fn cwd(): string {
+    const length: int = _cwdLength();
+    const bytes: table<int> = {};
+    for (var i: int = 0; i < length; i += 1) {
+        bytes:Append(_cwdByte(i));
+    }
+    return _fromBytes(bytes);
+}
+
+fn chdir(path: string): void {
+    _chdir(path);
+}
+
+fn nowSeconds(): int {
+    return _nowSeconds();
+}
+
+fn monotonicMillis(): int {
+    return _monotonicMillis();
+}
+
+fn sleepMillis(milliseconds: int): void {
+    _sleepMillis(milliseconds);
+}
+
+fn exit(code: int): void {
+    _exit(code);
+}
