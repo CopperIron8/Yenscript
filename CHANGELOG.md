@@ -14,6 +14,12 @@ compiler; see [roadmap.md](roadmap.md).
 
 ### Added
 
+- Records in `.ysp` package manifests, including imported/qualified record types and
+  package functions with record parameters/results. `math` now exports `Vec2`, `Vec3`,
+  and geometry helpers (`vec2Add`/`Sub`/`Scale`/`Dot`/`Length`/`Normalize`/`Distance`/
+  `Lerp`, `vec3Add`/`Sub`/`Scale`/`Dot`/`Cross`/`Length`/`Normalize`/`Distance`/`Lerp`),
+  covered by the `math-geometry` fixture.
+
 - Embedded `text` package with byte/UTF-8 string helpers (`trim`, `split`, `join`,
   `find`/`replace`, ASCII case conversion, slicing, repeat, `charCount`,
   `codePointAt`) and embedded `collections` package with int/float/string stacks

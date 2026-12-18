@@ -237,6 +237,29 @@ that the current language cannot express directly, such as `abs(-2147483648)`).
 Float operations follow IEEE-754 f32. Float division by zero produces infinity or NaN
 instead of trapping; see [Language](language.md) for NaN comparison rules.
 
+### Geometry
+
+`math` also declares the records `Vec2 { x: float; y: float; }` and
+`Vec3 { x: float; y: float; z: float; }`. After `from math import *;` use the
+records directly; `math.Vec2`/`math.Vec3` are available as qualified types.
+
+| Function | Signature | Behavior |
+| --- | --- | --- |
+| `vec2(x, y)` / `vec3(x, y, z)` | `(...): Vec2` / `Vec3` | Construct vectors |
+| `vec2Add`, `vec2Sub`, `vec2Scale` | `(Vec2, ...): Vec2` | Vector arithmetic |
+| `vec2Dot(a, b)` | `(Vec2, Vec2): float` | Dot product |
+| `vec2LengthSquared(a)`, `vec2Length(a)` | `(Vec2): float` | Squared length / length |
+| `vec2Normalize(a)` | `(Vec2): Vec2` | Unit vector; a zero vector stays zero |
+| `vec2Distance(a, b)` | `(Vec2, Vec2): float` | Euclidean distance |
+| `vec2Lerp(a, b, t)` | `(Vec2, Vec2, float): Vec2` | Linear interpolation |
+| `vec3Add`, `vec3Sub`, `vec3Scale` | `(Vec3, ...): Vec3` | Vector arithmetic |
+| `vec3Dot(a, b)` | `(Vec3, Vec3): float` | Dot product |
+| `vec3Cross(a, b)` | `(Vec3, Vec3): Vec3` | Cross product |
+| `vec3LengthSquared(a)`, `vec3Length(a)` | `(Vec3): float` | Squared length / length |
+| `vec3Normalize(a)` | `(Vec3): Vec3` | Unit vector; a zero vector stays zero |
+| `vec3Distance(a, b)` | `(Vec3, Vec3): float` | Euclidean distance |
+| `vec3Lerp(a, b, t)` | `(Vec3, Vec3, float): Vec3` | Linear interpolation |
+
 ### Random functions
 
 | Function | Signature | Behavior |

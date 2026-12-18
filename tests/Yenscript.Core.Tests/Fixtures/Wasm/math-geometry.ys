@@ -1,0 +1,26 @@
+using package system;
+from system import *;
+using package math;
+from math import *;
+
+fn main() {
+    const a: Vec2 = Vec2 { x: 3.0, y: 4.0 };
+    const b: Vec2 = vec2(1.0, 2.0);
+    if (vec2Length(a) == 5.0 && vec2Dot(a, b) == 11.0 && vec2Add(a, b).x == 4.0 && vec2Dot(vec2Normalize(a), vec2Normalize(a)) > 0.99) {
+        console:print("vec2-ok");
+    }
+    const c: Vec3 = Vec3 { x: 1.0, y: 0.0, z: 0.0 };
+    const d: Vec3 = vec3(0.0, 1.0, 0.0);
+    const cross: Vec3 = vec3Cross(c, d);
+    if (vec3Length(c) == 1.0 && vec3Dot(c, d) == 0.0 && cross.x == 0.0 && cross.y == 0.0 && cross.z == 1.0) {
+        console:print("vec3-ok");
+    }
+    const lerp: Vec2 = vec2Lerp(a, b, 0.5);
+    if (lerp.x == 2.0 && lerp.y == 3.0) {
+        console:print("lerp-ok");
+    }
+    const qualified: math.Vec2 = Vec2 { x: 1.0, y: 2.0 };
+    if (math:vec2Length(qualified) > 2.0) {
+        console:print("qualified-ok");
+    }
+}

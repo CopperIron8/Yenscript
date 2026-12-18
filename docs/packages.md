@@ -98,7 +98,10 @@ native function create(): Counter @host "host" "counter_create";
 - Enum cases are distinct typed constants numbered from zero.
 - String host arguments expand to `(ptr, len)`. String returns are a descriptor
   reference. Table/native values are i32 references/handles. See [ABI](embedding.md).
-- Opaque type declarations may have empty bodies. User-defined classes or generic
+- Package manifests may declare records: `record Point { x: int; y: int; }`. They are
+  imported like other package declarations; record types can be used qualified as
+  `alias.Point` and record literals use `Point { x: ..., y: ... }`.
+  Opaque type declarations may have empty bodies. User-defined classes or generic
   package types are not implemented. `table<T>` is a built-in type constructor.
 - `@managed` marks a native type whose values are managed by the compiler in
   `@AutomaticOwnershipManagment` mode. The package must also declare

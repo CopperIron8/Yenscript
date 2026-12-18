@@ -99,6 +99,34 @@ module WasmPackageTests =
         Assert.True(collections.UserFunctions |> List.exists (fun f -> f.Name = "queuePop"))
         Assert.Empty(collections.Functions)
 
+    [<Fact>]
+    let ``package records are exported and callable`` () =
+        let package =
+            "package shapes; version \"1.0.0\"; record Point { x: int; y: int; } fn sum(p: Point): int { return p.x + p.y; }"
+
+        let source =
+            "using package shapes as s; from s import *; fn main() { const p: Point = Point { x: 2, y: 3 }; const q: s.Point = Point { x: 4, y: 5 }; const n: int = sum(p) + q.x; }"
+
+        match WasmCompiler.compileWithPackages (Map.ofList [ "shapes", package ]) source with
+        | Ok wat -> Assert.Contains("call $f", wat)
+        | Error errors -> failwithf "%A" errors
+
+    [<Fact>]
+    let ``math exposes geometry records and functions`` () =
+        let math = WasmPackages.loadBuiltin "math" |> TestHelpers.unwrap
+        Assert.True(math.Records.ContainsKey "Vec2")
+        Assert.True(math.Records.ContainsKey "Vec3")
+        Assert.True(math.UserFunctions |> List.exists (fun f -> f.Name = "vec2Length"))
+        Assert.True(math.UserFunctions |> List.exists (fun f -> f.Name = "vec3Cross"))
+
+    [<Theory>]
+    [<InlineData("package p; version \"1\"; record R { x: int; } record R { y: int; }")>]
+    [<InlineData("package p; version \"1\"; record R { x: int; x: int; }")>]
+    let ``duplicate package records are rejected`` package =
+        match WasmPackages.parse package with
+        | Error [ d ] -> Assert.Equal("E211", d.Code)
+        | other -> failwithf "%A" other
+
     [<Theory>]
     [<InlineData("system")>]
     [<InlineData("math")>]

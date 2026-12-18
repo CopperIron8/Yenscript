@@ -516,7 +516,7 @@ module Parser =
         pipe3 getPosition (pchar '@' >>. mode .>> symbol ";") getPosition (fun start mode finish ->
             OwnershipDirective(mode, span start finish))
 
-    let private recordDeclaration =
+    let internal recordDeclaration =
         pipe3
             getPosition
             (keyword "record"

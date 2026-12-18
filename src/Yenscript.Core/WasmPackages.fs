@@ -33,6 +33,7 @@ type WasmPackage =
         Objects: Map<string, HostSignature list>
         Types: Map<string, NativeTypeInfo>
         Enums: Map<string, string list>
+        Records: Map<string, RecordDeclaration>
     }
 
 module WasmPackages =
@@ -42,6 +43,7 @@ module WasmPackages =
         | Object of string * HostSignature list
         | Native of string * NativeTypeInfo
         | Enum of string * string list
+        | Record of RecordDeclaration
 
     let private typ, private typImpl =
         createParserForwardedToRef<TypeRef, ParserState> ()
@@ -139,6 +141,10 @@ module WasmPackages =
              >>= function
                  | Function f -> preturn (Code f)
                  | _ -> fail "expected a function declaration")
+        <|> (Parser.recordDeclaration
+             >>= function
+                 | TopLevel.Record r -> preturn (Record r)
+                 | _ -> fail "expected a record declaration")
 
     let private parser =
         whitespace
@@ -167,7 +173,8 @@ module WasmPackages =
                     | Code f -> f.Name
                     | Object(n, _)
                     | Native(n, _)
-                    | Enum(n, _) -> n)
+                    | Enum(n, _) -> n
+                    | Record r -> r.Name)
 
             let invalid =
                 not (unique names)
@@ -183,6 +190,7 @@ module WasmPackages =
                                 )
                             )
                         | Enum(_, cases) -> not (unique cases)
+                        | Record r -> not (unique (r.Fields |> List.map fst))
                         | Func f -> not (unique (f.Parameters |> List.map fst))
                         | Code f -> not (unique (f.Parameters |> List.map (fun p -> p.Name)))))
 
@@ -236,11 +244,18 @@ module WasmPackages =
                         |> List.choose (function
                             | Enum(n, c) -> Some(n, c)
                             | _ -> None)
+                        |> Map.ofList
+                      Records =
+                        decls
+                        |> List.choose (function
+                            | Record r -> Some(r.Name, r)
+                            | _ -> None)
                         |> Map.ofList })
 
     /// Packages embedded in the compiler assembly. Their references never touch
     /// the filesystem and cannot be replaced by host-supplied sources.
-    let builtinReferences = [ "system"; "math"; "json"; "encoding"; "text"; "collections" ]
+    let builtinReferences =
+        [ "system"; "math"; "json"; "encoding"; "text"; "collections" ]
 
     let isBuiltin reference =
         List.contains reference builtinReferences

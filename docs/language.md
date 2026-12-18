@@ -474,6 +474,9 @@ fn main() {
 - `record Name { field: Type; ... }` declares a flat product type at top level. Fields
   may be any non-void type; nested records are stored as references in the payload but
   copied deeply on value transfer.
+- `record` declarations may also appear in `.ysp` package manifests; importing the
+  package makes the record type available. Record construction still uses the record
+  name, e.g. `Vec2 { x: 1.0, y: 2.0 }`, after a wildcard import.
 - Records have **value semantics**: declaration initialization (`const` and `var`),
   assignment, return values, argument passing, record literal fields, table literal
   elements, `table:Get`, and `table:Set` copy the record (nested records deeply).

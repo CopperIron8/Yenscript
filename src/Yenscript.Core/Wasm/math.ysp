@@ -1,6 +1,9 @@
 package math;
 version "0.1.0";
 
+record Vec2 { x: float; y: float; }
+record Vec3 { x: float; y: float; z: float; }
+
 // __yenscript bindings are implemented by the compiler's portable WASM runtime.
 native function abs(value: int): int @host "__yenscript" "abs";
 native function min(a: int, b: int): int @host "__yenscript" "min";
@@ -429,4 +432,104 @@ fn sign(value: int): int {
         return -1;
     }
     return 0;
+}
+
+fn vec2(x: float, y: float): Vec2 {
+    return Vec2 { x: x, y: y };
+}
+
+fn vec3(x: float, y: float, z: float): Vec3 {
+    return Vec3 { x: x, y: y, z: z };
+}
+
+fn vec2Add(a: Vec2, b: Vec2): Vec2 {
+    return Vec2 { x: a.x + b.x, y: a.y + b.y };
+}
+
+fn vec2Sub(a: Vec2, b: Vec2): Vec2 {
+    return Vec2 { x: a.x - b.x, y: a.y - b.y };
+}
+
+fn vec2Scale(a: Vec2, factor: float): Vec2 {
+    return Vec2 { x: a.x * factor, y: a.y * factor };
+}
+
+fn vec2Dot(a: Vec2, b: Vec2): float {
+    return a.x * b.x + a.y * b.y;
+}
+
+fn vec2LengthSquared(a: Vec2): float {
+    return a.x * a.x + a.y * a.y;
+}
+
+fn vec2Length(a: Vec2): float {
+    return sqrt(vec2LengthSquared(a));
+}
+
+fn vec2Normalize(a: Vec2): Vec2 {
+    const length: float = vec2Length(a);
+    if (length == 0.0) {
+        return Vec2 { x: 0.0, y: 0.0 };
+    }
+    return Vec2 { x: a.x / length, y: a.y / length };
+}
+
+fn vec2Distance(a: Vec2, b: Vec2): float {
+    return vec2Length(vec2Sub(a, b));
+}
+
+fn vec2Lerp(a: Vec2, b: Vec2, t: float): Vec2 {
+    return Vec2 { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+}
+
+fn vec3Add(a: Vec3, b: Vec3): Vec3 {
+    return Vec3 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z };
+}
+
+fn vec3Sub(a: Vec3, b: Vec3): Vec3 {
+    return Vec3 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z };
+}
+
+fn vec3Scale(a: Vec3, factor: float): Vec3 {
+    return Vec3 { x: a.x * factor, y: a.y * factor, z: a.z * factor };
+}
+
+fn vec3Dot(a: Vec3, b: Vec3): float {
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+fn vec3Cross(a: Vec3, b: Vec3): Vec3 {
+    return Vec3 {
+        x: a.y * b.z - a.z * b.y,
+        y: a.z * b.x - a.x * b.z,
+        z: a.x * b.y - a.y * b.x
+    };
+}
+
+fn vec3LengthSquared(a: Vec3): float {
+    return a.x * a.x + a.y * a.y + a.z * a.z;
+}
+
+fn vec3Length(a: Vec3): float {
+    return sqrt(vec3LengthSquared(a));
+}
+
+fn vec3Normalize(a: Vec3): Vec3 {
+    const length: float = vec3Length(a);
+    if (length == 0.0) {
+        return Vec3 { x: 0.0, y: 0.0, z: 0.0 };
+    }
+    return Vec3 { x: a.x / length, y: a.y / length, z: a.z / length };
+}
+
+fn vec3Distance(a: Vec3, b: Vec3): float {
+    return vec3Length(vec3Sub(a, b));
+}
+
+fn vec3Lerp(a: Vec3, b: Vec3, t: float): Vec3 {
+    return Vec3 {
+        x: a.x + (b.x - a.x) * t,
+        y: a.y + (b.y - a.y) * t,
+        z: a.z + (b.z - a.z) * t
+    };
 }

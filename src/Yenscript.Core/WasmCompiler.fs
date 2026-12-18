@@ -147,6 +147,11 @@ module WasmCompiler =
             tryNative reference name
             |> Option.defaultWith (fun () -> abort "E102" ("Unknown package type: " + name) pos)
 
+        let tryPackageRecord reference name =
+            let p = packages.[reference]
+
+            canonicalName reference (Map.keys p.Records) name |> Option.map Ty.Record
+
         match typeRef with
         | TableType element ->
             let t = resolveType packages syntax owner pos element
@@ -171,14 +176,25 @@ module WasmCompiler =
             Ty.Record name
         | NamedType [ name ] ->
             match owner with
-            | Some reference -> native reference name
+            | Some reference ->
+                match tryPackageRecord reference name with
+                | Some recordType -> recordType
+                | None -> native reference name
             | None ->
-                let candidates = imports |> List.filter (fun r -> (tryNative r name).IsSome)
+                let recordCandidates =
+                    imports
+                    |> List.choose (fun r -> tryPackageRecord r name |> Option.map (fun t -> r, t))
 
-                match candidates with
-                | [ reference ] -> native reference name
-                | [] -> abort "E102" ("Unknown type: " + name) pos
-                | _ -> abort "E103" ("Ambiguous type: " + name) pos
+                match recordCandidates with
+                | [ _, recordType ] -> recordType
+                | _ :: _ -> abort "E103" ("Ambiguous type: " + name) pos
+                | [] ->
+                    let candidates = imports |> List.filter (fun r -> (tryNative r name).IsSome)
+
+                    match candidates with
+                    | [ reference ] -> native reference name
+                    | [] -> abort "E102" ("Unknown type: " + name) pos
+                    | _ -> abort "E103" ("Ambiguous type: " + name) pos
         | NamedType [ alias; name ] ->
             let reference =
                 Map.tryFind alias aliases
@@ -191,7 +207,10 @@ module WasmCompiler =
                         None)
 
             match reference with
-            | Some r -> native r name
+            | Some r ->
+                match tryPackageRecord r name with
+                | Some recordType -> recordType
+                | None -> native r name
             | None -> abort "E101" ("Unknown package alias: " + alias) pos
         | _ -> abort "E102" "Invalid type reference" pos
 
@@ -920,10 +939,14 @@ module WasmCompiler =
                 local
 
             let recordFields (name: string) (pos: Position) =
-                syntax.Members
-                |> List.tryPick (function
-                    | Record r when r.Name = name -> Some r
-                    | _ -> None)
+                (syntax.Members
+                 |> List.tryPick (function
+                     | Record r when r.Name = name -> Some r
+                     | _ -> None))
+                |> Option.orElseWith (fun () ->
+                    packages
+                    |> Map.toList
+                    |> List.tryPick (fun (_, package) -> Map.tryFind name package.Records))
                 |> Option.defaultWith (fun () -> abort "E102" ("Unknown record: " + name) pos)
                 |> fun r ->
                     r.Fields
