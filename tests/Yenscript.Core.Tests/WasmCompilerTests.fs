@@ -206,6 +206,7 @@ module WasmCompilerTests =
     [<InlineData("fn accept(a: table<int>) {} fn main() { accept({}); var a: table<int> = {1}; a = {}; a = null; }")>]
     [<InlineData("fn main() { const a: table<table<int>> = {{},{}}; }")>]
     [<InlineData("fn main() { const a: table<table<int>> = {{},{1}}; const b: table<int> = a:Get(1); b:Set(0,2); }")>]
+    [<InlineData("fn main() { const a: string = \"a\"; const b: string = a + \"b\"; var c: string = b; c += \"c\"; }")>]
     [<InlineData("fn main() { const a: table<int> = {1,2}; a:APPEND(3); a:resize(5); a:Resize(1); }")>]
     [<InlineData("fn main() { const a: table<float> = {1.0}; a:Append(2.0); a:Resize(2); }")>]
     [<InlineData("record V { x: int; name: string; } fn main() { const t: table<V> = { V { x: 1, name: \"a\" } }; t:Append(V { x: 2, name: \"b\" }); t:Resize(3); }")>]
@@ -222,6 +223,8 @@ module WasmCompilerTests =
     [<InlineData("fn main() { var a: table<void>; }", "E104")>]
     [<InlineData("fn main() { const a: int = null; }", "E105")>]
     [<InlineData("fn main() { const a: string = null; }", "E105")>]
+    [<InlineData("using package system; from system import *; fn main() { const x: string = strings:concat(\"a\", \"b\"); }",
+                 "E108")>]
     [<InlineData("fn main() { const a: table<int> = {1}; a:Set(0,true); }", "E105")>]
     [<InlineData("fn main() { const a: table<int> = {1}; a:Append(true); }", "E105")>]
     [<InlineData("fn main() { const a: table<int> = {1}; a:Resize(true); }", "E105")>]
@@ -305,7 +308,8 @@ module WasmCompilerTests =
     [<Theory>]
     [<InlineData("fn f(): int { return; } fn main() {}", "E113")>]
     [<InlineData("fn f() { return 1; } fn main() {}", "E113")>]
-    [<InlineData("fn main() { var s: string; s += \"x\"; }", "E105")>]
+    [<InlineData("fn main() { const x: string = \"x\" + 1; }", "E105")>]
+    [<InlineData("fn main() { var b: bool = true; b += true; }", "E105")>]
     [<InlineData("fn main() { var b: bool = true; b++; }", "E105")>]
     let ``return and compound assignment types are checked`` source code =
         match WasmCompiler.compile source with

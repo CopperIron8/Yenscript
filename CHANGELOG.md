@@ -71,7 +71,7 @@ compiler; see [roadmap.md](roadmap.md).
 - String interpolation: `$"text {expression}"` with `{{`/`}}` escapes. Holes accept
   `string`, `int`, `bool`, and `float` expressions (scalars are stringified via the
   built-in `convert` functions); other types are rejected with E105. Lowers to
-  `strings:concat` chains, works without imports, and participates in automatic
+  internal concat-builtin chains, works without imports, and participates in automatic
   ownership. Covered by the `interpolation` runtime fixture.
 
 - `math:random()`, `math:randomInt(min, max)`, `math:fixedRandomInt(min, max)`,
@@ -200,6 +200,11 @@ compiler; see [roadmap.md](roadmap.md).
 
 ### Changed
 
+- String concatenation is now the `+` operator for `string` operands (`+=` also works
+  for variables). Mixed `string + int/bool/float` is a compile error; use `convert`.
+  Interpolation continues to use the internal builtin and the new operator participates
+  in automatic ownership.
+
 - `Lexer.runDiagnostic` now takes a parser that uses `Lexer.ParserState`; the
   state is created per call, so concurrent compilations are isolated.
 - `docs/language.md`, `docs/packages.md`, `docs/embedding.md` describe the
@@ -208,6 +213,8 @@ compiler; see [roadmap.md](roadmap.md).
   to run or test the `net9.0` projects without a .NET 9 runtime.
 
 ### Removed
+
+- The public `strings:concat` method; string concatenation is expressed with `+`.
 
 - Unused CLI scaffolding that was never wired into a command: `Watch/`,
   `Io/SourceLoader.cs`, `Io/OutputWriter.cs`. It can be restored from history

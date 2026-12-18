@@ -110,7 +110,7 @@ module WasmPackageTests =
     [<Fact>]
     let ``portable system library functions compile`` () =
         let source =
-            "using package system; from system import *; using package math; from math import *; fn main() { const x: int = math:pow(2,3); console:print(strings:concat(\"x=\", convert:intToString(x))); }"
+            "using package system; from system import *; using package math; from math import *; fn main() { const x: int = math:pow(2,3); console:print(\"x=\" + convert:intToString(x)); }"
 
         let wat = WasmCompiler.compile source |> TestHelpers.unwrap
         Assert.Contains("call $builtin_pow", wat)

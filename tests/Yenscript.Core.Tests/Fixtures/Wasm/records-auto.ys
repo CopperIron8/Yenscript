@@ -14,7 +14,7 @@ fn bump(p: Bag): Bag {
 }
 
 fn main() {
-    var r: Bag = Bag { name: strings:concat("a", "b"), inner: Inner { x: 1 } };
+    var r: Bag = Bag { name: "a" + "b", inner: Inner { x: 1 } };
     consume(r.name);
     if (r.name == "ab") { console:print("field-ok"); }
 
@@ -24,13 +24,13 @@ fn main() {
 
     const t: table<Bag> = {
         r,
-        Bag { name: strings:concat("c", "d"), inner: Inner { x: 3 } }
+        Bag { name: "c" + "d", inner: Inner { x: 3 } }
     };
     const got: Bag = t:Get(0);
     got.inner.x = 100;
     if (t:Get(0).inner.x == 1) { console:print("get-copy-ok"); }
 
-    const item: Bag = Bag { name: strings:concat("e", "f"), inner: Inner { x: 5 } };
+    const item: Bag = Bag { name: "e" + "f", inner: Inner { x: 5 } };
     t:Set(1, item);
     item.inner.x = 50;
     item.name = "zz";
@@ -39,7 +39,7 @@ fn main() {
 
     for (var i: int = 0; i < 200; i++) {
         const q: table<Bag> = {
-            Bag { name: strings:concat("x", "y"), inner: Inner { x: i } }
+            Bag { name: "x" + "y", inner: Inner { x: i } }
         };
     }
     console:print("loop-ok");

@@ -82,7 +82,7 @@ Required features:
 
 - WebAssembly MVP: i32 arithmetic, linear memory, `memory.grow`/`memory.size`,
   imports/exports, and traps.
-- Bulk memory operations (`memory.copy`), used by `strings:concat`. This is a
+- Bulk memory operations (`memory.copy`), used by string concatenation (`+`). This is a
   standardized post-MVP feature supported by Wasmtime, V8, SpiderMonkey, Wasmer, and
   WasmEdge. Engines limited to strict MVP will reject the module.
 

@@ -18,7 +18,7 @@ fn main() {
     }
 
     const words: table<string> = {"a"};
-    words:Append(strings:concat("b", "c"));
+    words:Append("b" + "c");
     words:Resize(3);
     if (words.Length == 3 && words:Get(1) == "bc" && words:Get(2) == "") {
         console:print("string-resize-ok");
@@ -29,8 +29,14 @@ fn main() {
         console:print("string-shrink-ok");
     }
 
+    var phrase: string = "a";
+    phrase += "b";
+    if (phrase == "ab") {
+        console:print("append-ok");
+    }
+
     const items: table<Item> = { Item { name: "a", count: 1 } };
-    items:Append(Item { name: strings:concat("b", "c"), count: 2 });
+    items:Append(Item { name: "b" + "c", count: 2 });
     items:Resize(3);
     if (items.Length == 3 && items:Get(1).name == "bc" && items:Get(2).count == 0 && items:Get(2).name == "") {
         console:print("record-resize-ok");
@@ -43,7 +49,7 @@ fn main() {
 
     for (var i: int = 0; i < 200; i++) {
         const s: table<string> = {"a"};
-        s:Append(strings:concat("x", "y"));
+        s:Append("x" + "y");
         s:Resize(4);
         s:Resize(1);
         s:Append("q");

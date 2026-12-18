@@ -14,7 +14,7 @@ Workloads:
 
 - `tables`: allocate a four-element `table<int>` per iteration and read one
   element;
-- `strings`: allocate `strings:concat("abc", "def")` and read its length;
+- `strings`: allocate `"abc" + "def"` and read its length;
 - `nested`: allocate `table<table<int>>` and read a chained
   `values:Get(0):Get(0)`;
 - `records`: construct nested records, deep-copy them through a function

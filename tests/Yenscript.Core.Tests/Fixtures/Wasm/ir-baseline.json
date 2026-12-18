@@ -7,12 +7,12 @@
     { "name": "control-flow", "watSha256": "ddf7352537c06473c1809b5fa1b14fa164c0daf9a5ce1f57f112249e53d79022", "wasmSha256": "85dbebc4d34abe12651e899ba3ca3be2f1d7c651a9d3d71f9682b072ac70e406", "sourceMarkers": 59 },
     { "name": "functions", "watSha256": "1d7c5c101e77eacdd6f37a7ad8f51085838ebce33be3c91b887ed014bedd270a", "wasmSha256": "7af3df4c59ffc811e0b7f8435c16989c9ac6d522c4a7c6d3a4ab033383443370", "sourceMarkers": 8 },
     { "name": "strings", "watSha256": "c725cc44e2fe43aeb8f3247ad551f1cafb76a5cc6d15c1c1b25d29ea76f66ab5", "wasmSha256": "ffdc643cbdc8dd7a4cf2c145f082bf3dc7743d46d985e90149f779748773d30e", "sourceMarkers": 9 },
-    { "name": "strings-eq", "watSha256": "78d94661f5feabc6d55aaed85fa12fdf80a18018e4b941e8da3b68cb3ba5398c", "wasmSha256": "d485f2d905d968b7c91a3b79eda9368e904e1a3a3909e1ca8e43ad6143a72d4c", "sourceMarkers": 10 },
+    { "name": "strings-eq", "watSha256": "f696767a30e409b6e2c812aa74fdaea998164bb039e76cf93984a59dbd276be3", "wasmSha256": "b4f7384b5421cea8f7f746ae75ba127e63dfc64c90d552290839fc8e6553ef9c", "sourceMarkers": 14 },
     { "name": "floats", "watSha256": "683f0753035988d437e14334a941bc941869b5c54df6f813d2341d8498029149", "wasmSha256": "cf23a1ab09a2ad85e375e5b60d1bae8d77e18a86b4c8e74bb858179de52277fd", "sourceMarkers": 32 },
     { "name": "math-float", "watSha256": "24fedf9205cc815bcd09fb84b0aed7ff8988a0d19aab7c930a98b8eb91c2ecd8", "wasmSha256": "9b313af0d643baaccd8120b6aeecce3acccc807cac72823617979603f4b67c51", "sourceMarkers": 22 },
     { "name": "json", "watSha256": "48206f5583414cef9509783d782220b97853c5d17639a7c28f150a798ace41cc", "wasmSha256": "818e7fd22d0691a789480dc82f4c24ab90c61912eb8a282249607acf83aa6597", "sourceMarkers": 33 },
     { "name": "tables", "watSha256": "875635bbb1b646d5b8f360eaf873f21643882ea666a09f5190c1e9856c9d0123", "wasmSha256": "08e0d2eece62673fda845c326cd4080e7c7a2b34955ccb2122b59b6226d449a4", "sourceMarkers": 15 },
-    { "name": "tables-resize", "watSha256": "6e83d0db7b24337ab7e1ec068bf08b809eaf859330677ffad6b10f031ad6d8e6", "wasmSha256": "e92420f1989da7931335f285f0b853968c0f5cd1063d235d4d91796ba72fb687", "sourceMarkers": 36 },
+    { "name": "tables-resize", "watSha256": "e57cf71f306cd4c2b62e69f4e7a95bd3f77f674c5719c675c1ddda621f736983", "wasmSha256": "3f821439618c6fd560f5eb2f24c1be3b62ccbb4a2b5f73b90abee46e51b4025f", "sourceMarkers": 40 },
     { "name": "stdlib", "watSha256": "7a4a4e7bd652d7e62833349ffa452e07910f9006107ef3bdeae54f242aff22f7", "wasmSha256": "c9081a37d0cc6b3be3a2c31aa4e0c443d721948d1322e59511f865f46e4d24d4", "sourceMarkers": 8 },
     { "name": "external", "watSha256": "267a489d9cd1ab97b181116f5a689d6c1ae68deb8578f47c1b902218d93b3706", "wasmSha256": "12d13ea00fe429c18a762cb14ac508d60889f2649162984954871829374755e3", "sourceMarkers": 4 },
     { "name": "objects", "watSha256": "dd2209b5dfdb7bd55175c13aa004e13128e1feb570ffb6e60d43f15229099fca", "wasmSha256": "f2741e2ae64a7d4b11cce9951af7c54baed9bebeb24c2244f82ef453360436be", "sourceMarkers": 7 },
@@ -33,7 +33,7 @@
     { "name": "const-fold", "watSha256": "6029a3bdeb68f5b1cf080c49e481effb144819ac4a79af1fc8bc1ba4217c3c1f", "wasmSha256": "9bdb188cb4eba3407e011ac2e9057fa08b5d9403363c8049bf7557dc3deddeaf", "sourceMarkers": 31 },
     { "name": "const-trap", "watSha256": "b7fd8b2d9cdb59209c6e2e59fd7362ab9eefc4b8b651f2e4156aac5362b4766c", "wasmSha256": "f6f17aaad96afad494b38891d4c4c034bd80794b07b4594de42eb6ad6d5dc00a", "sourceMarkers": 3 },
     { "name": "records", "watSha256": "801cc534f581f2484e3b3d1cfa4ab86032a7ac1d117c85aae68504e1523400cb", "wasmSha256": "3c7c67a4ea7f1268044219bdb263e4d427d39b451ba3cad9a2073a1887696be0", "sourceMarkers": 41 },
-    { "name": "records-auto", "watSha256": "667d6fc485a3ba9343eff976f1afc335a7903aea46919f45137df08cb7c32a18", "wasmSha256": "29b00a6def14a853e6e49b9c9706c28732afc895ab7cc48afc095fe648070669", "sourceMarkers": 38 },
+    { "name": "records-auto", "watSha256": "a48b7cf8ce7433b993b28cb3ba7b7b3949bbe9c89e7bf648463c6334c642500e", "wasmSha256": "00be8edc2de93d69dc626cdf76f740f503c1f40455984728ff1296720bab70df", "sourceMarkers": 38 },
     { "name": "math-extra", "watSha256": "4be17087b16f67b7857e76288ed0bc065a462e02049c54f9bd2ee4ea3fead25c", "wasmSha256": "4b7163c6883e5c96a6de9cba051c9c35ff6760526a015b9030cd8b486d6c9e0d", "sourceMarkers": 21 }
   ]
 }

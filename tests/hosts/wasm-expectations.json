@@ -91,6 +91,10 @@
       ],
       [
         "print",
+        "append-ok"
+      ],
+      [
+        "print",
         "record-resize-ok"
       ],
       [
@@ -118,6 +122,10 @@
       [
         "print",
         "length"
+      ],
+      [
+        "print",
+        "append"
       ]
     ],
     "control-flow": [

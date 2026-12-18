@@ -20,7 +20,7 @@ fn factorial(n: int): int {
 
 fn main() {
     var result: int = factorial(5);
-    console:print(strings:concat("result=", convert:intToString(result)));
+console:print("result=" + convert:intToString(result));
     for (var i: int = 0; i < 3; i = i + 1) {
         console:warning("iteration");
     }

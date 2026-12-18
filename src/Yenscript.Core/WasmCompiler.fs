@@ -1337,7 +1337,7 @@ module WasmCompiler =
                         |> Option.defaultWith (fun () ->
                             abort "E204" ("Missing built-in function: " + name) expr.Span.Start)
 
-                    let concatCall = builtinCall "strings.concat"
+                    let concatCall = builtinCall "strings._concat"
 
                     let partValue part =
                         match part with
@@ -2330,6 +2330,55 @@ module WasmCompiler =
 
                     if lt = Ty.String then
                         match op with
+                        | "+" ->
+                            let systemReference =
+                                packageReferenceFor "system"
+                                |> Option.defaultWith (fun () ->
+                                    abort "E204" "The system package is not loaded" expr.Span.Start)
+
+                            let concatCall =
+                                findSignature hostSignatures systemReference "strings._concat"
+                                |> Option.map (fun (call, _, _) -> call)
+                                |> Option.defaultWith (fun () ->
+                                    abort "E204" "Missing built-in function: strings._concat" expr.Span.Start)
+
+                            if automatic then
+                                let borrowed (operand: Expr) =
+                                    match operand.Kind with
+                                    | Name n when Map.containsKey n locals -> true
+                                    | _ -> false
+
+                                let leftTemp =
+                                    if borrowed left then
+                                        None
+                                    else
+                                        Some(allocateLocal ValType.I32)
+
+                                let rightTemp =
+                                    if borrowed right then
+                                        None
+                                    else
+                                        Some(allocateLocal ValType.I32)
+
+                                let stage code temp =
+                                    match temp with
+                                    | Some t -> code @ [ LocalSet t; LocalGet t ]
+                                    | None -> code
+
+                                let releaseTemp temp =
+                                    match temp with
+                                    | Some t -> [ LocalGet t ] @ managedReleaseCode Ty.String expr.Span.Start
+                                    | None -> []
+
+                                let cleanup = releaseTemp rightTemp @ releaseTemp leftTemp
+
+                                Ty.String,
+                                stage lc leftTemp
+                                @ stage rc rightTemp
+                                @ [ HostFunctionCall concatCall ]
+                                @ cleanup
+                            else
+                                Ty.String, lc @ rc @ [ HostFunctionCall concatCall ]
                         | ("==" | "!=") when automatic ->
                             let leftLocal = allocateLocal ValType.I32
                             let rightLocal = allocateLocal ValType.I32
@@ -2379,7 +2428,7 @@ module WasmCompiler =
                             Ty.Bool, code
                         | "==" -> Ty.Bool, lc @ rc @ [ StringEqual ]
                         | "!=" -> Ty.Bool, lc @ rc @ [ StringEqual; Numeric(ValType.I32, NumericOp.IsZero) ]
-                        | _ -> abort "E105" "Strings support only == and != (bytewise equality)" expr.Span.Start
+                        | _ -> abort "E105" "Strings support only +, == and != (bytewise equality)" expr.Span.Start
                     elif
                         (match lt with
                          | Ty.Record _ -> true
@@ -2961,6 +3010,46 @@ module WasmCompiler =
                         constNames.Add n
                         knownConsts.Value <- Map.remove n knownConsts.Value
                         Map.add n (index, t) locals, offset, code @ value @ [ LocalSet index ], data
+                | CompoundAssignment({ Kind = Name n }, "+", rhs) when
+                    (match Map.tryFind n locals with
+                     | Some(_, Ty.String) -> true
+                     | _ -> false)
+                    ->
+                    if constNames.Contains n then
+                        abort "E218" ("Cannot assign to const '" + n + "'") statement.Span.Start
+
+                    let index, _ = Map.find n locals
+
+                    let systemReference =
+                        packageReferenceFor "system"
+                        |> Option.defaultWith (fun () ->
+                            abort "E204" "The system package is not loaded" statement.Span.Start)
+
+                    let concatCall =
+                        findSignature hostSignatures systemReference "strings._concat"
+                        |> Option.map (fun (call, _, _) -> call)
+                        |> Option.defaultWith (fun () ->
+                            abort "E204" "Missing built-in function: strings._concat" statement.Span.Start)
+
+                    let _, rhsCode, rhsCleanup = managedArgument locals rhs Ty.String
+                    let newTemp = allocateLocal ValType.I32
+
+                    let releaseOld =
+                        if automatic then
+                            [ LocalGet index ] @ managedReleaseCode Ty.String statement.Span.Start
+                        else
+                            []
+
+                    locals,
+                    offset,
+                    code
+                    @ [ LocalGet index ]
+                    @ rhsCode
+                    @ [ HostFunctionCall concatCall; LocalSet newTemp ]
+                    @ releaseOld
+                    @ [ LocalGet newTemp; LocalSet index ]
+                    @ rhsCleanup,
+                    data
                 | CompoundAssignment(target, operator, rhs) ->
                     match compoundNumericOp operator with
                     | None -> abort "E204" ("Unsupported compound assignment: " + operator) statement.Span.Start

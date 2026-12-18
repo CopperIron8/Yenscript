@@ -59,9 +59,8 @@ fn main() {
     var doc: Json = json:parse("{\"answer\":42,\"ok\":true}");
     if (doc != null && doc:Get("ok"):AsBool()) {
         var answer: int = doc:Get("answer"):AsInt();
-        console:print(strings:concat(
-            "answer=",
-            convert:intToString(answer + sum + convert:floatToInt(root))));
+console:print(
+    "answer=" + convert:intToString(answer + sum + convert:floatToInt(root)));
     }
 }
 ```
@@ -141,13 +140,13 @@ same numeric colors to their own console API.
 | Function / property | Signature | Behavior |
 | --- | --- | --- |
 | `strings:byteLength(value)` | `(value: string): int` | UTF-8 byte length, not a codepoint count |
-| `strings:concat(left, right)` | `(left: string, right: string): string` | Allocates a new immutable string |
 | `strings:equals(left, right)` | `(left: string, right: string): bool` | Bytewise equality; same as `==`/`!=` |
 | `value.Length` | property `int` | UTF-8 byte length; same as `byteLength` |
 
-`strings:concat` is the only concatenation operation; there is no `+` for strings.
-Strings are immutable. Once imported with `from system import *;`, the object methods
-can be called as `console:print(...)`, `strings:concat(...)`, or `convert:intToString(...)`.
+Strings are immutable. `left + right` concatenates two `string` operands into a new
+string; both operands must be strings (there is no implicit numeric conversion), and
+`+=` updates a variable. Once imported with `from system import *;`, the object methods
+can be called as `console:print(...)`, `strings:equals(...)`, or `convert:intToString(...)`.
 The compiler also accepts `system.console:print(...)` without a wildcard import.
 
 ### `convert`

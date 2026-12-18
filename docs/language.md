@@ -252,8 +252,8 @@ the right operand is not evaluated when the result is already known (`false && .
   non-nullable types.
 - Enum and native equality compares i32 values after static type checking. Host-produced
   bool values must be canonical `0` or `1`.
-- There are no bitwise operators, no string ordering or concatenation operators, no
-  casts, and no `?:` operator. Use the built-in packages for string concatenation and
+- There are no bitwise operators, no string ordering operators, no casts, and no `?:`
+  operator. Use `+` for string concatenation and the built-in `convert` functions for
   numeric conversions.
 - Calls, method calls, and member access bind tighter than unary operators; `f(x).Name`
   and `object:Method()` are valid expression forms.
@@ -499,7 +499,10 @@ fn main() {
 - `value.Length` is the UTF-8 byte length; `strings:byteLength(value)` returns the same
   count. Equality is bytewise (`==`/`!=`/`strings:equals`).
 - There is no indexing, slicing, iteration, or comparison ordering on strings yet.
-- `strings:concat(left, right)` builds a new string. `convert:intToString`,
+- `left + right` concatenates two `string` operands and builds a new string; `+=`
+  updates a string variable. Both operands must be strings; there is no implicit
+  conversion from int/bool/float. `-`, `*`, `/`, `%` and ordering are not defined for
+  strings. `convert:intToString`,
   `convert:boolToString`, and `convert:floatToString` produce strings;
   `convert:stringToInt`, `convert:stringToFloat`, and `convert:stringToBool` parse
   strings strictly and trap on invalid input.
@@ -522,7 +525,7 @@ console:print($"{1 + 2} {true} {1.5}");  // 3 true 1.5
 - `{{` and `}}` produce literal `{` and `}`; a lone `}` in literal text is a parse error.
 - The same escapes as ordinary strings apply (`\"`, `\\`, `\n`, `\r`, `\t`); raw line
   breaks are rejected in literal parts. Holes may contain nested interpolated strings.
-- `$""` is the empty string; interpolation allocates a new string like `strings:concat`
+- `$""` is the empty string; interpolation allocates a new string like `+`
   and participates in automatic ownership when enabled.
 
 ## Packages and imports
@@ -578,7 +581,7 @@ from math import *;
 from json import *;
 
 fn main() {
-    console:print(strings:concat("answer=", convert:intToString(42))); // object method
+console:print("answer=" + convert:intToString(42));                // string operator
     var root: float = math:sqrt(9.0);                                  // package function
     var value: Json = json:parse("{\"ok\":true}");                     // package function + type
     if (value:Get("ok"):AsBool()) {
