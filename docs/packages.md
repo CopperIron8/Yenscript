@@ -2,7 +2,7 @@
 
 `.ysp` files are manifests, native host declarations, and optionally Yenscript
 function implementations compiled into the importing module. They are not executable
-plugins: `system`, `math`, and `json` are embedded, and other packages come from files
+plugins: `system`, `math`, `json`, and `encoding` are embedded, and other packages come from files
 or host-supplied text. Built-in package APIs are documented in
 [Built-in packages](builtin-packages.md).
 
@@ -43,17 +43,17 @@ must have identical declarations/version; conflicting definitions are rejected.
 
 ## Embedded packages
 
-`system`, `math`, and `json` are built in. Their `.ysp` texts are embedded resources
+`system`, `math`, `json`, and `encoding` are built in. Their `.ysp` texts are embedded resources
 of the `Yenscript.Core` assembly (`Wasm/system.ysp`, `Wasm/math.ysp`,
-`Wasm/json.ysp`, with logical names `Yenscript.Core.Wasm.<name>.ysp`).
+`Wasm/json.ysp`, `Wasm/encoding.ysp`, with logical names `Yenscript.Core.Wasm.<name>.ysp`).
 `WasmPackages.loadBuiltin` reads one through `GetManifestResourceStream`,
 `WasmPackages.loadSystem` is the `system` shortcut, and `WasmPackages.loadBuiltins`
-returns all three. The published compiler embeds `Yenscript.Core` (and therefore
+returns all four. The published compiler embeds `Yenscript.Core` (and therefore
 these resources) inside `yenscriptc.exe` through Native AOT.
 
 The CLI resolver skips built-in references instead of looking for files, and the
-compiler core adds all three packages to its package map before validation. A
-host-supplied source map containing a `system`, `math`, or `json` key is rejected
+compiler core adds all four packages to its package map before validation. A
+host-supplied source map containing a `system`, `math`, `json`, or `encoding` key is rejected
 with `E212` ("The built-in ... package cannot be replaced"). User packages cannot
 declare one of those package names or use the reserved `__yenscript` host module.
 
@@ -105,7 +105,7 @@ native function create(): Counter @host "host" "counter_create";
   `retain`, `release`, `adopt`, and `publish` native functions; in manual mode
   the type remains an ordinary opaque handle. Ordinary strings and tables are
   managed automatically in that mode without package declarations.
-- `system`, `math`, `json`, and module namespace `__yenscript` are reserved.
+- `system`, `math`, `json`, `encoding`, and module namespace `__yenscript` are reserved.
 
 At instantiation the embedder must provide the declared host imports, including
 imports of resolved dependencies even when not called by the entry function.
@@ -165,7 +165,8 @@ The built-in package APIs are documented in [Built-in packages](builtin-packages
 
 - `system` - `console`, `strings`, and `convert`;
 - `math` - integer and float math functions;
-- `json` - `Json` handles, parsing, serialization, accessors, and builders.
+- `json` - `Json` handles, parsing, serialization, accessors, and builders;
+- `encoding` - hex, base64, UTF-8 conversion, and byte buffers.
 
 `table<T>` is a built-in type constructor, not a package; it is also documented in
 [Built-in packages](builtin-packages.md).

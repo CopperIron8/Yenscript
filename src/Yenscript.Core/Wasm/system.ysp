@@ -40,6 +40,9 @@ native object console {
 // __yenscript bindings are implemented by the compiler's portable WASM runtime.
 native object strings {
     method byteLength(value: string): int @host "__yenscript" "byte_length";
+    method byteAt(value: string, index: int): int @host "__yenscript" "byte_at";
+    method sliceBytes(value: string, start: int, length: int): string @host "__yenscript" "slice_bytes";
+    method fromBytes(value: table<int>): string @host "__yenscript" "from_bytes";
     // Internal builtin used by string + and interpolation; not part of the public API.
     method _concat(left: string, right: string): string @host "__yenscript" "concat";
     method equals(left: string, right: string): bool @host "__yenscript" "string_equal";

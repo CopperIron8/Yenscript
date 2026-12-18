@@ -1,0 +1,21 @@
+@AutomaticOwnershipManagment;
+using package system;
+from system import *;
+using package encoding;
+from encoding import *;
+
+fn main() {
+    for (var i: int = 0; i < 10; i++) {
+        const a: string = hexEncode("Привет");
+        const b: string = hexDecode(a);
+        const c: string = base64Encode(b);
+        const d: string = base64Decode(c);
+        const bytes: table<int> = utf8Encode(d);
+        const e: string = utf8Decode(bytes);
+        const buf: table<int> = bytesFromString(e);
+        appendByte(buf, 33);
+        const f: string = stringFromBytes(buf);
+        clearBytes(buf);
+    }
+    console:print("encoding-auto-ok");
+}

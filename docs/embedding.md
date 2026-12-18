@@ -281,8 +281,8 @@ The host resolves dependency files, supplies package text keyed by exact referen
 assembles the WAT (for example with the WABT `wat2wasm` binary embedded in the CLI or
 with its own copy), and instantiates WASM with a runtime of its choice.
 `WasmPackages.parse` exposes the manifest parser without file I/O.
-`WasmPackages.loadBuiltin`/`loadBuiltins` read the embedded `system`, `math`, and
-`json` package texts from `Yenscript.Core` resources; the compiler core adds those
+`WasmPackages.loadBuiltin`/`loadBuiltins` read the embedded `system`, `math`,
+`json`, and `encoding` package texts from `Yenscript.Core` resources; the compiler core adds those
 packages automatically and rejects host-supplied sources using the same references
 with `E212`. A Native AOT publication carries the resources inside the compiler
 executable.

@@ -1,6 +1,6 @@
 # Built-in packages
 
-Yenscript ships three built-in packages, embedded in the compiler and available
+Yenscript ships four built-in packages, embedded in the compiler and available
 without `.ysp` files:
 
 | Package | Contents |
@@ -8,6 +8,7 @@ without `.ysp` files:
 | `system` | `console`, `strings`, `convert` |
 | `math` | integer and float arithmetic helpers |
 | `json` | opaque `Json` handles, parsing, serialization, accessors, and builders |
+| `encoding` | hex, base64, UTF-8 conversion and byte buffers |
 
 `table<T>` is a built-in language type, documented at the end of this page. It is not a
 package. See [Language](language.md) for the syntax used below and
@@ -19,10 +20,12 @@ package. See [Language](language.md) for the syntax used below and
 using package system;
 using package math;
 using package json;
+using package encoding;
 
 from system import *;
 from math import *;
 from json import *;
+from encoding import *;
 ```
 
 `from alias import *;` makes a package's declarations available unqualified. Without it,
@@ -140,6 +143,9 @@ same numeric colors to their own console API.
 | Function / property | Signature | Behavior |
 | --- | --- | --- |
 | `strings:byteLength(value)` | `(value: string): int` | UTF-8 byte length, not a codepoint count |
+| `strings:byteAt(value, index)` | `(value: string, index: int): int` | Zero-based UTF-8 byte at `index`; traps if out of range |
+| `strings:sliceBytes(value, start, length)` | `(value: string, start: int, length: int): string` | Copies the byte range `[start, start + length)` into a new string; traps on invalid ranges |
+| `strings:fromBytes(value)` | `(value: table<int>): string` | Builds a string from bytes `0..255`; traps on an invalid byte |
 | `strings:equals(left, right)` | `(left: string, right: string): bool` | Bytewise equality; same as `==`/`!=` |
 | `value.Length` | property `int` | UTF-8 byte length; same as `byteLength` |
 
@@ -148,6 +154,9 @@ string; both operands must be strings (there is no implicit numeric conversion),
 `+=` updates a variable. Once imported with `from system import *;`, the object methods
 can be called as `console:print(...)`, `strings:equals(...)`, or `convert:intToString(...)`.
 The compiler also accepts `system.console:print(...)` without a wildcard import.
+`byteAt` and `sliceBytes` use byte indices, not codepoint indices; slicing may cut a
+multi-byte UTF-8 sequence. `fromBytes` checks the `0..255` byte range but does not
+validate UTF-8; use `encoding:utf8Decode` for strict UTF-8 validation.
 
 ### `convert`
 
@@ -378,6 +387,50 @@ fn main() {
 
     console:print(json:stringify(object));
     // {"name":"Yen","active":true,"items":[1,2.5,null]}
+}
+```
+
+## `encoding`
+
+`encoding` is an embedded package implemented in Yenscript and compiled into the
+importing module. It uses the portable string/byte builtins (`strings:byteAt`,
+`strings:sliceBytes`, `strings:fromBytes`) internally and adds no host imports.
+A byte buffer is an ordinary `table<int>` whose elements must be in `0..255`.
+
+| Function | Signature | Behavior |
+| --- | --- | --- |
+| `bytesFromString(value)` | `(value: string): table<int>` | Copies the UTF-8 bytes of a string into a new byte table |
+| `stringFromBytes(bytes)` | `(bytes: table<int>): string` | Builds a string from a byte table; traps on values outside `0..255`; does not validate UTF-8 |
+| `appendByte(buffer, value)` | `(buffer: table<int>, value: int): void` | Appends one validated byte |
+| `appendBytes(buffer, bytes)` | `(buffer: table<int>, bytes: table<int>): void` | Appends all validated bytes |
+| `clearBytes(buffer)` | `(buffer: table<int>): void` | Sets the buffer length to zero |
+| `bytesEqual(left, right)` | `(left: table<int>, right: table<int>): bool` | Bytewise equality of two buffers |
+| `utf8Encode(value)` | `(value: string): table<int>` | Returns the UTF-8 bytes of a string |
+| `utf8Decode(bytes)` | `(bytes: table<int>): string` | Strictly validates UTF-8 and returns a string; traps on malformed or truncated sequences |
+| `hexEncode(value)` | `(value: string): string` | Lowercase hexadecimal encoding of the string bytes |
+| `hexDecode(value)` | `(value: string): string` | Decodes hexadecimal (upper or lower case); traps on odd length or invalid digits |
+| `base64Encode(value)` | `(value: string): string` | Standard padded base64 encoding |
+| `base64Decode(value)` | `(value: string): string` | Strict padded base64 decoding; traps on invalid length, characters, or padding |
+
+Byte-buffer operations trap on invalid values. `utf8Decode` rejects overlong forms,
+surrogates, values above `U+10FFFF`, and malformed continuation bytes. Hex and
+base64 decoding return raw bytes as strings; use `utf8Decode` if the result must be
+validated as UTF-8.
+
+```yenscript
+using package system;
+from system import *;
+using package encoding;
+from encoding import *;
+
+fn main() {
+    const encoded: string = hexEncode("Yen");       // "59656e"
+    const decoded: string = hexDecode(encoded);     // "Yen"
+    const packed: string = base64Encode(decoded);  // "WWVu"
+    const bytes: table<int> = utf8Encode(decoded);
+    if (utf8Decode(bytes) == decoded) {
+        console:print(packed);
+    }
 }
 ```
 

@@ -3,7 +3,7 @@
 Yenscript is a statically typed language that compiles to core WebAssembly through WAT
 and WABT. This document describes the source language. See also:
 
-- [Built-in packages](builtin-packages.md) for `system`, `math`, `json`, and `table<T>`;
+- [Built-in packages](builtin-packages.md) for `system`, `math`, `json`, `encoding`, and `table<T>`;
 - [Packages](packages.md) for `.ysp` manifests, package resolution, and package code;
 - [Embedding](embedding.md) for the WebAssembly ABI, metadata, and hosts.
 
@@ -498,7 +498,9 @@ fn main() {
 - An uninitialized string is the empty string. `null` is not a string value.
 - `value.Length` is the UTF-8 byte length; `strings:byteLength(value)` returns the same
   count. Equality is bytewise (`==`/`!=`/`strings:equals`).
-- There is no indexing, slicing, iteration, or comparison ordering on strings yet.
+- There is no indexing, slicing, iteration, or comparison ordering syntax on strings
+  yet. Low-level byte access is available through `strings:byteAt`,
+  `strings:sliceBytes`, and `strings:fromBytes`.
 - `left + right` concatenates two `string` operands and builds a new string; `+=`
   updates a string variable. Both operands must be strings; there is no implicit
   conversion from int/bool/float. `-`, `*`, `/`, `%` and ordering are not defined for
@@ -553,7 +555,7 @@ from host import *;
   `math:sqrt(9.0)`, `json:parse(text)`. After `from math import *;`, `sqrt(9.0)` is also
   valid. Unqualified names that resolve in more than one imported package are ambiguous
   (`E103`).
-- The built-in packages are `system`, `math`, and `json`. They are embedded in the
+- The built-in packages are `system`, `math`, `json`, and `encoding`. They are embedded in the
   compiler and require no files (see [Built-in packages](builtin-packages.md) and
   [Packages](packages.md)).
 - Built-in package API names are case-insensitive: `convert:IntToString`,

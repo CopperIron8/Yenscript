@@ -15,6 +15,15 @@ module WasmPackageTests =
         Assert.Equal("console_print", package.Objects.["console"].Head.Import)
 
     [<Fact>]
+    let ``system strings declares byte primitives`` () =
+        let package = WasmPackages.loadSystem () |> TestHelpers.unwrap
+        let names = package.Objects.["strings"] |> List.map (fun method -> method.Name)
+        Assert.Contains("byteLength", names)
+        Assert.Contains("byteAt", names)
+        Assert.Contains("sliceBytes", names)
+        Assert.Contains("fromBytes", names)
+
+    [<Fact>]
     let ``external declarations become typed host imports`` () =
         let source =
             "using package \"../host.ysp\" as h; from h import *; fn main() { const x: int = h:add(1,2); const y: int = add(x,3); }"
@@ -68,10 +77,20 @@ module WasmPackageTests =
         Assert.False(system.Objects.ContainsKey "math")
         Assert.False(system.Types.ContainsKey "Json")
 
+    [<Fact>]
+    let ``encoding is an embedded Yenscript package with internal byte bridges`` () =
+        let encoding = WasmPackages.loadBuiltin "encoding" |> TestHelpers.unwrap
+        Assert.Equal("encoding", encoding.Name)
+        Assert.True(encoding.UserFunctions |> List.exists (fun f -> f.Name = "hexEncode"))
+        Assert.True(encoding.UserFunctions |> List.exists (fun f -> f.Name = "base64Encode"))
+        Assert.True(encoding.UserFunctions |> List.exists (fun f -> f.Name = "utf8Decode"))
+        Assert.True(encoding.Functions |> List.forall (fun f -> f.Module = "__yenscript"))
+
     [<Theory>]
     [<InlineData("system")>]
     [<InlineData("math")>]
     [<InlineData("json")>]
+    [<InlineData("encoding")>]
     let ``built-in packages cannot be replaced`` reference =
         match WasmCompiler.compileWithPackages (Map.ofList [ reference, host ]) "fn main() {}" with
         | Error [ d ] -> Assert.Equal("E212", d.Code)
@@ -124,6 +143,16 @@ module WasmPackageTests =
         Assert.Contains("call $builtin_sqrt", wat)
         Assert.Contains("call $builtin_json_new_object", wat)
         Assert.Contains("call $builtin_json_stringify", wat)
+
+    [<Fact>]
+    let ``encoding package functions compile through system byte builtins`` () =
+        let source =
+            "using package system; from system import *; using package encoding; from encoding import *; fn main() { const s: string = hexEncode(\"Yen\"); const t: table<int> = utf8Encode(s); const d: string = utf8Decode(t); console:print(strings:sliceBytes(d, 0, 1)); }"
+
+        let wat = WasmCompiler.compile source |> TestHelpers.unwrap
+        Assert.Contains("call $f", wat)
+        Assert.Contains("call $builtin_byte_at", wat)
+        Assert.Contains("call $builtin_from_bytes", wat)
 
     [<Fact>]
     let ``host argument types are validated`` () =

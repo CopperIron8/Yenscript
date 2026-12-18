@@ -14,6 +14,11 @@ compiler; see [roadmap.md](roadmap.md).
 
 ### Added
 
+- Low-level string byte operations in `system.strings`: `byteAt`, `sliceBytes`, and
+  `fromBytes`. Add the embedded `encoding` package with hex, strict padded base64,
+  UTF-8 validation, and `table<int>` byte-buffer helpers; covered by the `encoding`
+  and `encoding-auto` fixtures.
+
 - `table:Append(value)` and `table:Resize(newLength)` for primitive, nested-table,
   string, and flat `table<Record>` storage. Tables now use a capacity-aware v2
   descriptor with a movable payload; growing initializes defaults (empty strings),

@@ -1,0 +1,49 @@
+using package system;
+from system import *;
+using package encoding;
+from encoding import *;
+
+fn main() {
+    if (strings:byteAt("Yen", 0) == 89 && strings:byteAt("Yen", 2) == 110) {
+        console:print("byte-at-ok");
+    }
+    if (strings:sliceBytes("Yen", 1, 2) == "en" && strings:sliceBytes("Yen", 3, 0) == "") {
+        console:print("slice-ok");
+    }
+    const raw: table<int> = {89, 101, 110};
+    if (strings:fromBytes(raw) == "Yen") {
+        console:print("from-bytes-ok");
+    }
+
+    const bytes: table<int> = bytesFromString("Yen");
+    if (bytes.Length == 3 && bytes:Get(0) == 89 && stringFromBytes(bytes) == "Yen") {
+        console:print("bytes-ok");
+    }
+    const buffer: table<int> = {};
+    appendByte(buffer, 65);
+    appendBytes(buffer, bytesFromString("BC"));
+    if (stringFromBytes(buffer) == "ABC" && bytesEqual(buffer, bytesFromString("ABC"))) {
+        console:print("buffer-ok");
+    }
+    clearBytes(buffer);
+    if (buffer.Length == 0) {
+        console:print("clear-ok");
+    }
+
+    if (hexEncode("Yen") == "59656e" && hexDecode("59656E") == "Yen" && hexDecode("") == "") {
+        console:print("hex-ok");
+    }
+    if (base64Encode("") == "" && base64Encode("a") == "YQ==" && base64Encode("ab") == "YWI=" && base64Encode("abc") == "YWJj") {
+        console:print("b64-encode-ok");
+    }
+    if (base64Decode("YQ==") == "a" && base64Decode("YWI=") == "ab" && base64Decode("YWJj") == "abc" && base64Decode("") == "") {
+        console:print("b64-decode-ok");
+    }
+    const utf8: table<int> = utf8Encode("Привет € 😀");
+    if (utf8Decode(utf8) == "Привет € 😀") {
+        console:print("utf8-ok");
+    }
+    if (base64Decode(base64Encode("Привет")) == "Привет" && hexDecode(hexEncode("Привет")) == "Привет") {
+        console:print("unicode-roundtrip-ok");
+    }
+}

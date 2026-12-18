@@ -128,6 +128,58 @@
         "append"
       ]
     ],
+    "encoding": [
+      [
+        "print",
+        "byte-at-ok"
+      ],
+      [
+        "print",
+        "slice-ok"
+      ],
+      [
+        "print",
+        "from-bytes-ok"
+      ],
+      [
+        "print",
+        "bytes-ok"
+      ],
+      [
+        "print",
+        "buffer-ok"
+      ],
+      [
+        "print",
+        "clear-ok"
+      ],
+      [
+        "print",
+        "hex-ok"
+      ],
+      [
+        "print",
+        "b64-encode-ok"
+      ],
+      [
+        "print",
+        "b64-decode-ok"
+      ],
+      [
+        "print",
+        "utf8-ok"
+      ],
+      [
+        "print",
+        "unicode-roundtrip-ok"
+      ]
+    ],
+    "encoding-auto": [
+      [
+        "print",
+        "encoding-auto-ok"
+      ]
+    ],
     "control-flow": [
       [
         "print",
