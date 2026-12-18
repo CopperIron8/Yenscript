@@ -105,6 +105,7 @@ module WasmPackageTests =
         Assert.Equal("operating_system", package.Name)
         Assert.True(package.UserFunctions |> List.exists (fun f -> f.Name = "args"))
         Assert.True(package.UserFunctions |> List.exists (fun f -> f.Name = "env"))
+        Assert.True(package.UserFunctions |> List.exists (fun f -> f.Name = "wait"))
         Assert.True(package.Functions |> List.exists (fun f -> f.Import = "os_args_count"))
 
     [<Fact>]

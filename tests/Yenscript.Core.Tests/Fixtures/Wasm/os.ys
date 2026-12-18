@@ -17,7 +17,7 @@ fn main() {
     if (monotonicMillis() >= 0) {
         console:print("mono-ok");
     }
-    sleepMillis(1);
+    wait(0);
     chdir(here);
     const arguments: table<string> = os:args();
     if (arguments.Length >= 0) {

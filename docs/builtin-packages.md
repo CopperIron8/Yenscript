@@ -531,13 +531,14 @@ arguments/environment/cwd callbacks avoid host-side string allocation.
 | `cwd()` / `chdir(path)` | `(): string` / `(string): void` | Current directory and change directory; failure traps |
 | `nowSeconds()` | `(): int` | Unix epoch seconds |
 | `monotonicMillis()` | `(): int` | Monotonic milliseconds since host start, capped to int32 |
-| `sleepMillis(milliseconds)` | `(int): void` | Sleeps; negative duration traps |
+| `wait(seconds)` | `(int): void` | Sleeps for whole seconds; negative or too-large duration traps |
 | `exit(code)` | `(int): void` | Terminates the host with the given process exit code |
 
 Host imports used by the package (module `env`): `os_args_count`, `os_arg_length`,
 `os_arg_byte`, `os_env_length`, `os_env_byte`, `os_cwd_length`, `os_cwd_byte`,
 `os_chdir`, `os_now_seconds`, `os_monotonic_millis`, `os_sleep_millis`, and
-`os_exit`. `exit` is host-dependent; Yenrun terminates the process with the
+`os_exit`. `wait` converts seconds to milliseconds for `os_sleep_millis`.
+`exit` is host-dependent; Yenrun terminates the process with the
 requested code, while embedding hosts may choose to isolate it.
 
 ## `table<T>`

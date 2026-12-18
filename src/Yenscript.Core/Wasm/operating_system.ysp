@@ -62,8 +62,12 @@ fn monotonicMillis(): int {
     return _monotonicMillis();
 }
 
-fn sleepMillis(milliseconds: int): void {
-    _sleepMillis(milliseconds);
+fn wait(seconds: int): void {
+    if (seconds < 0 || seconds > 2147483) {
+        _sleepMillis(-1);
+    } else {
+        _sleepMillis(seconds * 1000);
+    }
 }
 
 fn exit(code: int): void {

@@ -16,7 +16,7 @@ compiler; see [roadmap.md](roadmap.md).
 
 - Embedded host-backed `operating_system` package (import as `os`): program arguments,
   environment lookup, current directory/chdir, epoch seconds, monotonic milliseconds,
-  sleep, and process exit, with byte-indexed host callbacks and no host-side string
+  `wait(seconds)`, and process exit, with byte-indexed host callbacks and no host-side string
   allocation. Added the `os` fixture and updated the test hosts.
 
 - Records in `.ysp` package manifests, including imported/qualified record types and
