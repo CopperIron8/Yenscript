@@ -83,6 +83,7 @@ module WasmIrTests =
             | SourcePoint _
             | StringEqual
             | ManagedRetain
+            | ManagedIsUnique
             | ManagedDec
             | ManagedRelease
             | ManagedFree

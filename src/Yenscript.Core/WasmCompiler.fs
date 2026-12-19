@@ -1282,7 +1282,19 @@ module WasmCompiler =
                 | Null -> true
                 | _ -> recordFieldReads.Contains expr && not (ownedRecordFieldReads.Contains expr)
 
-            let rec copyRecord (name: string) (srcCode: WasmInstruction list) (pos: Position) =
+            let recordIsLeaf (name: string) (pos: Position) =
+                recordFields name pos
+                |> List.forall (fun f ->
+                    match f.Ty with
+                    | Ty.Record _ -> false
+                    | _ -> true)
+
+            let rec copyRecordWith
+                (shallowLeafRecords: bool)
+                (name: string)
+                (srcCode: WasmInstruction list)
+                (pos: Position)
+                =
                 let fields = recordFields name pos
                 let src = allocateLocal ValType.I32
                 let dst = allocateLocal ValType.I32
@@ -1294,7 +1306,9 @@ module WasmCompiler =
 
                         f.Storage,
                         (match f.Ty with
-                         | Ty.Record sub -> copyRecord sub load pos
+                         | Ty.Record sub when shallowLeafRecords && automatic && recordIsLeaf sub pos ->
+                             load @ managedRetainCode f.Ty pos
+                         | Ty.Record sub -> copyRecordWith false sub load pos
                          | _ ->
                              if automatic && isManaged f.Ty then
                                  load @ managedRetainCode f.Ty pos
@@ -1311,6 +1325,16 @@ module WasmCompiler =
                 @ [ LocalSet src; LocalGet src ]
                 @ [ IfValue(ValType.I32, copy, [ i32 0 ]) ]
 
+            let copyRecord name srcCode pos = copyRecordWith false name srcCode pos
+
+            let copyRecordShallow name srcCode pos = copyRecordWith true name srcCode pos
+
+            let isFreshRecordExpr (expr: Expr) =
+                match expr.Kind with
+                | RecordLiteral _ -> true
+                | ColonCall(_, methodName, [ _ ]) when ignoreCaseEquals methodName "Get" -> true
+                | _ -> false
+
             let copyRecordValue
                 locals
                 (expr: Expr)
@@ -1324,7 +1348,9 @@ module WasmCompiler =
                 else
                     match expected with
                     | Ty.Record rname ->
-                        if automatic && not (isBorrowedManagedExpr locals expr) then
+                        if automatic && isFreshRecordExpr expr then
+                            code
+                        elif automatic && not (isBorrowedManagedExpr locals expr) then
                             let src = allocateLocal ValType.I32
                             let dst = allocateLocal ValType.I32
 
@@ -2148,7 +2174,10 @@ module WasmCompiler =
                             @ index
                             @ [ LocalSet indexLocal ]
                             @ boundsAndAddress
-                            @ copyRecord rname [ LocalGet addrLocal ] expr.Span.Start
+                            @ (if automatic then
+                                   copyRecordShallow rname [ LocalGet addrLocal ] expr.Span.Start
+                               else
+                                   copyRecord rname [ LocalGet addrLocal ] expr.Span.Start)
                             @ releaseReceiver ()
                         | [ indexArg; itemArg ] when ignoreCaseEquals name "Set" ->
                             let actualIndex, index = expression locals indexArg
@@ -2179,6 +2208,8 @@ module WasmCompiler =
 
                                     let newVal =
                                         match f.Ty with
+                                        | Ty.Record sub when automatic && recordIsLeaf sub expr.Span.Start ->
+                                            load @ managedRetainCode f.Ty expr.Span.Start
                                         | Ty.Record sub -> copyRecord sub load expr.Span.Start
                                         | _ when automatic && isManaged f.Ty ->
                                             load @ managedRetainCode f.Ty expr.Span.Start
@@ -3471,7 +3502,55 @@ module WasmCompiler =
                     let _, value, cleanup = managedArgument locals rhs expected
                     locals, offset, code @ value @ [ HostFunctionCall call ] @ cleanup, data
                 | Assignment({ Kind = Member(receiver, name) }, rhs) ->
-                    let typ, target = expression locals receiver
+                    let typ, target =
+                        if automatic then
+                            match receiver.Kind with
+                            | Member(parentExpr, nestedName) ->
+                                match parentExpr.Kind with
+                                | Name parentName when Map.containsKey parentName locals ->
+                                    let parentType, parentCode = expression locals parentExpr
+
+                                    match parentType with
+                                    | Ty.Record parentRecord ->
+                                        let nestedField = recordField parentRecord nestedName receiver.Span.Start
+
+                                        match nestedField.Ty with
+                                        | Ty.Record nestedRecord ->
+                                            let parentLocal = allocateLocal ValType.I32
+                                            let receiverLocal = allocateLocal ValType.I32
+                                            let cloneLocal = allocateLocal ValType.I32
+                                            recordFieldReads.Add receiver |> ignore
+
+                                            let copyCode =
+                                                copyRecord nestedRecord [ LocalGet receiverLocal ] receiver.Span.Start
+                                                @ [ LocalSet cloneLocal
+                                                    LocalGet parentLocal
+                                                    LocalGet cloneLocal
+                                                    Store(nestedField.Storage, nestedField.Offset)
+                                                    LocalGet receiverLocal ]
+                                                @ managedReleaseCode (Ty.Record nestedRecord) receiver.Span.Start
+                                                @ [ LocalGet cloneLocal
+                                                    LocalSet receiverLocal
+                                                    LocalGet receiverLocal ]
+
+                                            let targetCode =
+                                                parentCode
+                                                @ [ LocalSet parentLocal
+                                                    LocalGet parentLocal
+                                                    Load(nestedField.Storage, nestedField.Offset)
+                                                    LocalSet receiverLocal
+                                                    LocalGet receiverLocal
+                                                    ManagedIsUnique ]
+                                                @ [ IfValue(ValType.I32, [ LocalGet receiverLocal ], copyCode) ]
+                                                @ [ LocalSet receiverLocal; LocalGet receiverLocal ]
+
+                                            Ty.Record nestedRecord, targetCode
+                                        | _ -> expression locals receiver
+                                    | _ -> expression locals receiver
+                                | _ -> expression locals receiver
+                            | _ -> expression locals receiver
+                        else
+                            expression locals receiver
 
                     match typ with
                     | Ty.Record rname ->

@@ -23,6 +23,10 @@ compiler; see [roadmap.md](roadmap.md).
   compile to a bounds-checked table address followed by field loads instead of
   deep-copying the whole record. Nested paths such as `table:Get(i).pos.x` are
   supported; covered by the `record-field` fixture.
+- Copy-on-write for automatic `table<Record>` element copies: leaf nested
+  records are retained/shared on `Get`/`Set` and cloned before a field mutation
+  when shared. Untracked nested records are no longer deep-copied on every
+  record-table access; the `record-cow` fixture checks alias and copy semantics.
 
 - String self-append optimization: under `@AutomaticOwnershipManagment`,
   `s = s + value` and `s += value` reuse a uniquely referenced managed string's

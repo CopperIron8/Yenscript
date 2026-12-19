@@ -12,7 +12,7 @@
     { "name": "math-float", "watSha256": "0c3a3fd3ac5ccb9b848b0838cd7947ce001d49ace6cce31feb2d5053d0a937d1", "wasmSha256": "43ca13d45393cc4b5348fc89e755378af55a6b4f341132699c6dc5423d2b7c47", "sourceMarkers": 22 },
     { "name": "json", "watSha256": "2f47241b87406b22c6092818408c3a058d9e160972f2b81d49b7a566046ec18f", "wasmSha256": "827fa7d0faf1a39602cae8547f684f748a7621a903eb54f31a8058897e1c4cc2", "sourceMarkers": 33 },
     { "name": "tables", "watSha256": "7472b833115fc9b88f44829305751cfd1da01400a09a99e38df6597276e854d6", "wasmSha256": "17875153225a33c3a8f658827a7bb5986c3598d4eda6320eeba4a27d4573f084", "sourceMarkers": 15 },
-    { "name": "tables-resize", "watSha256": "8735a3a2360eefef0a636e225669196fde946b7f15fcb1828f716deecd7e4218", "wasmSha256": "a229551f1664e94ce44b5ee18dfcc1d5340cb6ed5054a678e10ca24de7d4615f", "sourceMarkers": 40 },
+    { "name": "tables-resize", "watSha256": "b8351dec0e7a082dfad5ffc0f54b9f6e2a1e2e964f95b065af3977c2810596ca", "wasmSha256": "45999830afa6cfdee5c7170d91bcf5bc8fd5bd1224e59a5d6f3f7cc8254dafbb", "sourceMarkers": 40 },
     { "name": "stdlib", "watSha256": "53a71de14134b27d09713c54799a5142406ff2cb182e911fdb22c86abf106156", "wasmSha256": "b9b812bf7bb4fc969a906353886c7e195e6c8864268798d279b15c45f683c9a7", "sourceMarkers": 8 },
     { "name": "external", "watSha256": "15d483971ec3954407162e4624766b02da25aa50d4e218efba0eeb71dccfd990", "wasmSha256": "cc22b8b12835ce558165735f1a92f9fe50237d37ec2a568fb63ca693d45bccb6", "sourceMarkers": 4 },
     { "name": "objects", "watSha256": "e30651d95f2d078f6a3978e59201a588ddb00c2456978932e2648824a87cae8d", "wasmSha256": "0a24640984f35a4379039ca754fcd46400cd421866316a80759dbb85ff04ba86", "sourceMarkers": 7 },
@@ -33,17 +33,18 @@
     { "name": "const-fold", "watSha256": "344ee70124914b9f9b07aaf2693482ae68e22d8195063c4703177748524879fc", "wasmSha256": "161906f84158376c1e72b4db276fe55b9bb6617853f737047b3dc666207e8c0f", "sourceMarkers": 31 },
     { "name": "const-trap", "watSha256": "8e073afa8df99223f54a0fbba1b55e322e059613a184c192072b70558240ae94", "wasmSha256": "8ea04ba02f533a3ff6f5f17368eeefd0761c75a11ff292c04c1268612c7598b8", "sourceMarkers": 3 },
     { "name": "records", "watSha256": "6a161c19ffefd3306e3f09d5dc5654e8285e229e0f9c0ba87c7c4159c1759b1e", "wasmSha256": "ff029aac05198509166e1e09c9ecb84858646be5febbe3fb43e505e14a95320e", "sourceMarkers": 41 },
-    { "name": "records-auto", "watSha256": "e373c315e30dfea7cb26df591db6e31446bce0e831cd5189a8b1218ac248bd13", "wasmSha256": "306c4498ba8dca3e17e0c14245be01a63b60ccde517479ff62b1e94cd93c8ddf", "sourceMarkers": 38 },
+    { "name": "records-auto", "watSha256": "834c2cddd919bb280f66d67475f676dd006927679a7df2a8dbc6c9c247fb4f4b", "wasmSha256": "c52deb957e419ceb392873c1798839f25a53ea9ee801ffafc26a665b177f662e", "sourceMarkers": 38 },
     { "name": "math-extra", "watSha256": "62b9003044e17b30b1aa941af0072f07bade696c7d0eee2f8ccbe29988f249a7", "wasmSha256": "4f192d7166a2c68a203d78d38f795f4975f04d4d5bf725150a57e607013f38df", "sourceMarkers": 21 },
     { "name": "encoding", "watSha256": "f5c56e7b3e39dceacb9808bbb70cc9cbbfa31c75b5329095abd7b834cfc78cd3", "wasmSha256": "cbd4d024d19cbf416499f8aa97ddf6e8130d8655e197cebf7e3fa0528b5a4652", "sourceMarkers": 29 },
-    { "name": "encoding-auto", "watSha256": "08023b3a95ff0ae53001a770789c247ebe23be074d12c50f9953cd6e057ab2b3", "wasmSha256": "703027b825e2625b81bd9ee6633f7ba267195b4ae2e8ca863beff74d0a6fa066", "sourceMarkers": 14 },
+    { "name": "encoding-auto", "watSha256": "7d9282e0832da2abcb9b3f20d26febfad83821f41f5510f24a45d8585a03e241", "wasmSha256": "58b7b106944ca9398a00854d28f2fdc693614e5579d8e801128b6323f3e34e3e", "sourceMarkers": 14 },
     { "name": "globals", "watSha256": "b30ed207cd2881f200ee0b6e287cc871788b14a471c8ca9600066f2ffe10bda8", "wasmSha256": "7276f72d1ffa5752b1722e9a24d28cfec0325156c357f597aa317089a0ec9a25", "sourceMarkers": 3 },
     { "name": "text", "watSha256": "f8b8a8cac86c4c716eff5517d339fff57c5b44165bcb8bdd6a45ba4399527259", "wasmSha256": "7c569977edaada0bd3e28e930c1f1a273211b02da6f6a858681deae2c45dd04c", "sourceMarkers": 25 },
     { "name": "collections", "watSha256": "9c7b5615731267c49ff5cc9425541ab0fa8e5d24b2e016d9d36d0300a16c02c2", "wasmSha256": "3ff626a37b82dee7452718d88de4d8c3dde644228747ea6dba84f6557b357f60", "sourceMarkers": 35 },
-    { "name": "text-collections-auto", "watSha256": "4999ff903bf566d4dec9558dba5333b0d483f8e07d4f5c59c1c7add742c440e5", "wasmSha256": "3aeff57a4bfa3e4717c7986f54a2a78684ecfbe757ef6683fcb6530c5ab573a8", "sourceMarkers": 20 },
+    { "name": "text-collections-auto", "watSha256": "49b02581b8ad8e481da03c0424c308b48a88bed4bb77e516c2d0f880d47176ce", "wasmSha256": "d98e30c3a38ff9dde1138490627f4fca0dd3ef595e60fbaff8108b9a0425c8ad", "sourceMarkers": 20 },
     { "name": "math-geometry", "watSha256": "00d10ec859de4cac25686837cec3dda011a7cb91952bf97b77c7f3a4feeec17e", "wasmSha256": "cfdf5351bb5b13bdf0f6b9447042bd6efd278539f7379d8099e6f1b3f598b964", "sourceMarkers": 15 },
     { "name": "os", "watSha256": "e5fdd10661b0e790c9f6da0a303729caa43805ed93143b87d71ff9899e85761d", "wasmSha256": "260d88d9d5b29297acb66b81a668bad59b835a184574a75fb3c915f82d6c0bea", "sourceMarkers": 15 },
-    { "name": "string-append", "watSha256": "9a71cd82a018010c1846c0a1836944a1e4262fce3c98aa1c5ca9c16b2e120bd4", "wasmSha256": "64fb08491af79c5e32cb97b9922388f2865602f8a4a61c5e33a33524b130427b", "sourceMarkers": 20 },
-    { "name": "record-field", "watSha256": "0ccd47540834840b192fcf1c1a7c06889e2a4f112ce9c9e595ce4e4dfbe7e07f", "wasmSha256": "877665bb3c10e05a6a5eb951b87451aeb9b15970ec4f101a3d09c0542dc36fdf", "sourceMarkers": 6 }
+    { "name": "string-append", "watSha256": "8d35d840e3eed226aed2df5fc6976c2ea727d53ef752ea0ea0f06c0c43c34842", "wasmSha256": "885dcc23358ec6de35706ee9f71fdef2dcc6ef6ea5aff53e7023c04d1efcbb8f", "sourceMarkers": 20 },
+    { "name": "record-field", "watSha256": "fdea368f19286cc02c2141667dd49c0dbec8134d84762303a29dca6708002f64", "wasmSha256": "00e7ef93a8e7148dc7adb8eb0898eb2f5209c149f72fdb5c7d933ddf928cd236", "sourceMarkers": 6 },
+    { "name": "record-cow", "watSha256": "7511e395361cd6794dd3fbab9f104e756ea3536fbda804269df75ec5fe516677", "wasmSha256": "b79273a96ba0d921aa518da9b3e1e0f5ccea1a4b8658906d582dc01f514a88ff", "sourceMarkers": 11 }
   ]
 }

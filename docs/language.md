@@ -471,6 +471,9 @@ fn main() {
 - `record Name { field: Type; ... }` declares a flat product type at top level. Fields
   may be any non-void type; nested records are stored as references in the payload but
   copied deeply on value transfer.
+- Under `@AutomaticOwnershipManagment`, `table<Record>` element reads/writes use
+  copy-on-write for leaf nested records: records shared between a local value and
+  a table are cloned before the first field mutation, preserving value semantics.
 - `record` declarations may also appear in `.ysp` package manifests; importing the
   package makes the record type available. Record construction still uses the record
   name, e.g. `Vec2 { x: 1.0, y: 2.0 }`, after a wildcard import.

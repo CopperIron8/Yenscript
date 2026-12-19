@@ -72,6 +72,7 @@ type WasmInstruction =
         fieldTypes: ValType list *
         elements: (ValType * WasmInstruction list) list list
     | ManagedRetain
+    | ManagedIsUnique
     | ManagedDec
     | ManagedRelease
     | ManagedFree

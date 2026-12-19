@@ -99,6 +99,13 @@ module WasmRuntime =
         (i32.store offset=4 (local.get $base) (i32.add (i32.load offset=4 (local.get $base)) (i32.const 1)))))
     (local.get $ptr)
   )
+  (func $managed_is_unique (param $ptr i32) (result i32)
+    (if (i32.eqz (call $managed_header_ok (local.get $ptr)))
+      (then (return (i32.const 0))))
+    (i32.eq
+      (i32.load offset=4 (i32.sub (local.get $ptr) (i32.const 16)))
+      (i32.const 1))
+  )
   (func $managed_dec (param $ptr i32) (result i32)
     (local $base i32)
     (local $count i32)

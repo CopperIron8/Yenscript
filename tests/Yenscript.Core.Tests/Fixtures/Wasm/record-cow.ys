@@ -1,0 +1,27 @@
+@AutomaticOwnershipManagment;
+
+using package system;
+from system import *;
+
+record Vec2 { x: float; y: float; }
+record Particle { pos: Vec2; vel: Vec2; alive: bool; }
+
+fn main() {
+    const ps: table<Particle> = {
+        Particle { pos: Vec2 { x: 1.5, y: 2.0 }, vel: Vec2 { x: 0.5, y: 0.25 }, alive: true },
+        Particle { pos: Vec2 { x: 3.0, y: 4.0 }, vel: Vec2 { x: 2.0, y: 1.0 }, alive: false }
+    };
+
+    const p: Particle = ps:Get(0);
+    p.pos.x = 99.0;
+    console:print(convert:floatToString(p.pos.x));
+    console:print(convert:floatToString(ps:Get(0).pos.x));
+
+    ps:Set(0, p);
+    console:print(convert:floatToString(ps:Get(0).pos.x));
+    console:print(convert:floatToString(ps:Get(0).vel.x));
+
+    p.pos.x = 7.0;
+    console:print(convert:floatToString(p.pos.x));
+    console:print(convert:floatToString(ps:Get(0).pos.x));
+}
