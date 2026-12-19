@@ -14,6 +14,11 @@ compiler; see [roadmap.md](roadmap.md).
 
 ### Added
 
+- Borrowed record-table view access: `table:GetView(i)` returns a record view
+  into the element without allocating a copy. Binding it to a `const` local or
+  using it in a field path allows direct field reads/writes; normal value
+  transfers still copy. Views must not outlive the table or survive
+  `Resize`/`Append`. Covered by the `record-view` fixture.
 - General string concatenation and interpolation reuse owned temporary strings
   through the append builtin, so chained `+` expressions and interpolation with
   several parts grow geometrically instead of repeatedly copying every prefix.

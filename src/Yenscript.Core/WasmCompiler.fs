@@ -1278,6 +1278,7 @@ module WasmCompiler =
             let isBorrowedManagedExpr locals (expr: Expr) =
                 match expr.Kind with
                 | Name n when Map.containsKey n locals -> true
+                | ColonCall(_, methodName, [ _ ]) when ignoreCaseEquals methodName "GetView" -> true
                 | Text _
                 | Null -> true
                 | _ -> recordFieldReads.Contains expr && not (ownedRecordFieldReads.Contains expr)
@@ -1540,7 +1541,9 @@ module WasmCompiler =
                             fieldPath inner
                             |> Option.map (fun (tableExpr, indexExpr, fields) ->
                                 tableExpr, indexExpr, fields @ [ fieldName ])
-                        | ColonCall(tableExpr, methodName, [ indexExpr ]) when ignoreCaseEquals methodName "Get" ->
+                        | ColonCall(tableExpr, methodName, [ indexExpr ]) when
+                            ignoreCaseEquals methodName "Get" || ignoreCaseEquals methodName "GetView"
+                            ->
                             Some(tableExpr, indexExpr, [])
                         | _ -> None
 
@@ -2182,6 +2185,22 @@ module WasmCompiler =
                                else
                                    copyRecord rname [ LocalGet addrLocal ] expr.Span.Start)
                             @ releaseReceiver ()
+                        | [ indexArg ] when ignoreCaseEquals name "GetView" ->
+                            if not receiverIsSimple then
+                                abort "E204" "table:GetView requires a local table" expr.Span.Start
+
+                            let actualIndex, index = expression locals indexArg
+
+                            if actualIndex <> Ty.Int then
+                                abort "E105" "Use table:GetView(int)" expr.Span.Start
+
+                            Ty.Record rname,
+                            value
+                            @ [ LocalSet tableLocal ]
+                            @ index
+                            @ [ LocalSet indexLocal ]
+                            @ boundsAndAddress
+                            @ [ LocalGet addrLocal ]
                         | [ indexArg; itemArg ] when ignoreCaseEquals name "Set" ->
                             let actualIndex, index = expression locals indexArg
 
@@ -2755,11 +2774,7 @@ module WasmCompiler =
                                 let cleanup = releaseTemp rightTemp @ releaseTemp leftTemp
                                 let call = if borrowed left then concatCall else appendCall
 
-                                Ty.String,
-                                stage lc leftTemp
-                                @ stage rc rightTemp
-                                @ [ HostFunctionCall call ]
-                                @ cleanup
+                                Ty.String, stage lc leftTemp @ stage rc rightTemp @ [ HostFunctionCall call ] @ cleanup
                             else
                                 Ty.String, lc @ rc @ [ HostFunctionCall concatCall ]
                         | ("==" | "!=") when automatic ->
@@ -2907,14 +2922,9 @@ module WasmCompiler =
 
                         match lt, op, right.Kind with
                         | Ty.Int, ("+" | "-"), Integer k ->
-                            let addend =
-                                if op = "+" then
-                                    int64 k
-                                else
-                                    -int64 k
+                            let addend = if op = "+" then int64 k else -int64 k
 
-                            if addend < int64 System.Int32.MinValue
-                               || addend > int64 System.Int32.MaxValue then
+                            if addend < int64 System.Int32.MinValue || addend > int64 System.Int32.MaxValue then
                                 resultType, lc @ rc @ [ Numeric(storageType lt, instruction) ]
                             else
                                 let temp = allocateLocal ValType.I32
@@ -2941,11 +2951,8 @@ module WasmCompiler =
                                 lc
                                 @ [ LocalSet temp ]
                                 @ check
-                                @ [ LocalGet temp
-                                    i32 (int addend)
-                                    Numeric(ValType.I32, NumericOp.Add) ]
-                        | _ ->
-                            resultType, lc @ rc @ [ Numeric(storageType lt, instruction) ]
+                                @ [ LocalGet temp; i32 (int addend); Numeric(ValType.I32, NumericOp.Add) ]
+                        | _ -> resultType, lc @ rc @ [ Numeric(storageType lt, instruction) ]
                 | _ -> abort "E204" "Unsupported WASM value expression" expr.Span.Start
 
             and managedValueCode locals (expr: Expr) (actual: Ty) (code: WasmInstruction list) =
@@ -3154,7 +3161,9 @@ module WasmCompiler =
                         fieldPath inner
                         |> Option.map (fun (tableExpr, indexExpr, fields) ->
                             tableExpr, indexExpr, fields @ [ fieldName ])
-                    | ColonCall(tableExpr, methodName, [ indexExpr ]) when ignoreCaseEquals methodName "Get" ->
+                    | ColonCall(tableExpr, methodName, [ indexExpr ]) when
+                        ignoreCaseEquals methodName "Get" || ignoreCaseEquals methodName "GetView"
+                        ->
                         Some(tableExpr, indexExpr, [])
                     | _ -> None
 
@@ -3470,26 +3479,82 @@ module WasmCompiler =
                         knownConsts.Value <- Map.add n cv knownConsts.Value
                         locals, offset, code, data
                     | None ->
+                        let viewValue =
+                            if automatic then
+                                match initial.Kind with
+                                | ColonCall({ Kind = Name tableName }, methodName, [ indexExpr ]) when
+                                    ignoreCaseEquals methodName "GetView"
+                                    ->
+                                    match t, Map.tryFind tableName locals with
+                                    | Ty.Record declaredName, Some(_, Ty.Table(Ty.Record rname)) when
+                                        declaredName = rname
+                                        ->
+                                        let tableVar, _ = Map.find tableName locals
+                                        let indexType, indexCode = expression locals indexExpr
+
+                                        if indexType <> Ty.Int then
+                                            abort "E105" "Use table:GetView(int)" initial.Span.Start
+
+                                        let tableLocal = allocateLocal ValType.I32
+                                        let indexLocal = allocateLocal ValType.I32
+                                        let addrLocal = allocateLocal ValType.I32
+                                        let lenLocal = allocateLocal ValType.I32
+                                        let elementSize = 4 * (recordFields rname initial.Span.Start).Length
+
+                                        let boundsAndAddress =
+                                            [ LocalGet tableLocal; Load(ValType.I32, 0); LocalSet lenLocal ]
+                                            @ [ LocalGet indexLocal
+                                                LocalGet lenLocal
+                                                Numeric(ValType.I32, NumericOp.GreaterOrEqual) ]
+                                            @ [ IfBlock([ Unreachable ], []) ]
+                                            @ [ LocalGet indexLocal; i32 0; Numeric(ValType.I32, NumericOp.LessThan) ]
+                                            @ [ IfBlock([ Unreachable ], []) ]
+                                            @ [ LocalGet tableLocal
+                                                Load(ValType.I32, 8)
+                                                LocalGet indexLocal
+                                                i32 elementSize
+                                                Numeric(ValType.I32, NumericOp.Multiply)
+                                                Numeric(ValType.I32, NumericOp.Add)
+                                                LocalSet addrLocal ]
+
+                                        Some(
+                                            Ty.Record rname,
+                                            [ LocalGet tableVar ]
+                                            @ [ LocalSet tableLocal ]
+                                            @ indexCode
+                                            @ [ LocalSet indexLocal ]
+                                            @ boundsAndAddress
+                                            @ [ LocalGet addrLocal ]
+                                        )
+                                    | _ -> None
+                                | _ -> None
+                            else
+                                None
+
                         let actual, value =
-                            match t with
-                            | Ty.Record _ -> expression locals initial
-                            | _ ->
-                                if automatic && isManaged t then
-                                    managedExpression locals initial
-                                else
-                                    expression locals initial
+                            match viewValue with
+                            | Some(actual, value) -> actual, value
+                            | None ->
+                                match t with
+                                | Ty.Record _ -> expression locals initial
+                                | _ ->
+                                    if automatic && isManaged t then
+                                        managedExpression locals initial
+                                    else
+                                        expression locals initial
 
                         if not (compatible t actual) then
                             abort "E105" ("Expected " + format t + ", got " + format actual) statement.Span.Start
 
                         let value =
-                            match t with
-                            | Ty.Record _ -> copyRecordValue locals initial t actual value initial.Span.Start
-                            | _ -> value
+                            match viewValue, t with
+                            | Some _, _ -> value
+                            | None, Ty.Record _ -> copyRecordValue locals initial t actual value initial.Span.Start
+                            | None, _ -> value
 
                         let index = allocateLocal (storageType t)
 
-                        if automatic && isManaged t then
+                        if automatic && isManaged t && viewValue.IsNone then
                             addManagedLocal index t
 
                         constNames.Add n

@@ -868,6 +868,28 @@
         "true"
       ]
     ],
+    "record-view": [
+      [
+        "print",
+        "42.0"
+      ],
+      [
+        "print",
+        "42.0"
+      ],
+      [
+        "print",
+        "false"
+      ],
+      [
+        "print",
+        "7.0"
+      ],
+      [
+        "print",
+        "42.0"
+      ]
+    ],
     "package-code": [
       [
         "print",

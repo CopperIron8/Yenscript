@@ -478,6 +478,13 @@ fn main() {
   `table:Get(i).pos.x = value` updates that table element directly. Intermediate
   shared nested records are copy-on-write cloned. Whole-record `Get` still copies
   the element; use `Set` to replace an entire element.
+- In `@AutomaticOwnershipManagment`, `table:GetView(i)` returns a borrowed
+  record view into the element without a copy. It can be bound to a `const`
+  local (`const p: Particle = table:GetView(i)`) or used through a field path
+  (`table:GetView(i).pos.x = value`). Field access through the view mutates the
+  table element. Do not keep a view across `Resize`/`Append` or after the table
+  is released; ordinary record assignment/copying still produces independent
+  values.
 - `record` declarations may also appear in `.ysp` package manifests; importing the
   package makes the record type available. Record construction still uses the record
   name, e.g. `Vec2 { x: 1.0, y: 2.0 }`, after a wildcard import.
