@@ -74,6 +74,7 @@ module WasmIrTests =
                 Assert.True(elementType = ValType.I32 || elementType = ValType.F32)
             | Numeric(typ, _)
             | Load(typ, _)
+            | LoadNonNull(typ, _)
             | Store(typ, _)
             | Drop typ
             | TableGet typ

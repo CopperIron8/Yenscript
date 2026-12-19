@@ -994,7 +994,7 @@ module WasmCompiler =
                         recordFields name position
                         |> List.collect (fun f ->
                             if isManaged f.Ty then
-                                [ LocalGet tmp; Load(f.Storage, f.Offset) ]
+                                [ LocalGet tmp; LoadNonNull(f.Storage, f.Offset) ]
                                 @ managedRetainCode f.Ty position
                                 @ [ Drop f.Storage ]
                             else
@@ -1029,7 +1029,8 @@ module WasmCompiler =
                         recordFields name position
                         |> List.collect (fun f ->
                             if isManaged f.Ty then
-                                [ LocalGet ptr; Load(f.Storage, f.Offset) ] @ managedReleaseCode f.Ty position
+                                [ LocalGet ptr; LoadNonNull(f.Storage, f.Offset) ]
+                                @ managedReleaseCode f.Ty position
                             else
                                 [])
 
@@ -1055,7 +1056,7 @@ module WasmCompiler =
                                 fields
                                 |> List.collect (fun f ->
                                     if isManaged f.Ty then
-                                        [ LocalGet address; Load(f.Storage, f.Offset) ]
+                                        [ LocalGet address; LoadNonNull(f.Storage, f.Offset) ]
                                         @ managedReleaseCode f.Ty position
                                     else
                                         [])
@@ -1303,7 +1304,7 @@ module WasmCompiler =
                 let fieldCodes =
                     fields
                     |> List.map (fun f ->
-                        let load = [ LocalGet src; Load(f.Storage, f.Offset) ]
+                        let load = [ LocalGet src; LoadNonNull(f.Storage, f.Offset) ]
 
                         f.Storage,
                         (match f.Ty with
@@ -2239,7 +2240,7 @@ module WasmCompiler =
 
                                     let oldRelease =
                                         if automatic && isManaged f.Ty then
-                                            [ LocalGet addrLocal; Load(f.Storage, f.Offset) ]
+                                            [ LocalGet addrLocal; LoadNonNull(f.Storage, f.Offset) ]
                                             @ managedReleaseCode f.Ty expr.Span.Start
                                         else
                                             []
@@ -2355,7 +2356,7 @@ module WasmCompiler =
                                 fields
                                 |> List.collect (fun f ->
                                     if isManaged f.Ty then
-                                        [ LocalGet resizeAddress; Load(f.Storage, f.Offset) ]
+                                        [ LocalGet resizeAddress; LoadNonNull(f.Storage, f.Offset) ]
                                         @ managedReleaseCode f.Ty expr.Span.Start
                                     else
                                         [])
@@ -3885,7 +3886,7 @@ module WasmCompiler =
                             @ nullCheck
                             @ value
                             @ [ LocalSet tmp ]
-                            @ [ LocalGet ptr; Load(f.Storage, f.Offset) ]
+                            @ [ LocalGet ptr; LoadNonNull(f.Storage, f.Offset) ]
                             @ managedReleaseCode f.Ty statement.Span.Start
                             @ [ LocalGet ptr; LocalGet tmp; Store(f.Storage, f.Offset) ]
                             @ releaseReceiver,

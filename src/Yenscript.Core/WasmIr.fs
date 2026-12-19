@@ -77,6 +77,7 @@ type WasmInstruction =
     | ManagedRelease
     | ManagedFree
     | Load of valueType: ValType * byteOffset: int
+    | LoadNonNull of valueType: ValType * byteOffset: int
     | Store of valueType: ValType * byteOffset: int
     | TableGet of elementType: ValType
     | TableSet of elementType: ValType

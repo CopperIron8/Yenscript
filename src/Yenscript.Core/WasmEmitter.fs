@@ -157,6 +157,7 @@ module WasmEmitter =
                 | TableFreePayload elementSize ->
                     "    i32.const " + string elementSize + "\n    call $table_free_payload"
                 | Load(typ, offset) -> "    call $nonnull\n    " + valueType typ + ".load offset=" + string offset
+                | LoadNonNull(typ, offset) -> "    " + valueType typ + ".load offset=" + string offset
                 | Store(typ, offset) -> "    " + valueType typ + ".store offset=" + string offset
                 | NewTable(temp, elementType, elements) ->
                     if temp.Type <> ValType.I32 then
