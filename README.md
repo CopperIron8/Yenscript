@@ -191,7 +191,6 @@ The public API returns WAT text, not binary WASM disguised as a string.
 ## Documentation
 
 - [Language reference](docs/language.md)
-- [Ownership mode benchmark](docs/ownership-benchmark.md)
 - [Built-in packages](docs/builtin-packages.md)
 - [Packages](docs/packages.md)
 - [ABI, source maps, and embedding](docs/embedding.md)

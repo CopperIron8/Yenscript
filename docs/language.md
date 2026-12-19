@@ -91,9 +91,6 @@ The compiler-generated behavior is:
 - returned managed values are published for the caller or host to receive;
 - `null`/handle `0` is a no-op for ownership operations.
 
-Measured Legacy/MAOM/AAOM performance and the memory-limit comparison are in
-[Ownership mode benchmark](ownership-benchmark.md).
-
 Tables may contain strings, nested tables, and `@managed` native handles in
 automatic mode. Managed native elements are retained and released through the
 package ownership operations. Values returned to the host are retained for the
