@@ -526,6 +526,9 @@ fn main() {
   `s += value` reuse a uniquely referenced managed string's spare capacity. A string
   with other aliases is copied first, preserving value semantics; repeated appends
   therefore grow geometrically instead of copying the whole string every time.
+- Chained `+` expressions and interpolation also reuse owned temporary strings
+  after the first concatenation; named string locals are never mutated by those
+  temporary append paths.
 
 ### Interpolation
 

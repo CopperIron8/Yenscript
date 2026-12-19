@@ -14,6 +14,9 @@ compiler; see [roadmap.md](roadmap.md).
 
 ### Added
 
+- General string concatenation and interpolation reuse owned temporary strings
+  through the append builtin, so chained `+` expressions and interpolation with
+  several parts grow geometrically instead of repeatedly copying every prefix.
 - Constant integer `+`/`-` specialization: expressions such as `x - 1` and
   `x + 2` use an inline range check instead of the generic checked-arithmetic
   helper. This reduces recursion cost in functions such as `fib` while keeping

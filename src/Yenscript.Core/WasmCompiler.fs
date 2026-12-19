@@ -1683,6 +1683,7 @@ module WasmCompiler =
                             abort "E204" ("Missing built-in function: " + name) expr.Span.Start)
 
                     let concatCall = builtinCall "strings._concat"
+                    let appendCall = builtinCall "strings._append"
 
                     let partValue part =
                         match part with
@@ -1743,10 +1744,12 @@ module WasmCompiler =
                                    | Some t -> releaseTemp t
                                    | None -> [])
 
+                            let call = if automatic && accOwned then appendCall else concatCall
+
                             join
                                 (stage acc leftTemp
                                  @ stage nextCode rightTemp
-                                 @ [ HostFunctionCall concatCall ]
+                                 @ [ HostFunctionCall call ]
                                  @ cleanup)
                                 true
                                 rest
@@ -2715,6 +2718,12 @@ module WasmCompiler =
                                 |> Option.defaultWith (fun () ->
                                     abort "E204" "Missing built-in function: strings._concat" expr.Span.Start)
 
+                            let appendCall =
+                                findSignature hostSignatures systemReference "strings._append"
+                                |> Option.map (fun (call, _, _) -> call)
+                                |> Option.defaultWith (fun () ->
+                                    abort "E204" "Missing built-in function: strings._append" expr.Span.Start)
+
                             if automatic then
                                 let borrowed (operand: Expr) =
                                     match operand.Kind with
@@ -2744,11 +2753,12 @@ module WasmCompiler =
                                     | None -> []
 
                                 let cleanup = releaseTemp rightTemp @ releaseTemp leftTemp
+                                let call = if borrowed left then concatCall else appendCall
 
                                 Ty.String,
                                 stage lc leftTemp
                                 @ stage rc rightTemp
-                                @ [ HostFunctionCall concatCall ]
+                                @ [ HostFunctionCall call ]
                                 @ cleanup
                             else
                                 Ty.String, lc @ rc @ [ HostFunctionCall concatCall ]
