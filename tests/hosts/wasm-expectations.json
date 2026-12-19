@@ -850,6 +850,24 @@
         "99.0"
       ]
     ],
+    "record-write": [
+      [
+        "print",
+        "20.0"
+      ],
+      [
+        "print",
+        "false"
+      ],
+      [
+        "print",
+        "1.0"
+      ],
+      [
+        "print",
+        "true"
+      ]
+    ],
     "package-code": [
       [
         "print",

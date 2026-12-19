@@ -27,6 +27,10 @@ compiler; see [roadmap.md](roadmap.md).
   records are retained/shared on `Get`/`Set` and cloned before a field mutation
   when shared. Untracked nested records are no longer deep-copied on every
   record-table access; the `record-cow` fixture checks alias and copy semantics.
+- Direct writes through a record-table field path, such as
+  `table:Get(i).pos.x = value`, mutate the element in place instead of copying
+  a record out and back. Shared intermediate records use the same copy-on-write
+  check; covered by the `record-write` fixture.
 
 - String self-append optimization: under `@AutomaticOwnershipManagment`,
   `s = s + value` and `s += value` reuse a uniquely referenced managed string's

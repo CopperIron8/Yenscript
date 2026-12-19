@@ -45,6 +45,7 @@
     { "name": "os", "watSha256": "e5fdd10661b0e790c9f6da0a303729caa43805ed93143b87d71ff9899e85761d", "wasmSha256": "260d88d9d5b29297acb66b81a668bad59b835a184574a75fb3c915f82d6c0bea", "sourceMarkers": 15 },
     { "name": "string-append", "watSha256": "8d35d840e3eed226aed2df5fc6976c2ea727d53ef752ea0ea0f06c0c43c34842", "wasmSha256": "885dcc23358ec6de35706ee9f71fdef2dcc6ef6ea5aff53e7023c04d1efcbb8f", "sourceMarkers": 20 },
     { "name": "record-field", "watSha256": "fdea368f19286cc02c2141667dd49c0dbec8134d84762303a29dca6708002f64", "wasmSha256": "00e7ef93a8e7148dc7adb8eb0898eb2f5209c149f72fdb5c7d933ddf928cd236", "sourceMarkers": 6 },
-    { "name": "record-cow", "watSha256": "7511e395361cd6794dd3fbab9f104e756ea3536fbda804269df75ec5fe516677", "wasmSha256": "b79273a96ba0d921aa518da9b3e1e0f5ccea1a4b8658906d582dc01f514a88ff", "sourceMarkers": 11 }
+    { "name": "record-cow", "watSha256": "7511e395361cd6794dd3fbab9f104e756ea3536fbda804269df75ec5fe516677", "wasmSha256": "b79273a96ba0d921aa518da9b3e1e0f5ccea1a4b8658906d582dc01f514a88ff", "sourceMarkers": 11 },
+    { "name": "record-write", "watSha256": "26f330d29beb0ffcb14fe0c904c3d7d56af7160374fcdcc27ebc27f21d1df1a8", "wasmSha256": "cd61000ec5f9d6c4eb2f0f2669d9bda9f6f2b9eff2618262d343f8ff8ec4e734", "sourceMarkers": 8 }
   ]
 }

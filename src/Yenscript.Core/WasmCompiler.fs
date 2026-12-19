@@ -3097,6 +3097,54 @@ module WasmCompiler =
                 |> Option.map (fun (call, _, _) -> call)
                 |> Option.defaultWith (fun () -> abort "E204" "Missing built-in function: strings._append" position)
 
+            let tryRecordTableFieldTarget (locals: Map<string, WasmLocal * Ty>) (target: Expr) =
+                let rec fieldPath (current: Expr) =
+                    match current.Kind with
+                    | Member(inner, fieldName) ->
+                        fieldPath inner
+                        |> Option.map (fun (tableExpr, indexExpr, fields) ->
+                            tableExpr, indexExpr, fields @ [ fieldName ])
+                    | ColonCall(tableExpr, methodName, [ indexExpr ]) when ignoreCaseEquals methodName "Get" ->
+                        Some(tableExpr, indexExpr, [])
+                    | _ -> None
+
+                match target.Kind with
+                | Member _ ->
+                    match fieldPath target with
+                    | Some(tableExpr, indexExpr, fieldNames) when not fieldNames.IsEmpty ->
+                        match tableExpr.Kind with
+                        | Name tableName when Map.containsKey tableName locals ->
+                            match Map.find tableName locals with
+                            | _, Ty.Table(Ty.Record rname) ->
+                                let rec resolve current names =
+                                    match names with
+                                    | [] -> None
+                                    | [ fieldName ] ->
+                                        recordFields current target.Span.Start
+                                        |> List.tryFind (fun f -> f.Name = fieldName)
+                                        |> Option.bind (fun f ->
+                                            match f.Ty with
+                                            | Ty.Int
+                                            | Ty.Bool
+                                            | Ty.Float
+                                            | Ty.Enum _ -> Some(f.Ty, [ f ])
+                                            | _ -> None)
+                                    | fieldName :: rest ->
+                                        recordFields current target.Span.Start
+                                        |> List.tryFind (fun f -> f.Name = fieldName)
+                                        |> Option.bind (fun f ->
+                                            match f.Ty with
+                                            | Ty.Record sub ->
+                                                resolve sub rest |> Option.map (fun (ty, fields) -> ty, f :: fields)
+                                            | _ -> None)
+
+                                resolve rname fieldNames
+                                |> Option.map (fun (resultType, fields) -> tableName, indexExpr, resultType, fields)
+                            | _ -> None
+                        | _ -> None
+                    | _ -> None
+                | _ -> None
+
             let shiftLoops (loops: (int * int * int) option) =
                 loops
                 |> Option.map (fun (breakDepth, continueDepth, cleanupDepth) ->
@@ -3501,6 +3549,99 @@ module WasmCompiler =
                     let call, expected = tryConsoleColorSetter locals receiver name |> Option.get
                     let _, value, cleanup = managedArgument locals rhs expected
                     locals, offset, code @ value @ [ HostFunctionCall call ] @ cleanup, data
+                | Assignment(target, rhs) when
+                    automatic
+                    && (match target.Kind with
+                        | Member _ -> (tryRecordTableFieldTarget locals target).IsSome
+                        | _ -> false)
+                    ->
+                    let tableName, indexExpr, resultType, fields =
+                        tryRecordTableFieldTarget locals target |> Option.get
+
+                    let tableVar, tableType = Map.find tableName locals
+
+                    let rname =
+                        match tableType with
+                        | Ty.Table(Ty.Record rname) -> rname
+                        | _ -> failwith "unreachable record table target"
+
+                    let indexType, indexCode = expression locals indexExpr
+
+                    if indexType <> Ty.Int then
+                        abort "E105" "Use table:Get(int) or table:Set(int, element)" target.Span.Start
+
+                    let tableLocal = allocateLocal ValType.I32
+                    let indexLocal = allocateLocal ValType.I32
+                    let addrLocal = allocateLocal ValType.I32
+                    let lenLocal = allocateLocal ValType.I32
+                    let parentLocal = allocateLocal ValType.I32
+                    let elementSize = 4 * (recordFields rname target.Span.Start).Length
+
+                    let boundsAndAddress =
+                        [ LocalGet tableLocal; Load(ValType.I32, 0); LocalSet lenLocal ]
+                        @ [ LocalGet indexLocal
+                            LocalGet lenLocal
+                            Numeric(ValType.I32, NumericOp.GreaterOrEqual) ]
+                        @ [ IfBlock([ Unreachable ], []) ]
+                        @ [ LocalGet indexLocal; i32 0; Numeric(ValType.I32, NumericOp.LessThan) ]
+                        @ [ IfBlock([ Unreachable ], []) ]
+                        @ [ LocalGet tableLocal
+                            Load(ValType.I32, 8)
+                            LocalGet indexLocal
+                            i32 elementSize
+                            Numeric(ValType.I32, NumericOp.Multiply)
+                            Numeric(ValType.I32, NumericOp.Add)
+                            LocalSet addrLocal ]
+
+                    let mutable setup =
+                        [ LocalGet tableVar ]
+                        @ [ LocalSet tableLocal ]
+                        @ indexCode
+                        @ [ LocalSet indexLocal ]
+                        @ boundsAndAddress
+                        @ [ LocalGet addrLocal; LocalSet parentLocal ]
+
+                    for f in List.take (fields.Length - 1) fields do
+                        let sub =
+                            match f.Ty with
+                            | Ty.Record sub -> sub
+                            | _ -> failwith "unreachable intermediate record field"
+
+                        let childLocal = allocateLocal ValType.I32
+                        let cloneLocal = allocateLocal ValType.I32
+
+                        let cowCode =
+                            copyRecord sub [ LocalGet childLocal ] target.Span.Start
+                            @ [ LocalSet cloneLocal
+                                LocalGet parentLocal
+                                LocalGet cloneLocal
+                                Store(f.Storage, f.Offset)
+                                LocalGet childLocal ]
+                            @ managedReleaseCode (Ty.Record sub) target.Span.Start
+                            @ [ LocalGet cloneLocal; LocalSet childLocal; LocalGet childLocal ]
+
+                        setup <-
+                            setup
+                            @ [ LocalGet parentLocal
+                                Load(f.Storage, f.Offset)
+                                LocalSet childLocal
+                                LocalGet childLocal
+                                ManagedIsUnique ]
+                            @ [ IfValue(ValType.I32, [ LocalGet childLocal ], cowCode) ]
+                            @ [ LocalSet childLocal; LocalGet childLocal; LocalSet parentLocal ]
+
+                    let finalField = List.last fields
+                    let actual, value = expression locals rhs
+
+                    if not (compatible resultType actual) then
+                        abort "E105" ("Expected " + format resultType + ", got " + format actual) rhs.Span.Start
+
+                    let store =
+                        [ LocalGet parentLocal ]
+                        @ value
+                        @ [ Store(finalField.Storage, finalField.Offset) ]
+
+                    locals, offset, code @ setup @ store, data
                 | Assignment({ Kind = Member(receiver, name) }, rhs) ->
                     let typ, target =
                         if automatic then

@@ -474,6 +474,10 @@ fn main() {
 - Under `@AutomaticOwnershipManagment`, `table<Record>` element reads/writes use
   copy-on-write for leaf nested records: records shared between a local value and
   a table are cloned before the first field mutation, preserving value semantics.
+- A primitive field can be written through a `Get` path:
+  `table:Get(i).pos.x = value` updates that table element directly. Intermediate
+  shared nested records are copy-on-write cloned. Whole-record `Get` still copies
+  the element; use `Set` to replace an entire element.
 - `record` declarations may also appear in `.ysp` package manifests; importing the
   package makes the record type available. Record construction still uses the record
   name, e.g. `Vec2 { x: 1.0, y: 2.0 }`, after a wildcard import.
