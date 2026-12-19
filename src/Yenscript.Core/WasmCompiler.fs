@@ -3220,6 +3220,33 @@ module WasmCompiler =
                     | _ -> None
                 | _ -> None
 
+            let rec statementWritesName (name: string) (statement: Statement) =
+                let rec targetWrites (target: Expr) =
+                    match target.Kind with
+                    | Name n -> n = name
+                    | Member(receiver, _) -> targetWrites receiver
+                    | _ -> false
+
+                match statement.Kind with
+                | Assignment(target, _)
+                | CompoundAssignment(target, _, _) -> targetWrites target
+                | Variable(n, _, _)
+                | StatementKind.Constant(n, _, _) -> n = name
+                | If(_, thenBody, elseBody) ->
+                    (thenBody |> List.exists (statementWritesName name))
+                    || (elseBody |> List.exists (statementWritesName name))
+                | While(_, body) -> body |> List.exists (statementWritesName name)
+                | For(initial, _, increment, body) ->
+                    statementWritesName name initial
+                    || statementWritesName name increment
+                    || body |> List.exists (statementWritesName name)
+                | Switch(_, cases, defaultBody) ->
+                    (cases
+                     |> List.exists (fun case -> case.Arm |> List.exists (statementWritesName name)))
+                    || (defaultBody
+                        |> Option.exists (List.exists (statementWritesName name)))
+                | _ -> false
+
             let shiftLoops (loops: (int * int * int) option) =
                 loops
                 |> Option.map (fun (breakDepth, continueDepth, cleanupDepth) ->
@@ -3377,8 +3404,36 @@ module WasmCompiler =
                     let _, bodyOffset, bodyCode, bodyData =
                         block loopLocals initialOffset initialData (Some(2, 0, cleanupDepth)) body
 
-                    let _, finalOffset, stepCode, finalData =
-                        statementCompile (loopLocals, bodyOffset, bodyData) loops increment
+                    let uncheckedIncrement =
+                        match condition.Kind, increment.Kind with
+                        | Binary("<", { Kind = Name counter }, _), CompoundAssignment({ Kind = Name incName }, "+", { Kind = Integer 1 }) when
+                            counter = incName
+                            && not (constNames.Contains counter)
+                            && not (body |> List.exists (statementWritesName counter))
+                            ->
+                            match Map.tryFind counter loopLocals with
+                            | Some(index, Ty.Int) -> Some index
+                            | _ -> None
+                        | _ -> None
+
+                    let finalOffset, stepCode, finalData =
+                        match uncheckedIncrement with
+                        | Some index ->
+                            bodyOffset,
+                            (if emitSourcePoints then
+                                 [ SourcePoint increment.Span.Start ]
+                             else
+                                 [])
+                            @ [ LocalGet index
+                                i32 1
+                                Numeric(ValType.I32, NumericOp.Add)
+                                LocalSet index ],
+                            bodyData
+                        | None ->
+                            let _, finalOffset, stepCode, finalData =
+                                statementCompile (loopLocals, bodyOffset, bodyData) loops increment
+
+                            finalOffset, stepCode, finalData
 
                     let forCleanup =
                         if automatic then

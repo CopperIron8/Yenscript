@@ -14,6 +14,10 @@ compiler; see [roadmap.md](roadmap.md).
 
 ### Added
 
+- For-loop range optimization: when the condition is `i < n`, the step is
+  `i += 1`, and the body does not assign `i`, the increment is emitted without
+  the overflow check (the condition guarantees `i < INT_MAX` while entering
+  the step).
 - Inline integer checked-add/subtract/multiply emission: user functions now
   perform the overflow check directly, removing checked arithmetic call
   overhead in loops, recursive functions, and integer multiplication.
