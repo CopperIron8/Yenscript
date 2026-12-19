@@ -79,6 +79,9 @@ type WasmInstruction =
     | Store of valueType: ValType * byteOffset: int
     | TableGet of elementType: ValType
     | TableSet of elementType: ValType
+    /// Bounds-checked table read/write from already-materialized locals.
+    | TableGetInline of tableLocal: WasmLocal * indexLocal: WasmLocal * elementType: ValType
+    | TableSetInline of tableLocal: WasmLocal * indexLocal: WasmLocal * valueLocal: WasmLocal * elementType: ValType
     | TableGrow of elementSize: int
     | TableResize of elementSize: int
     | TableFreePayload of elementSize: int

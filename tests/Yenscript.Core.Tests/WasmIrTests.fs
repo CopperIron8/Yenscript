@@ -63,6 +63,15 @@ module WasmIrTests =
                 let called = ir.Hosts |> List.find (fun h -> h.Index = target.Index)
                 Assert.Equal(called.Signature, target.Signature)
             | FunctionReturn result -> Assert.Equal<ValType list>(fn.Signature.Results, Option.toList result)
+            | TableGetInline(tableLocal, indexLocal, elementType) ->
+                Assert.Equal(ValType.I32, locals.[tableLocal.Index])
+                Assert.Equal(ValType.I32, locals.[indexLocal.Index])
+                Assert.True(elementType = ValType.I32 || elementType = ValType.F32)
+            | TableSetInline(tableLocal, indexLocal, valueLocal, elementType) ->
+                Assert.Equal(ValType.I32, locals.[tableLocal.Index])
+                Assert.Equal(ValType.I32, locals.[indexLocal.Index])
+                Assert.Equal(elementType, locals.[valueLocal.Index])
+                Assert.True(elementType = ValType.I32 || elementType = ValType.F32)
             | Numeric(typ, _)
             | Load(typ, _)
             | Store(typ, _)

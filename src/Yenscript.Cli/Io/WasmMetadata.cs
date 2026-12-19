@@ -134,8 +134,21 @@ public static class WasmMetadata
                             case 0x24: Uleb(); break;
                             case >= 0x28 and <= 0x3e: Uleb(); Uleb(); break;
                             case 0xfc:
-                                if (Uleb() != 10) throw new IOException("Unsupported bulk-memory instruction");
-                                Uleb(); Uleb(); break;
+                                var bulk = Uleb();
+                                if (bulk == 10)
+                                {
+                                    Uleb();
+                                    Uleb();
+                                }
+                                else if (bulk == 11)
+                                {
+                                    Uleb();
+                                }
+                                else
+                                {
+                                    throw new IOException("Unsupported bulk-memory instruction");
+                                }
+                                break;
                             case 0x3f: case 0x40: Uleb(); break;
                             case 0x41: SkipLeb(); break;
                             case 0x42: SkipLeb(10); break;

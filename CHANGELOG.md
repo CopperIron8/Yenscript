@@ -14,6 +14,12 @@ compiler; see [roadmap.md](roadmap.md).
 
 ### Added
 
+- Faster table/array paths: generic `table<T>` `Get`/`Set` lower to inline
+  bounds-checked operations when the receiver, index, and value are locals;
+  the helper functions no longer call `$table_address`/`$nonnull`, and
+  `Resize` zeroes new slots with `memory.fill`. The WAT metadata reader now
+  supports `memory.fill`.
+
 - String self-append optimization: under `@AutomaticOwnershipManagment`,
   `s = s + value` and `s += value` reuse a uniquely referenced managed string's
   spare capacity, growing geometrically and preserving copy-on-alias semantics.

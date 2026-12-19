@@ -2298,6 +2298,11 @@ module WasmCompiler =
                         let oldLocal = allocateLocal ValType.I32
                         let resultLocal = allocateLocal ValType.I32
 
+                        let prepareAccess (code: WasmInstruction list) (scratch: WasmLocal) =
+                            match code with
+                            | [ LocalGet local ] -> [], local
+                            | _ -> code @ [ LocalSet scratch ], scratch
+
                         let releaseReceiver () =
                             if receiverNeedsOwnership then
                                 [ LocalGet tableLocal ] @ managedReleaseCode (Ty.Table element) expr.Span.Start
@@ -2323,7 +2328,14 @@ module WasmCompiler =
                                     code
 
                             if not receiverNeedsOwnership then
-                                let getCode = value @ index @ [ TableGet(storageType element) ]
+                                let tableSetup, tableAccess = prepareAccess value tableLocal
+                                let indexSetup, indexAccess = prepareAccess index indexLocal
+
+                                let getCode =
+                                    tableSetup
+                                    @ indexSetup
+                                    @ [ TableGetInline(tableAccess, indexAccess, storageType element) ]
+
                                 element, retainResult getCode
                             else
                                 let getCode =
@@ -2376,7 +2388,15 @@ module WasmCompiler =
                                     abort "E105" "Use table:Get(int) or table:Set(int, element)" expr.Span.Start
 
                                 if not receiverNeedsOwnership then
-                                    Ty.Void, value @ index @ item @ [ TableSet(storageType element) ]
+                                    let tableSetup, tableAccess = prepareAccess value tableLocal
+                                    let indexSetup, indexAccess = prepareAccess index indexLocal
+                                    let itemSetup, itemAccess = prepareAccess item itemLocal
+
+                                    Ty.Void,
+                                    tableSetup
+                                    @ indexSetup
+                                    @ itemSetup
+                                    @ [ TableSetInline(tableAccess, indexAccess, itemAccess, storageType element) ]
                                 else
                                     Ty.Void,
                                     value

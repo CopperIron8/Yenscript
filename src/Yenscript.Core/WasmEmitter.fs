@@ -114,6 +114,44 @@ module WasmEmitter =
                 | TableGet ValType.F32 -> "    call $table_address\n    f32.load"
                 | TableSet ValType.I32 -> "    call $table_set"
                 | TableSet ValType.F32 -> "    call $table_set_f32"
+                | TableGetInline(tableLocal, indexLocal, elementType) ->
+                    let load =
+                        match elementType with
+                        | ValType.I32 -> "i32.load"
+                        | ValType.F32 -> "f32.load"
+
+                    "    local.get "
+                    + string tableLocal.Index
+                    + "\n    i32.eqz\n    if\n      unreachable\n    end\n    local.get "
+                    + string indexLocal.Index
+                    + "\n    local.get "
+                    + string tableLocal.Index
+                    + "\n    i32.load\n    i32.ge_u\n    if\n      unreachable\n    end\n    local.get "
+                    + string tableLocal.Index
+                    + "\n    i32.load offset=8\n    local.get "
+                    + string indexLocal.Index
+                    + "\n    i32.const 4\n    i32.mul\n    i32.add\n    "
+                    + load
+                | TableSetInline(tableLocal, indexLocal, valueLocal, elementType) ->
+                    let store =
+                        match elementType with
+                        | ValType.I32 -> "i32.store"
+                        | ValType.F32 -> "f32.store"
+
+                    "    local.get "
+                    + string tableLocal.Index
+                    + "\n    i32.eqz\n    if\n      unreachable\n    end\n    local.get "
+                    + string indexLocal.Index
+                    + "\n    local.get "
+                    + string tableLocal.Index
+                    + "\n    i32.load\n    i32.ge_u\n    if\n      unreachable\n    end\n    local.get "
+                    + string tableLocal.Index
+                    + "\n    i32.load offset=8\n    local.get "
+                    + string indexLocal.Index
+                    + "\n    i32.const 4\n    i32.mul\n    i32.add\n    local.get "
+                    + string valueLocal.Index
+                    + "\n    "
+                    + store
                 | TableGrow elementSize -> "    i32.const " + string elementSize + "\n    call $table_grow"
                 | TableResize elementSize -> "    i32.const " + string elementSize + "\n    call $table_resize"
                 | TableFreePayload elementSize ->

@@ -5,8 +5,9 @@ module WasmBuiltins =
     let functions =
         """
   (func $table_address (param $p i32) (param $index i32) (result i32)
-    (if (i32.ge_u (local.get $index) (i32.load (call $nonnull (local.get $p)))) (then unreachable))
-    (i32.add (i32.load offset=8 (call $nonnull (local.get $p))) (i32.mul (local.get $index) (i32.const 4))))
+    (if (i32.eqz (local.get $p)) (then unreachable))
+    (if (i32.ge_u (local.get $index) (i32.load (local.get $p))) (then unreachable))
+    (i32.add (i32.load offset=8 (local.get $p)) (i32.mul (local.get $index) (i32.const 4))))
   (func $table_free_payload (param $table i32) (param $elementSize i32)
     (local $payload i32) (local $capacity i32) (local $bytes i32)
     (local.set $payload (i32.load offset=8 (call $nonnull (local.get $table))))
@@ -38,7 +39,6 @@ module WasmBuiltins =
     (i32.store offset=8 (call $nonnull (local.get $table)) (local.get $newPayload)))
   (func $table_resize (param $table i32) (param $newLength i32) (param $elementSize i32)
     (local $oldLength i32) (local $capacity i32) (local $payload i32) (local $offset i32) (local $count i32)
-    (local $cursor i32) (local $end i32)
     (if (i32.lt_s (local.get $newLength) (i32.const 0)) (then unreachable))
     (local.set $capacity (i32.load offset=4 (call $nonnull (local.get $table))))
     (if (i32.gt_u (local.get $newLength) (local.get $capacity))
@@ -50,19 +50,23 @@ module WasmBuiltins =
         (local.set $offset (i32.add (local.get $payload) (i32.mul (local.get $oldLength) (local.get $elementSize))))
         (local.set $count (i32.mul (i32.sub (local.get $newLength) (local.get $oldLength)) (local.get $elementSize)))
         (if (i32.gt_u (local.get $count) (i32.const 0))
-          (then
-            (local.set $cursor (local.get $offset))
-            (local.set $end (i32.add (local.get $offset) (local.get $count)))
-            (block $zero_done (loop $zero_next
-              (br_if $zero_done (i32.ge_u (local.get $cursor) (local.get $end)))
-              (i32.store (local.get $cursor) (i32.const 0))
-              (local.set $cursor (i32.add (local.get $cursor) (i32.const 4)))
-              (br $zero_next)))))))
+          (then (memory.fill (local.get $offset) (i32.const 0) (local.get $count))))))
     (i32.store (call $nonnull (local.get $table)) (local.get $newLength)))
   (func $table_get (param $p i32) (param $index i32) (result i32)
-    (i32.load (call $table_address (local.get $p) (local.get $index))))
+    (if (i32.eqz (local.get $p)) (then unreachable))
+    (if (i32.ge_u (local.get $index) (i32.load (local.get $p))) (then unreachable))
+    (i32.load
+      (i32.add
+        (i32.load offset=8 (local.get $p))
+        (i32.mul (local.get $index) (i32.const 4)))))
   (func $table_set (param $p i32) (param $index i32) (param $value i32)
-    (i32.store (call $table_address (local.get $p) (local.get $index)) (local.get $value)))
+    (if (i32.eqz (local.get $p)) (then unreachable))
+    (if (i32.ge_u (local.get $index) (i32.load (local.get $p))) (then unreachable))
+    (i32.store
+      (i32.add
+        (i32.load offset=8 (local.get $p))
+        (i32.mul (local.get $index) (i32.const 4)))
+      (local.get $value)))
   (func $builtin_abs (param $x i32) (result i32)
     (if (i32.eq (local.get $x) (i32.const -2147483648))
       (then (drop (i32.div_s (i32.const -2147483648) (i32.const -1)))))
