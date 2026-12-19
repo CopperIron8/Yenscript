@@ -383,7 +383,13 @@ module WasmEmitter =
                 + "\n"
                 + args
                 + (if h.Module = "__yenscript" then
-                       "\n    call $builtin_" + h.Name
+                       let builtinName =
+                           if not ir.AutomaticOwnership && h.Name = "concat_append" then
+                               "concat"
+                           else
+                               h.Name
+
+                       "\n    call $builtin_" + builtinName
                    else
                        "\n    call $host" + string h.Index)
                 + ")\n")
@@ -449,7 +455,7 @@ module WasmEmitter =
 
         let builtinFunctions =
             if ir.AutomaticOwnership then
-                WasmBuiltins.functions.Replace("call $alloc", "call $managed_alloc")
+                (WasmBuiltins.functions + WasmBuiltins.appendFunction).Replace("call $alloc", "call $managed_alloc")
             else
                 WasmBuiltins.functions
 

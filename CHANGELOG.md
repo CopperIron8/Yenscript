@@ -14,6 +14,11 @@ compiler; see [roadmap.md](roadmap.md).
 
 ### Added
 
+- String self-append optimization: under `@AutomaticOwnershipManagment`,
+  `s = s + value` and `s += value` reuse a uniquely referenced managed string's
+  spare capacity, growing geometrically and preserving copy-on-alias semantics.
+  Added the `string-append` fixture and an ownership lowering test.
+
 - Embedded host-backed `operating_system` package (import as `os`): program arguments,
   environment lookup, current directory/chdir, epoch seconds, monotonic milliseconds,
   `wait(seconds)`, and process exit, with byte-indexed host callbacks and no host-side string

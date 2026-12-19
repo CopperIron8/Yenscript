@@ -2939,6 +2939,20 @@ module WasmCompiler =
                         None)
                 |> abortAll
 
+            let isLocalString (locals: Map<string, WasmLocal * Ty>) name =
+                match Map.tryFind name locals with
+                | Some(_, Ty.String) -> true
+                | _ -> false
+
+            let stringAppendCall (position: Position) =
+                let systemReference =
+                    packageReferenceFor "system"
+                    |> Option.defaultWith (fun () -> abort "E204" "The system package is not loaded" position)
+
+                findSignature hostSignatures systemReference "strings._append"
+                |> Option.map (fun (call, _, _) -> call)
+                |> Option.defaultWith (fun () -> abort "E204" "Missing built-in function: strings._append" position)
+
             let shiftLoops (loops: (int * int * int) option) =
                 loops
                 |> Option.map (fun (breakDepth, continueDepth, cleanupDepth) ->
@@ -3249,16 +3263,7 @@ module WasmCompiler =
 
                     let index, _ = Map.find n locals
 
-                    let systemReference =
-                        packageReferenceFor "system"
-                        |> Option.defaultWith (fun () ->
-                            abort "E204" "The system package is not loaded" statement.Span.Start)
-
-                    let concatCall =
-                        findSignature hostSignatures systemReference "strings._concat"
-                        |> Option.map (fun (call, _, _) -> call)
-                        |> Option.defaultWith (fun () ->
-                            abort "E204" "Missing built-in function: strings._concat" statement.Span.Start)
+                    let appendCall = stringAppendCall statement.Span.Start
 
                     let _, rhsCode, rhsCleanup = managedArgument locals rhs Ty.String
                     let newTemp = allocateLocal ValType.I32
@@ -3274,7 +3279,7 @@ module WasmCompiler =
                     code
                     @ [ LocalGet index ]
                     @ rhsCode
-                    @ [ HostFunctionCall concatCall; LocalSet newTemp ]
+                    @ [ HostFunctionCall appendCall; LocalSet newTemp ]
                     @ releaseOld
                     @ [ LocalGet newTemp; LocalSet index ]
                     @ rhsCleanup,
@@ -3435,6 +3440,31 @@ module WasmCompiler =
 
                             let _, value, cleanup = managedArgument locals rhs expected
                             locals, offset, code @ target @ value @ [ HostFunctionCall index ] @ cleanup, data
+                | Assignment({ Kind = Name n }, { Kind = Binary("+", { Kind = Name leftName }, right) }) when
+                    automatic && leftName = n && isLocalString locals n
+                    ->
+                    if constNames.Contains n then
+                        abort "E218" ("Cannot assign to const '" + n + "'") statement.Span.Start
+
+                    if not (Map.containsKey n locals) && globalConstNames.Contains n then
+                        abort "E218" ("Cannot assign to const '" + n + "'") statement.Span.Start
+
+                    let index, _ = Map.find n locals
+                    let appendCall = stringAppendCall statement.Span.Start
+                    let _, rhsCode, rhsCleanup = managedArgument locals right Ty.String
+                    let temp = allocateLocal ValType.I32
+
+                    locals,
+                    offset,
+                    code
+                    @ [ LocalGet index ]
+                    @ rhsCode
+                    @ [ HostFunctionCall appendCall; LocalSet temp ]
+                    @ [ LocalGet index ]
+                    @ managedReleaseCode Ty.String statement.Span.Start
+                    @ [ LocalGet temp; LocalSet index ]
+                    @ rhsCleanup,
+                    data
                 | Assignment({ Kind = Name n }, rhs) ->
                     if constNames.Contains n then
                         abort "E218" ("Cannot assign to const '" + n + "'") statement.Span.Start

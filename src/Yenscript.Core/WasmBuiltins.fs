@@ -588,3 +588,53 @@ module WasmBuiltins =
       (br $retry)))
     (i32.add (local.get $min) (i32.wrap_i64 (i64.rem_u (local.get $r) (local.get $width)))))
 """
+
+    /// Self-assignment append. The managed header's reserved word stores
+    /// string capacity in bytes. Only emitted for AutomaticOwnershipManagment.
+    let appendFunction =
+        """
+  (func $builtin_concat_append (param $a i32) (param $b i32) (result i32)
+    (local $al i32) (local $bl i32) (local $n i32) (local $s i32)
+    (local $base i32) (local $capacity i32) (local $extra i32)
+    (local.set $al (call $builtin_byte_length (local.get $a)))
+    (local.set $bl (call $builtin_byte_length (local.get $b)))
+    (local.set $n (i32.add (local.get $al) (local.get $bl)))
+    (if (i32.lt_u (local.get $n) (local.get $al)) (then unreachable))
+    (if (i32.gt_u (local.get $n) (i32.const 2147483500)) (then unreachable))
+    ;; Reuse a unique managed string when it has spare payload capacity.
+    (if (call $managed_header_ok (local.get $a))
+      (then
+        (local.set $base (i32.sub (local.get $a) (i32.const 16)))
+        (if (i32.and
+              (i32.eq (i32.load offset=4 (local.get $base)) (i32.const 1))
+              (i32.ge_u (i32.load offset=12 (local.get $base)) (local.get $n)))
+          (then
+            (memory.copy
+              (i32.add (i32.load (local.get $a)) (local.get $al))
+              (i32.load (local.get $b))
+              (local.get $bl))
+            (i32.store offset=4 (local.get $a) (local.get $n))
+            ;; Return one owned reference. The assignment releases the old
+            ;; local reference after this call, including when the pointer
+            ;; is reused and both references address the same string.
+            (call $managed_retain (local.get $a))
+            (return)))))
+    ;; Fallback: concatenate into a new string with geometric spare capacity.
+    (local.set $extra (local.get $al))
+    (if (i32.lt_u (local.get $extra) (i32.const 16))
+      (then (local.set $extra (i32.const 16))))
+    (local.set $capacity (i32.add (local.get $n) (local.get $extra)))
+    (if (i32.lt_u (local.get $capacity) (local.get $n)) (then unreachable))
+    (if (i32.gt_u (local.get $capacity) (i32.const 2147483500))
+      (then (local.set $capacity (local.get $n))))
+    (local.set $s (call $alloc (i32.add (local.get $capacity) (i32.const 8))))
+    (i32.store (local.get $s) (i32.add (local.get $s) (i32.const 8)))
+    (i32.store offset=4 (local.get $s) (local.get $n))
+    ;; The managed header's reserved word stores string capacity in bytes.
+    (if (call $managed_header_ok (local.get $s))
+      (then
+        (i32.store offset=12 (i32.sub (local.get $s) (i32.const 16)) (local.get $capacity))))
+    (memory.copy (i32.load (local.get $s)) (i32.load (local.get $a)) (local.get $al))
+    (memory.copy (i32.add (i32.load (local.get $s)) (local.get $al)) (i32.load (local.get $b)) (local.get $bl))
+    (local.get $s))
+"""

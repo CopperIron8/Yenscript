@@ -1,0 +1,29 @@
+@AutomaticOwnershipManagment;
+
+using package system;
+from system import *;
+
+fn main() {
+    var a: string = "x";
+    var b: string = a;
+    a = a + "y";
+    console:print(a + ":" + b);
+
+    a = "start";
+    b = a;
+    a += "!";
+    console:print(a + ":" + b);
+
+    var c: string = "q";
+    c = c + c;
+    console:print(c);
+    c += c;
+    console:print(c);
+
+    var d: string = "";
+    for (var i: int = 0; i < 5; i += 1) {
+        d += "ab";
+    }
+    console:print(d);
+    console:print(convert:intToString(strings:byteLength(d)));
+}

@@ -207,6 +207,27 @@ fn main() {}
         Assert.DoesNotContain("$managed_retain", wat)
 
     [<Fact>]
+    let ``automatic string self-assignment uses the append builtin`` () =
+        let source =
+            """
+@AutomaticOwnershipManagment;
+using package system;
+from system import *;
+
+fn main() {
+    var text: string = "a";
+    text += "b";
+    text = text + "c";
+}
+"""
+
+        let moduleFile = WasmCompiler.lower source |> TestHelpers.unwrap
+        let counts = hostCallCounts moduleFile
+        Assert.True(Map.tryFind "concat_append" counts |> Option.defaultValue 0 >= 2)
+        let wat = WasmEmitter.emit moduleFile
+        Assert.Contains("$builtin_concat_append", wat)
+
+    [<Fact>]
     let ``console read compiles through the runtime bridge`` () =
         let source =
             """

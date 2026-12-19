@@ -515,6 +515,10 @@ fn main() {
   `convert:boolToString`, and `convert:floatToString` produce strings;
   `convert:stringToInt`, `convert:stringToFloat`, and `convert:stringToBool` parse
   strings strictly and trap on invalid input.
+- Under `@AutomaticOwnershipManagment`, self-assignment forms `s = s + value` and
+  `s += value` reuse a uniquely referenced managed string's spare capacity. A string
+  with other aliases is copied first, preserving value semantics; repeated appends
+  therefore grow geometrically instead of copying the whole string every time.
 
 ### Interpolation
 
