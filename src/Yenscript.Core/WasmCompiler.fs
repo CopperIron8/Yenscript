@@ -3499,13 +3499,41 @@ module WasmCompiler =
                                 if not (compatible Ty.Int actual) then
                                     abort "E105" ("Expected int, got " + format actual) rhs.Span.Start
 
-                                locals,
-                                offset,
-                                code
-                                @ [ LocalGet index ]
-                                @ value
-                                @ [ Numeric(ValType.I32, numeric); LocalSet index ],
-                                data
+                                match numeric, rhs.Kind with
+                                | NumericOp.CheckedAdd, Integer 1 ->
+                                    locals,
+                                    offset,
+                                    code
+                                    @ [ LocalGet index
+                                        i32 System.Int32.MaxValue
+                                        Numeric(ValType.I32, NumericOp.Equal)
+                                        IfBlock([ Unreachable ], [])
+                                        LocalGet index
+                                        i32 1
+                                        Numeric(ValType.I32, NumericOp.Add)
+                                        LocalSet index ],
+                                    data
+                                | NumericOp.CheckedSubtract, Integer 1 ->
+                                    locals,
+                                    offset,
+                                    code
+                                    @ [ LocalGet index
+                                        i32 System.Int32.MinValue
+                                        Numeric(ValType.I32, NumericOp.Equal)
+                                        IfBlock([ Unreachable ], [])
+                                        LocalGet index
+                                        i32 1
+                                        Numeric(ValType.I32, NumericOp.Subtract)
+                                        LocalSet index ],
+                                    data
+                                | _ ->
+                                    locals,
+                                    offset,
+                                    code
+                                    @ [ LocalGet index ]
+                                    @ value
+                                    @ [ Numeric(ValType.I32, numeric); LocalSet index ],
+                                    data
                         | Member(receiver, name) ->
                             let typ, receiverCode = expression locals receiver
                             let reference, native, _ = nativeInfo packages typ receiver.Span.Start

@@ -14,6 +14,9 @@ compiler; see [roadmap.md](roadmap.md).
 
 ### Added
 
+- Inline checked `+= 1` / `-= 1` lowering for integer variables: loop
+  increments avoid a generic checked-arithmetic helper call while preserving
+  overflow traps.
 - Faster table/array paths: generic `table<T>` `Get`/`Set` lower to inline
   bounds-checked operations when the receiver, index, and value are locals;
   the helper functions no longer call `$table_address`/`$nonnull`, and
