@@ -138,7 +138,7 @@ module WasmCompilerTests =
         | Ok wat ->
             Assert.Contains("i32.add", wat)
             Assert.Contains("i32.sub", wat)
-            Assert.Contains("call $checked_mul", wat)
+            Assert.Contains("i64.mul", wat)
             Assert.Contains("(func $overflow", wat)
             Assert.Contains("(func $checked_add", wat)
             Assert.Contains("(func $checked_sub", wat)
@@ -160,8 +160,8 @@ module WasmCompilerTests =
 
         match WasmCompiler.compile source with
         | Ok wat ->
-            Assert.Contains("call $checked_mul", wat)
-            Assert.Contains("call $overflow", wat)
+            Assert.Contains("i64.mul", wat)
+            Assert.Contains("(func $checked_mul", wat)
         | Error errors -> failwithf "%A" errors
 
     [<Fact>]

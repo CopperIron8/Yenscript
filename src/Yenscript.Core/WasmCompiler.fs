@@ -1519,6 +1519,9 @@ module WasmCompiler =
                     | SourcePoint _ -> true
                     | _ -> false)
 
+            let nonNullLocals: System.Collections.Generic.HashSet<int> =
+                System.Collections.Generic.HashSet<int>()
+
             let rec expression locals (expr: Expr) =
                 enter expr.Span.Start
 
@@ -2009,10 +2012,22 @@ module WasmCompiler =
                     | Some result -> result
                     | None ->
                         let typ, value = expression locals receiver
+                        let receiverKnownNonNull =
+                            match receiver.Kind with
+                            | Name n when Map.containsKey n locals ->
+                                let (local: WasmLocal), _ = Map.find n locals
+                                nonNullLocals.Contains local.Index
+                            | _ -> false
 
                         match typ with
                         | Ty.Record rname ->
                             let f = recordField rname name receiver.Span.Start
+                            let fieldLoad =
+                                if receiverKnownNonNull then
+                                    LoadNonNull(f.Storage, f.Offset)
+                                else
+                                    Load(f.Storage, f.Offset)
+
                             recordFieldReads.Add expr |> ignore
 
                             if automatic && not (isBorrowedManagedExpr locals receiver) then
@@ -2020,7 +2035,7 @@ module WasmCompiler =
                                 let result = allocateLocal f.Storage
 
                                 let field =
-                                    [ LocalGet recv; Load(f.Storage, f.Offset) ]
+                                    [ LocalGet recv; fieldLoad ]
                                     @ (if isManaged f.Ty then
                                            managedRetainCode f.Ty expr.Span.Start
                                        else
@@ -2034,7 +2049,7 @@ module WasmCompiler =
 
                                 f.Ty, value @ [ LocalSet recv ] @ field
                             else
-                                f.Ty, value @ [ Load(f.Storage, f.Offset) ]
+                                f.Ty, value @ [ fieldLoad ]
                         | _ ->
                             let reference, native, _ = nativeInfo packages typ receiver.Span.Start
 
@@ -3554,6 +3569,25 @@ module WasmCompiler =
                             | None, _ -> value
 
                         let index = allocateLocal (storageType t)
+
+                        let knownNonNullRecord =
+                            (match t with
+                             | Ty.Record _ -> true
+                             | _ -> false)
+                            && (viewValue.IsSome
+                                || match initial.Kind with
+                                   | RecordLiteral _ -> true
+                                   | ColonCall({ Kind = Name tableName }, methodName, [ _ ]) when
+                                       ignoreCaseEquals methodName "Get"
+                                       || ignoreCaseEquals methodName "GetView"
+                                       ->
+                                       match Map.tryFind tableName locals with
+                                       | Some(_, Ty.Table(Ty.Record _)) -> true
+                                       | _ -> false
+                                   | _ -> false)
+
+                        if knownNonNullRecord then
+                            nonNullLocals.Add index.Index |> ignore
 
                         if automatic && isManaged t && viewValue.IsNone then
                             addManagedLocal index t

@@ -20,6 +20,9 @@ compiler; see [roadmap.md](roadmap.md).
 - Non-null record field loads: after an explicit null check, record field
   copies/releases and record assignment use unchecked loads, removing redundant
   `$nonnull` helper calls in managed record operations.
+- Const record locals initialized from record literals, table `Get`, or
+  `GetView` are tracked as known non-null; their first-level field accesses use
+  unchecked loads as well.
 - Borrowed record-table view access: `table:GetView(i)` returns a record view
   into the element without allocating a copy. Binding it to a `const` local or
   using it in a field path allows direct field reads/writes; normal value
