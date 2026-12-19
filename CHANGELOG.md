@@ -14,6 +14,9 @@ compiler; see [roadmap.md](roadmap.md).
 
 ### Added
 
+- Inline integer checked-add/subtract emission: user functions now perform the
+  sign check directly and fall back to the shared helper only where needed,
+  removing checked arithmetic call overhead in loops and recursive functions.
 - Non-null record field loads: after an explicit null check, record field
   copies/releases and record assignment use unchecked loads, removing redundant
   `$nonnull` helper calls in managed record operations.

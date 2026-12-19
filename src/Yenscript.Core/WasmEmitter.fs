@@ -93,6 +93,8 @@ module WasmEmitter =
 
         let needsCheckedInt = ir.Functions |> List.exists (fun f -> usesCheckedInt f.Body)
 
+        let checkedScratchBase = ref -1
+
         let rec render instructions =
             instructions
             |> List.map (function
@@ -100,6 +102,56 @@ module WasmEmitter =
                 | Constant value -> "    " + constant value
                 | LocalGet local -> "    local.get " + string local.Index
                 | LocalSet local -> "    local.set " + string local.Index
+                | Numeric(ValType.I32, NumericOp.CheckedAdd) when checkedScratchBase.Value >= 0 ->
+                    let s1 = string checkedScratchBase.Value
+                    let s2 = string (checkedScratchBase.Value + 1)
+                    let s3 = string (checkedScratchBase.Value + 2)
+
+                    "    local.set "
+                    + s1
+                    + "\n    local.set "
+                    + s2
+                    + "\n    local.get "
+                    + s2
+                    + "\n    local.get "
+                    + s1
+                    + "\n    i32.add\n    local.set "
+                    + s3
+                    + "\n    local.get "
+                    + s2
+                    + "\n    local.get "
+                    + s3
+                    + "\n    i32.xor\n    local.get "
+                    + s1
+                    + "\n    local.get "
+                    + s3
+                    + "\n    i32.xor\n    i32.and\n    i32.const 0\n    i32.lt_s\n    if\n      unreachable\n    end\n    local.get "
+                    + s3
+                | Numeric(ValType.I32, NumericOp.CheckedSubtract) when checkedScratchBase.Value >= 0 ->
+                    let s1 = string checkedScratchBase.Value
+                    let s2 = string (checkedScratchBase.Value + 1)
+                    let s3 = string (checkedScratchBase.Value + 2)
+
+                    "    local.set "
+                    + s1
+                    + "\n    local.set "
+                    + s2
+                    + "\n    local.get "
+                    + s2
+                    + "\n    local.get "
+                    + s1
+                    + "\n    i32.sub\n    local.set "
+                    + s3
+                    + "\n    local.get "
+                    + s2
+                    + "\n    local.get "
+                    + s1
+                    + "\n    i32.xor\n    local.get "
+                    + s2
+                    + "\n    local.get "
+                    + s3
+                    + "\n    i32.xor\n    i32.and\n    i32.const 0\n    i32.lt_s\n    if\n      unreachable\n    end\n    local.get "
+                    + s3
                 | Numeric(ValType.I32, NumericOp.CheckedAdd) -> "    call $checked_add"
                 | Numeric(ValType.I32, NumericOp.CheckedSubtract) -> "    call $checked_sub"
                 | Numeric(ValType.I32, NumericOp.CheckedMultiply) -> "    call $checked_mul"
@@ -366,6 +418,25 @@ module WasmEmitter =
         let functions =
             ir.Functions
             |> List.map (fun f ->
+                let checkedBase =
+                    if usesCheckedInt f.Body then
+                        f.Signature.Parameters.Length + f.Locals.Length
+                    else
+                        -1
+
+                checkedScratchBase.Value <- checkedBase
+
+                let body =
+                    let rendered = render f.Body
+                    checkedScratchBase.Value <- -1
+                    rendered
+
+                let checkedLocals =
+                    if checkedBase >= 0 then
+                        "    (local i32)\n    (local i32)\n    (local i32)\n"
+                    else
+                        ""
+
                 "  (func $f"
                 + string f.Index
                 + parameters f.Signature
@@ -374,7 +445,8 @@ module WasmEmitter =
                 + (f.Locals
                    |> List.map (fun local -> "    (local " + valueType local.Type + ")\n")
                    |> String.concat "")
-                + render f.Body
+                + checkedLocals
+                + body
                 + "\n  )")
             |> String.concat "\n"
 

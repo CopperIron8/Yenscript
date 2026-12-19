@@ -136,11 +136,12 @@ module WasmCompilerTests =
 
         match WasmCompiler.compile source with
         | Ok wat ->
-            Assert.Contains("call $checked_add", wat)
-            Assert.Contains("call $checked_sub", wat)
+            Assert.Contains("i32.add", wat)
+            Assert.Contains("i32.sub", wat)
             Assert.Contains("call $checked_mul", wat)
             Assert.Contains("(func $overflow", wat)
             Assert.Contains("(func $checked_add", wat)
+            Assert.Contains("(func $checked_sub", wat)
             Assert.Contains("i32.div_s", wat)
         | Error errors -> failwithf "%A" errors
 
@@ -719,9 +720,9 @@ module WasmCompilerTests =
         | other -> failwithf "%A" other
 
     [<Theory>]
-    [<InlineData("fn main() { const big: int = 2147483647; const x: int = big + 1; }", "call $checked_add")>]
+    [<InlineData("fn main() { const big: int = 2147483647; const x: int = big + 1; }", "i32.add")>]
     [<InlineData("fn main() { const z: int = 0; const x: int = 1 / z; }", "i32.div_s")>]
-    [<InlineData("fn main() { const x: int = -(-2147483648); }", "call $checked_sub")>]
+    [<InlineData("fn main() { const x: int = -(-2147483648); }", "i32.sub")>]
     let ``trapping constant expressions stay runtime-evaluated`` source helper =
         match WasmCompiler.compile source with
         | Ok wat -> Assert.Contains(helper, wat)
