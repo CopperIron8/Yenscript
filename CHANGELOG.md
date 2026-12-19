@@ -19,6 +19,10 @@ compiler; see [roadmap.md](roadmap.md).
   the helper functions no longer call `$table_address`/`$nonnull`, and
   `Resize` zeroes new slots with `memory.fill`. The WAT metadata reader now
   supports `memory.fill`.
+- Direct `table<Record>:Get(index).field` reads for primitive final fields
+  compile to a bounds-checked table address followed by field loads instead of
+  deep-copying the whole record. Nested paths such as `table:Get(i).pos.x` are
+  supported; covered by the `record-field` fixture.
 
 - String self-append optimization: under `@AutomaticOwnershipManagment`,
   `s = s + value` and `s += value` reuse a uniquely referenced managed string's

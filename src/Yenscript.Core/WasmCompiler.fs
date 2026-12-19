@@ -1507,6 +1507,96 @@ module WasmCompiler =
                     if not (compatible wanted actual) then
                         abort "E105" ("Expected " + format wanted + ", got " + format actual) expr.Span.Start
 
+                let tryRecordTableFieldRead (memberExpr: Expr) =
+                    let rec fieldPath (current: Expr) =
+                        match current.Kind with
+                        | Member(inner, fieldName) ->
+                            fieldPath inner
+                            |> Option.map (fun (tableExpr, indexExpr, fields) ->
+                                tableExpr, indexExpr, fields @ [ fieldName ])
+                        | ColonCall(tableExpr, methodName, [ indexExpr ]) when ignoreCaseEquals methodName "Get" ->
+                            Some(tableExpr, indexExpr, [])
+                        | _ -> None
+
+                    match fieldPath memberExpr with
+                    | Some(tableExpr, indexExpr, fieldNames) when not fieldNames.IsEmpty ->
+                        match tableExpr.Kind with
+                        | Name tableName when Map.containsKey tableName locals ->
+                            let tableType, tableCode = expression locals tableExpr
+
+                            match tableType with
+                            | Ty.Table(Ty.Record rname) ->
+                                let fields = recordFields rname memberExpr.Span.Start
+
+                                let rec resolve current recordFieldNames =
+                                    match recordFieldNames with
+                                    | [] -> None
+                                    | [ fieldName ] ->
+                                        let f = recordField current fieldName memberExpr.Span.Start
+
+                                        match f.Ty with
+                                        | Ty.Int
+                                        | Ty.Bool
+                                        | Ty.Float
+                                        | Ty.Enum _ -> Some(f.Ty, [ f ])
+                                        | _ -> None
+                                    | fieldName :: rest ->
+                                        let f = recordField current fieldName memberExpr.Span.Start
+
+                                        match f.Ty with
+                                        | Ty.Record sub ->
+                                            resolve sub rest |> Option.map (fun (ty, fields) -> ty, f :: fields)
+                                        | _ -> None
+
+                                match resolve rname fieldNames with
+                                | Some(resultType, fieldPath) ->
+                                    let indexType, indexCode = expression locals indexExpr
+
+                                    if indexType <> Ty.Int then
+                                        abort
+                                            "E105"
+                                            "Use table:Get(int) or table:Set(int, element)"
+                                            memberExpr.Span.Start
+
+                                    let tableLocal = allocateLocal ValType.I32
+                                    let indexLocal = allocateLocal ValType.I32
+                                    let addrLocal = allocateLocal ValType.I32
+                                    let lenLocal = allocateLocal ValType.I32
+                                    let elementSize = 4 * fields.Length
+
+                                    let boundsAndAddress =
+                                        [ LocalGet tableLocal; Load(ValType.I32, 0); LocalSet lenLocal ]
+                                        @ [ LocalGet indexLocal
+                                            LocalGet lenLocal
+                                            Numeric(ValType.I32, NumericOp.GreaterOrEqual) ]
+                                        @ [ IfBlock([ Unreachable ], []) ]
+                                        @ [ LocalGet indexLocal; i32 0; Numeric(ValType.I32, NumericOp.LessThan) ]
+                                        @ [ IfBlock([ Unreachable ], []) ]
+                                        @ [ LocalGet tableLocal
+                                            Load(ValType.I32, 8)
+                                            LocalGet indexLocal
+                                            i32 elementSize
+                                            Numeric(ValType.I32, NumericOp.Multiply)
+                                            Numeric(ValType.I32, NumericOp.Add)
+                                            LocalSet addrLocal ]
+
+                                    let fieldLoads = fieldPath |> List.collect (fun f -> [ Load(f.Storage, f.Offset) ])
+
+                                    Some(
+                                        resultType,
+                                        tableCode
+                                        @ [ LocalSet tableLocal ]
+                                        @ indexCode
+                                        @ [ LocalSet indexLocal ]
+                                        @ boundsAndAddress
+                                        @ [ LocalGet addrLocal ]
+                                        @ fieldLoads
+                                    )
+                                | None -> None
+                            | _ -> None
+                        | _ -> None
+                    | _ -> None
+
                 match expr.Kind with
                 | Null -> Ty.Null, [ i32 0 ]
                 | Text text -> Ty.String, [ i32 (stringLiteral text) ]
@@ -1882,39 +1972,42 @@ module WasmCompiler =
                             | Some(index, _, ret) -> ret, code @ [ HostFunctionCall index ]
                             | None -> abort "E106" "Unknown Length property" expr.Span.Start
                 | Member(receiver, name) ->
-                    let typ, value = expression locals receiver
+                    match tryRecordTableFieldRead expr with
+                    | Some result -> result
+                    | None ->
+                        let typ, value = expression locals receiver
 
-                    match typ with
-                    | Ty.Record rname ->
-                        let f = recordField rname name receiver.Span.Start
-                        recordFieldReads.Add expr |> ignore
+                        match typ with
+                        | Ty.Record rname ->
+                            let f = recordField rname name receiver.Span.Start
+                            recordFieldReads.Add expr |> ignore
 
-                        if automatic && not (isBorrowedManagedExpr locals receiver) then
-                            let recv = allocateLocal ValType.I32
-                            let result = allocateLocal f.Storage
+                            if automatic && not (isBorrowedManagedExpr locals receiver) then
+                                let recv = allocateLocal ValType.I32
+                                let result = allocateLocal f.Storage
 
-                            let field =
-                                [ LocalGet recv; Load(f.Storage, f.Offset) ]
-                                @ (if isManaged f.Ty then
-                                       managedRetainCode f.Ty expr.Span.Start
-                                   else
-                                       [])
-                                @ [ LocalSet result; LocalGet recv ]
-                                @ managedReleaseCode typ receiver.Span.Start
-                                @ [ LocalGet result ]
+                                let field =
+                                    [ LocalGet recv; Load(f.Storage, f.Offset) ]
+                                    @ (if isManaged f.Ty then
+                                           managedRetainCode f.Ty expr.Span.Start
+                                       else
+                                           [])
+                                    @ [ LocalSet result; LocalGet recv ]
+                                    @ managedReleaseCode typ receiver.Span.Start
+                                    @ [ LocalGet result ]
 
-                            if isManaged f.Ty then
-                                ownedRecordFieldReads.Add expr |> ignore
+                                if isManaged f.Ty then
+                                    ownedRecordFieldReads.Add expr |> ignore
 
-                            f.Ty, value @ [ LocalSet recv ] @ field
-                        else
-                            f.Ty, value @ [ Load(f.Storage, f.Offset) ]
-                    | _ ->
-                        let reference, native, _ = nativeInfo packages typ receiver.Span.Start
+                                f.Ty, value @ [ LocalSet recv ] @ field
+                            else
+                                f.Ty, value @ [ Load(f.Storage, f.Offset) ]
+                        | _ ->
+                            let reference, native, _ = nativeInfo packages typ receiver.Span.Start
 
-                        match findSignature hostSignatures reference (native + ".get." + name) with
-                        | Some(index, _, ret) -> ret, value @ [ HostFunctionCall index ]
-                        | _ -> abort "E106" ("Unknown property: " + name) expr.Span.Start
+                            match findSignature hostSignatures reference (native + ".get." + name) with
+                            | Some(index, _, ret) -> ret, value @ [ HostFunctionCall index ]
+                            | _ -> abort "E106" ("Unknown property: " + name) expr.Span.Start
                 | Integer n -> Ty.Int, [ i32 n ]
                 | Float value -> Ty.Float, [ Constant(WasmConstant.F32 value) ]
                 | Boolean b -> Ty.Bool, [ i32 (if b then 1 else 0) ]
