@@ -14,6 +14,9 @@ compiler; see [roadmap.md](roadmap.md).
 
 ### Added
 
+- Inline managed-header checks in `$managed_retain`, `$managed_dec`,
+  `$managed_release`, and `$managed_is_unique`, removing `$managed_header_ok`
+  call overhead from each reference-count operation.
 - For-loop range optimization: when the condition is `i < n`, the step is
   `i += 1`, and the body does not assign `i`, the increment is emitted without
   the overflow check (the condition guarantees `i < INT_MAX` while entering
