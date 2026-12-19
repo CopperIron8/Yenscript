@@ -2895,7 +2895,47 @@ module WasmCompiler =
                             | _ ->
                                 abort "E204" "This operator is not implemented by the WASM backend yet" expr.Span.Start
 
-                        resultType, lc @ rc @ [ Numeric(storageType lt, instruction) ]
+                        match lt, op, right.Kind with
+                        | Ty.Int, ("+" | "-"), Integer k ->
+                            let addend =
+                                if op = "+" then
+                                    int64 k
+                                else
+                                    -int64 k
+
+                            if addend < int64 System.Int32.MinValue
+                               || addend > int64 System.Int32.MaxValue then
+                                resultType, lc @ rc @ [ Numeric(storageType lt, instruction) ]
+                            else
+                                let temp = allocateLocal ValType.I32
+
+                                let check =
+                                    if addend > 0L then
+                                        let bound = int (int64 System.Int32.MaxValue - addend)
+
+                                        [ LocalGet temp
+                                          i32 bound
+                                          Numeric(ValType.I32, NumericOp.GreaterThan)
+                                          IfBlock([ Unreachable ], []) ]
+                                    elif addend < 0L then
+                                        let bound = int (int64 System.Int32.MinValue - addend)
+
+                                        [ LocalGet temp
+                                          i32 bound
+                                          Numeric(ValType.I32, NumericOp.LessThan)
+                                          IfBlock([ Unreachable ], []) ]
+                                    else
+                                        []
+
+                                Ty.Int,
+                                lc
+                                @ [ LocalSet temp ]
+                                @ check
+                                @ [ LocalGet temp
+                                    i32 (int addend)
+                                    Numeric(ValType.I32, NumericOp.Add) ]
+                        | _ ->
+                            resultType, lc @ rc @ [ Numeric(storageType lt, instruction) ]
                 | _ -> abort "E204" "Unsupported WASM value expression" expr.Span.Start
 
             and managedValueCode locals (expr: Expr) (actual: Ty) (code: WasmInstruction list) =

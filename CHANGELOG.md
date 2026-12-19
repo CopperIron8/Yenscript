@@ -14,6 +14,10 @@ compiler; see [roadmap.md](roadmap.md).
 
 ### Added
 
+- Constant integer `+`/`-` specialization: expressions such as `x - 1` and
+  `x + 2` use an inline range check instead of the generic checked-arithmetic
+  helper. This reduces recursion cost in functions such as `fib` while keeping
+  overflow traps intact.
 - Inline checked `+= 1` / `-= 1` lowering for integer variables: loop
   increments avoid a generic checked-arithmetic helper call while preserving
   overflow traps.
