@@ -152,6 +152,29 @@ module WasmEmitter =
                     + s3
                     + "\n    i32.xor\n    i32.and\n    i32.const 0\n    i32.lt_s\n    if\n      unreachable\n    end\n    local.get "
                     + s3
+                | Numeric(ValType.I32, NumericOp.CheckedMultiply) when checkedScratchBase.Value >= 0 ->
+                    let s1 = string checkedScratchBase.Value
+                    let s2 = string (checkedScratchBase.Value + 1)
+                    let s3 = string (checkedScratchBase.Value + 2)
+
+                    "    local.set "
+                    + s1
+                    + "\n    local.set "
+                    + s2
+                    + "\n    local.get "
+                    + s2
+                    + "\n    local.get "
+                    + s1
+                    + "\n    i32.mul\n    local.set "
+                    + s3
+                    + "\n    local.get "
+                    + s2
+                    + "\n    i64.extend_i32_s\n    local.get "
+                    + s1
+                    + "\n    i64.extend_i32_s\n    i64.mul\n    local.get "
+                    + s3
+                    + "\n    i64.extend_i32_s\n    i64.ne\n    if\n      unreachable\n    end\n    local.get "
+                    + s3
                 | Numeric(ValType.I32, NumericOp.CheckedAdd) -> "    call $checked_add"
                 | Numeric(ValType.I32, NumericOp.CheckedSubtract) -> "    call $checked_sub"
                 | Numeric(ValType.I32, NumericOp.CheckedMultiply) -> "    call $checked_mul"
